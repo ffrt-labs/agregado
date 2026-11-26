@@ -26,6 +26,13 @@ Delete again resumes where it stopped. Afterwards, unsubscribe at the
 publisher. Permalinks to its issues in old Digests then return 404
 ([ADR-0003](../adr/0003-deliberate-non-goals.md), amendment 2026-11-26).
 
+Click a Source's name to **Rename** it (the display name in D1, which is the
+feed title, and the Miniflux feed title change together; the alias never
+changes) or **Reconnect** it. Reconnect rotates the feed password and gives the
+new one to Miniflux, subscribing the feed again if it was deleted there. Use it
+when the List shows "Fetch failing" with a 401 or "No Miniflux feed". If it
+reports a Miniflux error after saving the new hash, Reconnect again.
+
 ## By hand
 
 The manual flow, for when the app is down.

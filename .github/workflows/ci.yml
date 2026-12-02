@@ -1,0 +1,40 @@
+name: CI
+
+# Checks every pull request before it can reach main, where deploy.yml takes
+# over. Push on other branches gives feedback before a PR is opened.
+on:
+  pull_request:
+  push:
+    branches-ignore: ['main']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    # This name is the status check selected in branch protection; renaming it
+    # means re-selecting the required check.
+    name: Go build, vet and test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      # No services: per ADR-0002 there are no database-backed tests.
+      - name: Test
+        run: go test ./...

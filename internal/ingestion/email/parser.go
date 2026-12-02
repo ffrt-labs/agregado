@@ -59,13 +59,13 @@ func (p *Parser) Parse(payload Payload) (*domain.Article, SenderInfo, error) {
 	author := sender.Name
 
 	return &domain.Article{
-		Title: title,
+		Title:   title,
 		Content: &content,
 		// ExternalURL is left nil: a newsletter has no web page of its own. Its
 		// canonical URL (a "view in browser" link, if any) is resolved below and
 		// lives in CanonicalURL. Before Phase 21 this held a 'newsletter:<uuid>'
 		// sentinel only to satisfy a NOT NULL column (issue #3).
-		Author: &author,
+		Author:       &author,
 		CanonicalURL: resolveCanonicalURL(payload.Headers, payload.Html),
 	}, sender, nil
 }

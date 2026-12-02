@@ -9,7 +9,7 @@ import (
 )
 
 type DB struct {
-	pool *pgxpool.Pool
+	pool   *pgxpool.Pool
 	config config.Database
 }
 

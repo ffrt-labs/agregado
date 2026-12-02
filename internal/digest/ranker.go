@@ -18,16 +18,16 @@ type TagQuerier interface {
 }
 
 type Ranker struct {
-	articles           ArticleQuerier
-	tags               TagQuerier
-	maxArticles        int
-	minRelevanceScore  int
+	articles          ArticleQuerier
+	tags              TagQuerier
+	maxArticles       int
+	minRelevanceScore int
 }
 
 type TaggedArticles struct {
-	Tag 		*domain.Tag
-	Articles 	[]domain.Article
-	Summary		string
+	Tag      *domain.Tag
+	Articles []domain.Article
+	Summary  string
 }
 
 // NewRanker builds a Ranker that groups already-tagged, already-scored
@@ -88,12 +88,12 @@ func (r *Ranker) GetDigestArticles(ctx context.Context, lookbackHours int) ([]Ta
 		})
 
 		taggedArticles = append(taggedArticles, TaggedArticles{
-			Tag: &tag,
+			Tag:      &tag,
 			Articles: articles,
 		})
 	}
 
-	if (len(articlesGrouppedByTag["uncategorized"]) > 0) {
+	if len(articlesGrouppedByTag["uncategorized"]) > 0 {
 		uncategorizedArticles := articlesGrouppedByTag["uncategorized"]
 
 		sort.Slice(uncategorizedArticles, func(i, j int) bool {
@@ -101,7 +101,7 @@ func (r *Ranker) GetDigestArticles(ctx context.Context, lookbackHours int) ([]Ta
 		})
 
 		taggedArticles = append(taggedArticles, TaggedArticles{
-			Tag: nil,
+			Tag:      nil,
 			Articles: uncategorizedArticles,
 		})
 	}

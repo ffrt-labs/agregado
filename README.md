@@ -80,8 +80,9 @@ make dev
 deploy workflow (`.github/workflows/deploy.yml`) does this on the home server.
 The external `edge` and `langfuse-ingest` Docker networks must already exist.
 
-Pull requests are checked by `.github/workflows/ci.yml` (`go build`, `go vet`,
-`go test` on a GitHub-hosted runner); its job, **Go build, vet and test**, is
+The Go code in pull requests is checked by `.github/workflows/ci.yml` (`go build`,
+`go vet`, `go test` on a GitHub-hosted runner; `evals/` and `email-worker/` are
+not covered); its job, **Go build, vet and test**, is
 the status check to require in branch protection.
 
 ---

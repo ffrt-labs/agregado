@@ -20,6 +20,7 @@ jobs:
     # means re-selecting the required check.
     name: Go build, vet and test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,6 +36,8 @@ jobs:
       - name: Vet
         run: go vet ./...
 
-      # No services: per ADR-0002 there are no database-backed tests.
+      # No services: per ADR-0002 there are no database-backed tests. Making
+      # this check required creates CI-gated merges, one of that ADR's
+      # "revisit if" triggers.
       - name: Test
         run: go test ./...

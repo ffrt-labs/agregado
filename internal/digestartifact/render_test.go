@@ -155,3 +155,13 @@ func TestRenderEmptyDigestSaysWhy(t *testing.T) {
 		t.Fatalf("text must show the reason and no items:\n%s", text)
 	}
 }
+
+// The page has no background of its own, so the mail client's shows through in
+// light and dark mode alike. A painted #fff turns into a dark box on Gmail's
+// grey once Gmail inverts it.
+func TestRenderPaintsNoPageBackground(t *testing.T) {
+	h, _ := renderedItem(Article{ID: "a", CanonicalURL: "https://a.example/x", Title: "A", Score: 4}, false)
+	if strings.Contains(h, "background") || strings.Contains(h, "bgcolor") {
+		t.Fatalf("html paints a background:\n%s", h)
+	}
+}

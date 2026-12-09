@@ -25,7 +25,9 @@ type Member struct {
 	Title, CanonicalURL, Author, Summary string
 	Tags                                 []string
 	Score                                int
-	PublishedAt                          *time.Time
+	// Skipped is the Article's Skipped flag (#255).
+	Skipped     bool
+	PublishedAt *time.Time
 	// LinksTo is the URL a Roundup item links to, "" for none.
 	LinksTo string
 }
@@ -151,6 +153,19 @@ func Score(members []Member) int {
 		}
 	}
 	return best
+}
+
+// Skipped reports whether most of the Story's Articles are Skipped (#255):
+// more than half, so an even split is not Skipped. A Skipped Story never
+// reaches Headlines.
+func Skipped(members []Member) bool {
+	n := 0
+	for _, m := range members {
+		if m.Skipped {
+			n++
+		}
+	}
+	return n*2 > len(members)
 }
 
 // SourceGroup is one Source's Articles in a Story.

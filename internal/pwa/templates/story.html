@@ -1,0 +1,17 @@
+{{template "head" .Title}}
+<article>
+  <h1>{{.Title}}</h1>
+  <p class="meta"><span>Covered by {{.Coverage}} Sources</span>{{with .Tag}}<span>{{.}}</span>{{end}}{{if .Score}}<span>{{.Score}}/5</span>{{end}}</p>
+  {{if .Claims}}<ul class="claims">{{range .Claims}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  {{range .Groups}}
+  <h2>{{.Title}}</h2>
+  <ul class="story-articles">
+    {{range .Articles}}<li><a href="/articles/{{.ID}}">{{.Title}}</a>{{with .Host}} <span class="muted">{{.}}</span>{{end}}</li>{{end}}
+  </ul>
+  {{end}}
+  <form class="actions" method="post" action="/stories/{{.ID}}/vote">
+    <button {{if eq .Vote "up"}}class="chosen" {{end}}name="vote" value="up">▲ More like this</button>
+    <button {{if eq .Vote "down"}}class="chosen" {{end}}name="vote" value="down">▼ Less like this</button>
+  </form>
+</article>
+{{template "foot"}}

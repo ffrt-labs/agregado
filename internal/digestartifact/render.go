@@ -53,6 +53,11 @@ type itemView struct {
 	Title                           string
 	Claims                          []string
 	ReadURL, UpvoteURL, DownvoteURL string
+	// IsStory marks a Story item: it shows its Coverage and tag in place of
+	// a host and topics, and links to its Story page.
+	IsStory  bool
+	Coverage int
+	Tag      string
 }
 
 // Render is the email n8n sends: its HTML and plain-text parts.
@@ -81,9 +86,17 @@ func newDigestView(a Artifact) digestView {
 			Host: host(item.CanonicalURL, item.Author), Kind: summaryKind(item.Summary), Topics: item.Topics,
 			Score: item.Score, Title: item.Title, Claims: claims(item.Summary),
 			ReadURL: item.ReadURL, UpvoteURL: item.UpvoteURL, DownvoteURL: item.DownvoteURL,
+			IsStory: item.IsStory(), Coverage: item.Coverage, Tag: firstTopic(item.Topics),
 		})
 	}
 	return view
+}
+
+func firstTopic(topics []string) string {
+	if len(topics) == 0 {
+		return ""
+	}
+	return topics[0]
 }
 
 // Host is host for the PWA, which names an Article's origin as the email does.

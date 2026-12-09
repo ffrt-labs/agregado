@@ -18,6 +18,8 @@ func startupFields(cfg *config.Config) []any {
 		"component", "main",
 		"http_port", cfg.Http.Port,
 		"ai_model", cfg.AI.Model,
+		"ai_embedding_model", cfg.AI.EmbeddingModel,
+		"ai_operation_models", cfg.AI.OperationModels,
 		"log_level", cfg.Level,
 		"log_format", cfg.Format,
 	}

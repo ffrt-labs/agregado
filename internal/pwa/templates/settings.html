@@ -27,6 +27,13 @@
   {{end}}
 </table>
 
+<h2 id="stories">Stories</h2>
+<p class="muted">A Story is one event reported by Articles from several Outlets or Roundups. Fewer Sources than this, and the Articles are judged alone.</p>
+<form class="actions" method="post" action="/settings/stories">
+  <label>Minimum Coverage for a Story <input type="number" name="min_coverage" min="2" max="20" value="{{.MinCoverage}}"></label>
+  <button>Save</button>
+</form>
+
 <h2 id="preferences">PREFERENCES.md</h2>
 <p class="muted">The profile every Article is scored against. Saving adds a manual version; the nightly regeneration adds one too, and the newest wins.</p>
 {{if .ProfileError}}<p class="notice bad">Not saved: {{.ProfileError}}</p>{{end}}

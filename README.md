@@ -36,7 +36,8 @@ included, is reachable only inside the tailnet (ADR-0008).
 |-----------|------------|
 | Backend | Go (chi router) |
 | Database | PostgreSQL (golang-migrate migrations) |
-| AI Inference | Cloudflare Workers AI |
+| AI Inference | Workers AI by default; OpenRouter, Anthropic or any OpenAI-compatible endpoint per operation, by config |
+| Stories | pgvector embeddings plus a same-event model call (ADR-0014) |
 | Prompt management and tracing | Langfuse (optional) |
 | Orchestration | n8n (separate deployment; workflows in `n8n/`) |
 | Deployment | Docker Compose behind the homelab-edge Caddy proxy |
@@ -53,7 +54,9 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET`/`PUT /api/private/preferences`, `POST /api/private/preferences/regenerate` | n8n | `X-Enrichment-Secret` |
 | `GET /` | PWA | the current Edition (the newest Digest) |
 | `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
-| `GET /settings`, `POST /settings/...` | PWA | Source types, PREFERENCES.md editor, versions and restore |
+| `GET /stories/{id}`, `POST /stories/{id}/vote` | Digest link, PWA | Story page: records the Story's first Open; its one Vote |
+| `GET /stories/{id}/vote/{up\|down}` | Digest link | records or replaces the Story's Vote, then shows the page |
+| `GET /settings`, `POST /settings/...` | PWA | Source types, minimum Coverage for a Story, PREFERENCES.md editor, versions and restore |
 | `GET /manifest.webmanifest`, `GET /sw.js`, `GET /static/*` | PWA | none |
 | `GET /r/{id}` | older Digests' links | records the first Open, then redirects |
 | `GET /f/{id}/{up\|down}` | Digest link | records or replaces the explicit vote |
@@ -123,6 +126,106 @@ Source type survives a reload; saving and restoring a profile adds
 `preference_profiles` rows; a nightly regenerate run notifies with the
 change.
 
+### Model providers (#253)
+
+Every model call is routed by operation. A route is `provider:model`,
+optionally `|provider:model` for a fallback that is used only when the primary
+answers with a rate limit or a used-up quota (HTTP 429, Anthropic's 529,
+Workers AI error 4006). A bare model id is Workers AI's, so an existing
+`AI_MODEL` keeps working.
+
+| Variable | Use |
+|---|---|
+| `AI_MODEL` | default route of every chat operation |
+| `AI_EMBEDDING_MODEL` | embedding route for Stories, default `@cf/baai/bge-m3` (multilingual) |
+| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `same_event`, `embedding` |
+| `OPENROUTER_API_KEY` | enables `openrouter:` |
+| `ANTHROPIC_API_KEY` | enables `anthropic:` (chat only, no embeddings) |
+| `OPENAI_BASE_URL`, `OPENAI_API_KEY` | enables `openai:` for any OpenAI-compatible endpoint |
+
+Boot fails if a route names a provider whose key is blank. Example, keeping
+Workers AI's free tier and spilling to OpenRouter when it runs out:
+
+```env
+AI_MODEL=@cf/google/gemma-4-26b-a4b-it|openrouter:google/gemma-3-27b-it
+AI_OPERATION_MODELS=same_event=@cf/google/gemma-4-26b-a4b-it|openrouter:google/gemma-3-27b-it
+OPENROUTER_API_KEY=sk-or-...
+```
+
+Calls stay frugal where the provider allows it: answer-sized `max_tokens`,
+and reasoning off (Workers AI's chat template, OpenRouter's `reasoning`).
+The `ai: usage` log names the provider and model that served; neurons are
+estimated for Workers AI only. In production the keys are repository
+secrets and the routes repository variables (`deploy.yml`).
+
+**Embeddings and switching models.** Vectors from different models are not
+comparable, so each Article's embedding is stored with the model that made it
+(`article_embeddings.model`, e.g. `cloudflare:@cf/baai/bge-m3`), and matching
+compares only vectors of the current model. Changing `AI_EMBEDDING_MODEL`
+therefore starts a fresh space: Articles embedded before the change are no
+longer anyone's neighbours, so Stories form only among newer Articles until
+the old ones age out of the 72h window (or are re-embedded; there is no
+re-embed command yet). An embedding fallback has the same effect for the
+Articles it serves, so prefer the same model at another provider (e.g.
+`openrouter:baai/bge-m3`) or none.
+
+### Operator steps for Stories and pgvector (#253)
+
+These need a person, and the image swap must be supervised.
+
+1. **Back up before the deploy that carries this change.** Merging it makes
+   the deploy recreate the `db` container from `pgvector/pgvector:pg16`
+   (Debian, glibc) on the volume `postgres:16-alpine` (musl) initialised.
+   The data directory is compatible (same major), but text collation differs,
+   so text indexes (`article_index.canonical_url`, `digest_artifacts`, ...) may
+   be mis-ordered until rebuilt:
+
+   ```bash
+   docker exec agregado-db pg_dump -U "$DATABASE_USER" -Fc "$DATABASE_DB" > agregado-$(date +%F).dump
+   ```
+
+2. **After the deploy, rebuild indexes and check the extension:**
+
+   ```bash
+   docker exec -it agregado-db psql -U "$DATABASE_USER" "$DATABASE_DB"
+   SELECT datcollate, datctype FROM pg_database WHERE datname = current_database();
+   REINDEX DATABASE agregado;   -- your DATABASE_DB
+   SELECT extversion FROM pg_extension WHERE extname = 'vector';
+   ```
+
+   Migration `000029_stories` runs `CREATE EXTENSION IF NOT EXISTS vector`,
+   which needs a superuser or the database owner. `POSTGRES_USER` of the
+   official image is a superuser. If the deploy's migrate step fails on it,
+   run `CREATE EXTENSION vector;` as a superuser and re-run the deploy. If
+   anything is wrong, stop the stack, put `postgres:16-alpine` back and
+   restore the dump (`pg_restore --clean -d "$DATABASE_DB"`); `migrate down 1`
+   drops the Story tables and the extension.
+   Locally: `make dev-deps-down && make dev-deps` gives a fresh pgvector volume.
+3. **Seed the new prompt:** `make seed-langfuse-prompts` creates
+   `agregado/same_event` v1 in Langfuse (it only creates absent prompts).
+4. **Type Sources** as Outlets or Roundups in Settings. Every Article is
+   embedded, but only Outlets' and Roundups' Articles are matched; untyped
+   Sources are Voices, so nothing forms a Story until Sources are typed.
+5. **Check matching live:** `make story-check` embeds and judges the
+   acceptance pairs (a German and an English report of one event; two
+   announcements by one company) with the configured routes. To check real
+   Articles, subscribe a German Outlet and look for a Story with it in the
+   PWA after the next Digest.
+6. **Budget.** Each new Article costs one embedding (bge-m3: about 1,075
+   neurons per million tokens, so a few neurons) and up to `STORY_NEIGHBOURS`
+   (5) same-event calls against recent Outlet/Roundup neighbours within
+   `STORY_MAX_DISTANCE` (0.45). Watch `ai: usage` with `operation=same_event`;
+   if Workers AI's free tier runs out, route `same_event` (or everything) to a
+   fallback as above.
+
+Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
+for 000029; an enriched Article gets an `article_embeddings` row with its
+model; two Outlets' reports of one event share a `story_articles` story; a
+Digest shows a Story item with "Covered by N Sources"; its page records
+`stories.opened_at` once and a Vote writes `story_feedback`; Settings' minimum
+Coverage writes `settings`; `GET /api/private/preferences/signals` lists the
+Story once.
+
 The Go code in pull requests is checked by `.github/workflows/ci.yml` (`go build`,
 `go vet`, `go test` on a GitHub-hosted runner; `evals/` and `email-worker/` are
 not covered); its job, **Go build, vet and test**, is
@@ -171,12 +274,14 @@ agregado/
 │   ├── agregado/              # The HTTP service
 │   ├── digest-preview/        # Render the Digest email from fixture data
 │   ├── migrate-ownership/     # One-shot legacy-to-Article-Index migration (#83)
-│   └── seed-langfuse-prompts/ # Seed the managed prompts into Langfuse
+│   ├── seed-langfuse-prompts/ # Seed the managed prompts into Langfuse
+│   └── story-check/       # Live check of same-event matching (make story-check)
 ├── internal/
-│   ├── ai/                # AI provider interface + Cloudflare implementation
+│   ├── ai/                # Model calls, routed per operation across providers
 │   ├── api/               # Router, Open redirect, explicit votes
 │   ├── articleindex/      # Enrichment pipeline and Article Index API
 │   ├── digestartifact/    # Digest selection, rendering and storage API
+│   ├── stories/           # Stories: embedding, same-event matching, Coverage rules
 │   ├── preferences/       # Stored PREFERENCES.md versions and regeneration
 │   ├── preferenceexport/  # Preference signal export and Open recording
 │   ├── ingestion/fetch/   # Article fetcher + readable-text extraction

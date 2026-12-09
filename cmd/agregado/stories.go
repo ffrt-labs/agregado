@@ -1,0 +1,31 @@
+package main
+
+import (
+	"context"
+
+	"github.com/felipeafreitas/agregado/internal/ai"
+	"github.com/felipeafreitas/agregado/internal/articleindex"
+	"github.com/felipeafreitas/agregado/internal/stories"
+)
+
+// storyModel adapts the routed model layer to the stories package's Embedder
+// and Judge seams. It lives here because ai imports digestartifact, which
+// reads Stories: stories itself must not import ai.
+type storyModel struct{ provider *ai.CloudflareProvider }
+
+func (m storyModel) Embed(ctx context.Context, text string) (stories.Vector, error) {
+	e, err := m.provider.Embed(ctx, text)
+	return stories.Vector{Model: e.Model, Values: e.Vector}, err
+}
+
+func (m storyModel) SameEvent(ctx context.Context, a, b stories.Report) (bool, error) {
+	return m.provider.SameEvent(ctx, ai.EventReport(a), ai.EventReport(b))
+}
+
+// storyMatcher hands each completed Article to the Story service.
+type storyMatcher struct{ service *stories.Service }
+
+func (m storyMatcher) Completed(ctx context.Context, r articleindex.Record) error {
+	_, err := m.service.Assign(ctx, stories.Article{ID: r.ID, SourceID: r.SourceID, Title: r.Title, Summary: r.Summary, PublishedAt: r.PublishedAt})
+	return err
+}

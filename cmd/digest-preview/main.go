@@ -37,6 +37,13 @@ func fixture(empty bool) digestartifact.Artifact {
 		return a
 	}
 	items := []digestartifact.Candidate{
+		// A Story: three Sources reported one event; its headline Article
+		// lends the title and Summary.
+		{Article: digestartifact.Article{ID: "story-1", Kind: digestartifact.KindStory, Score: 4, Coverage: 3,
+			Sources: []string{"The New York Times", "Deutsche Welle", "TLDR"},
+			Title:   "German parliament passes the heating law after months of coalition fights",
+			Summary: `{"kind":"news","claims":["The Bundestag passed the building energy law on Friday.","Heat pumps become the default for new installations from 2027."],"entities":["Bundestag"]}`,
+			Topics:  []string{"politics"}}},
 		// Score 5, several topics, structured Summary.
 		{Article: digestartifact.Article{ID: "1", Score: 5, CanonicalURL: "https://www.example.com/2026/11/frontier-models",
 			Title:   "Frontier labs quietly shift from scale to post-training",
@@ -58,8 +65,13 @@ func fixture(empty bool) digestartifact.Artifact {
 			Topics:  []string{"history", "engineering"}}},
 	}
 	for _, c := range items {
-		a.Items = append(a.Items, digestartifact.Item{Candidate: c,
-			ReadURL: baseURL + "/articles/" + c.ID, UpvoteURL: baseURL + "/f/" + c.ID + "/up", DownvoteURL: baseURL + "/f/" + c.ID + "/down"})
+		item := digestartifact.Item{Candidate: c,
+			ReadURL: baseURL + "/articles/" + c.ID, UpvoteURL: baseURL + "/f/" + c.ID + "/up", DownvoteURL: baseURL + "/f/" + c.ID + "/down"}
+		if c.IsStory() {
+			page := baseURL + "/stories/" + c.ID
+			item.ReadURL, item.UpvoteURL, item.DownvoteURL = page, page+"/vote/up", page+"/vote/down"
+		}
+		a.Items = append(a.Items, item)
 	}
 	a.SelectedCount = len(a.Items)
 	return a

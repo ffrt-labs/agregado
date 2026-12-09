@@ -8,10 +8,11 @@ Agregado · Daily Digest
 {{- range .Items }}
 {{ pad2 .Position }}{{ if .Exploration }} EXPLORATION{{ end }} [
 {{- $sep := "" }}
-{{- range .Topics }}{{ $sep }}{{ . }}{{ $sep = " · " }}{{ end }}
+{{- if .IsStory }}Covered by {{ .Coverage }} Sources{{ with .Tag }} · {{ . }}{{ end }}{{ $sep = " · " }}
+{{- else }}{{ range .Topics }}{{ $sep }}{{ . }}{{ $sep = " · " }}{{ end }}{{ end }}
 {{- with .Kind }}{{ $sep }}{{ . }}{{ $sep = " · " }}{{ end }}
 {{- if dots .Score }}{{ $sep }}{{ .Score }}/5{{ $sep = " · " }}{{ end }}
-{{- with .Host }}{{ $sep }}{{ . }}{{ end -}}
+{{- if not .IsStory }}{{ with .Host }}{{ $sep }}{{ . }}{{ end }}{{ end -}}
 ]
 {{ .Title }}
 {{- range .Claims }}

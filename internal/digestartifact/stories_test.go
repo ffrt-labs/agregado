@@ -110,6 +110,28 @@ func TestAStoryIsNotScoredOnAnArticleTrace(t *testing.T) {
 	}
 }
 
+func TestTheEmailShowsAStorysCoverageAndTag(t *testing.T) {
+	story := Article{ID: "story-1", Kind: KindStory, Title: "German parliament passes heating law", CanonicalURL: "",
+		Score: 4, Topics: []string{"politics"}, Coverage: 3, Sources: []string{"NYT", "DW", "TLDR"}}
+	h, text := Render(Artifact{
+		Date: time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), CandidateCount: 5, SelectedCount: 1,
+		Items: []Item{{Candidate: Candidate{Article: story}, ReadURL: "https://x/stories/story-1", UpvoteURL: "https://x/stories/story-1/vote/up", DownvoteURL: "https://x/stories/story-1/vote/down"}},
+	})
+	for name, out := range map[string]string{"html": visible(h), "text": text} {
+		if !strings.Contains(out, "Covered by 3 Sources · politics") {
+			t.Errorf("%s lacks the Coverage line:\n%s", name, out)
+		}
+	}
+	if !strings.Contains(h, `href="https://x/stories/story-1"`) || !strings.Contains(text, "https://x/stories/story-1") {
+		t.Error("the Story item does not link to its Story page")
+	}
+	// An Article item is unchanged: no Coverage line.
+	h, _ = renderedItem(Article{ID: "a", CanonicalURL: "https://a.example/x", Title: "A", Score: 4, Topics: []string{"tech"}}, false)
+	if strings.Contains(visible(h), "Covered by") {
+		t.Error("an Article item shows a Coverage line")
+	}
+}
+
 func TestAnOldSelectionStillReadsAsArticles(t *testing.T) {
 	// digest_artifacts.selection rows written before Stories.
 	old := `[{"ID":"a","CanonicalURL":"https://a","Title":"A","Summary":"","Source":"","Author":"","Score":4,"Topics":["tech"],"Exploration":false,"ReadURL":"r","UpvoteURL":"u","DownvoteURL":"d"}]`

@@ -67,9 +67,9 @@
       <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:13px; line-height:1.4; color:#555;">
         {{- if .Exploration }}<span style="font-weight:600; color:#000;">Exploration</span> &middot; {{ end -}}
         {{ pad2 .Position }}
-        {{- with .Host }} &middot; {{ . }}{{ end }}
+        {{- if .IsStory }} &middot; Covered by {{ .Coverage }} Sources{{ with .Tag }} &middot; {{ . }}{{ end }}{{ else }}{{ with .Host }} &middot; {{ . }}{{ end }}{{ end }}
         {{- with .Kind }} &middot; {{ capitalise . }}{{ end }}
-        {{- with .Topics }} &middot; {{ join . ", " }}{{ end }}
+        {{- if not .IsStory }}{{ with .Topics }} &middot; {{ join . ", " }}{{ end }}{{ end }}
         {{- if dots .Score }} &middot; <span title="Score {{ .Score }} of 5">{{ dots .Score }}</span> {{ template "scoreWord" .Score }}{{ end }}
       </div>
       <div style="margin-top:10px;">

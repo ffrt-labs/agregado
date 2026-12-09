@@ -108,7 +108,7 @@ func sameOrigin(next http.Handler) http.Handler {
 
 func fromThisOrigin(r *http.Request) bool {
 	switch r.Header.Get("Sec-Fetch-Site") {
-	case "same-origin", "none":
+	case "same-origin":
 		return true
 	case "":
 	default:

@@ -125,6 +125,13 @@ func TestACrossSitePostIsRefused(t *testing.T) {
 	if w := f.serve(r); w.Code != http.StatusForbidden {
 		t.Fatalf("status %d for a foreign Origin", w.Code)
 	}
+	// "none" is a navigation the user started (address bar, bookmark), never
+	// a form of this PWA: ADR-0008 accepts only same-origin.
+	r = post("/articles/"+articleID+"/vote", url.Values{"vote": {"up"}})
+	r.Header.Set("Sec-Fetch-Site", "none")
+	if w := f.serve(r); w.Code != http.StatusForbidden {
+		t.Fatalf("status %d for Sec-Fetch-Site none", w.Code)
+	}
 	if len(f.votes) != 0 {
 		t.Fatal("a cross-site vote was stored")
 	}

@@ -2,10 +2,12 @@ package storage
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/felipeafreitas/agregado/internal/pwa"
 	"github.com/felipeafreitas/agregado/internal/search"
 	"github.com/felipeafreitas/agregado/internal/stories"
+	"github.com/felipeafreitas/agregado/internal/writeups"
 )
 
 // SearchRepo reads past Editions for search and read state (#258). It
@@ -38,21 +40,29 @@ func (r *SearchRepo) Read(ctx context.Context, ids []string) (map[string]bool, e
 	return out, rows.Err()
 }
 
-// editionItems is every item of a persisted Edition, each once, at its
-// newest Edition: id, whether it is a Story, date, and title, lede and
-// Summary as the Edition showed them. Editions saved before Stories have
-// only Articles (no "Kind"). Search covers only these: what reached the
-// reader.
+// editionItems is everything that reached the reader in a persisted
+// Edition, each once, at its newest Edition: every item of the Edition's
+// selection, and every Story with a Write-up in that Edition, selected or
+// not (its page is in the Edition). Columns: id, whether it is a Story,
+// date, title, lede and Summary as the Edition showed them, and the
+// Write-up of a Story the selection did not show (NULL otherwise), whose
+// title and lede fromWriteUp fills. Editions saved before Stories have only
+// Articles (no "Kind").
 const editionItems = `
 	items AS MATERIALIZED (
-	    SELECT DISTINCT ON (item->>'ID', COALESCE(item->>'Kind', ''))
-	           item->>'ID' AS id, COALESCE(item->>'Kind', '') = 'story' AS is_story, d.digest_date,
-	           COALESCE(item->>'Title', '') AS title, COALESCE(item->>'Lede', '') AS lede,
-	           COALESCE(item->>'Summary', '') AS summary
-	    FROM digest_artifacts d
-	    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(d.selection) = 'array' THEN d.selection ELSE '[]'::jsonb END) item
-	    WHERE item->>'ID' IS NOT NULL
-	    ORDER BY item->>'ID', COALESCE(item->>'Kind', ''), d.digest_date DESC
+	    SELECT DISTINCT ON (id, is_story) id, is_story, digest_date, title, lede, summary, writeup
+	    FROM (
+	        SELECT item->>'ID' AS id, COALESCE(item->>'Kind', '') = 'story' AS is_story, d.digest_date,
+	               COALESCE(item->>'Title', '') AS title, COALESCE(item->>'Lede', '') AS lede,
+	               COALESCE(item->>'Summary', '') AS summary, NULL::jsonb AS writeup, 0 AS preference
+	        FROM digest_artifacts d
+	        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(d.selection) = 'array' THEN d.selection ELSE '[]'::jsonb END) item
+	        WHERE item->>'ID' IS NOT NULL
+	        UNION ALL
+	        SELECT w.story_id::text, true, w.digest_date, '', '', '', w.writeup, 1
+	        FROM edition_writeups w JOIN digest_artifacts d ON d.digest_date = w.digest_date
+	    ) shown
+	    ORDER BY id, is_story, digest_date DESC, preference
 	)`
 
 // Semantic compares the query only with vectors of v.Model: the CTEs are
@@ -77,7 +87,7 @@ func (r *SearchRepo) Semantic(ctx context.Context, v stories.Vector, limit int) 
 		    UNION ALL
 		    SELECT id, false, MIN(embedding <=> $2::vector) FROM article_vectors GROUP BY id
 		)
-		SELECT i.id, i.is_story, i.digest_date, i.title, i.lede, i.summary
+		SELECT i.id, i.is_story, i.digest_date, i.title, i.lede, i.summary, i.writeup
 		FROM near n JOIN items i ON i.id = n.id AND i.is_story = n.is_story
 		ORDER BY n.distance, i.digest_date DESC
 		LIMIT $3`, v.Model, vectorLiteral(v.Values), limit)
@@ -108,7 +118,7 @@ func (r *SearchRepo) Keyword(ctx context.Context, query string, limit int) ([]se
 		), ranked AS (
 		    SELECT id, is_story, MAX(rank) AS rank FROM matches GROUP BY id, is_story
 		)
-		SELECT i.id, i.is_story, i.digest_date, i.title, i.lede, i.summary
+		SELECT i.id, i.is_story, i.digest_date, i.title, i.lede, i.summary, i.writeup
 		FROM ranked m JOIN items i ON i.id = m.id AND i.is_story = m.is_story
 		ORDER BY m.rank DESC, i.digest_date DESC
 		LIMIT $2`, query, limit)
@@ -119,21 +129,69 @@ func (r *SearchRepo) hits(ctx context.Context, sql string, args ...any) ([]searc
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []search.Hit
+	writeUps := map[int][]byte{}
+	var ids []string
 	for rows.Next() {
 		var h search.Hit
 		var isStory bool
-		if err := rows.Scan(&h.ID, &isStory, &h.Date, &h.Title, &h.Lede, &h.Summary); err != nil {
+		var writeUp []byte
+		if err := rows.Scan(&h.ID, &isStory, &h.Date, &h.Title, &h.Lede, &h.Summary, &writeUp); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		h.Kind = search.KindArticle
 		if isStory {
 			h.Kind = search.KindStory
 		}
+		if writeUp != nil {
+			writeUps[len(out)] = writeUp
+			ids = append(ids, h.ID)
+		}
 		out = append(out, h)
 	}
-	return out, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(writeUps) == 0 {
+		return out, nil
+	}
+	members, err := NewStoryRepo(r.db).members(ctx, r.db.pool, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i, raw := range writeUps {
+		fromWriteUp(&out[i], raw, members[out[i].ID])
+	}
+	return out, nil
+}
+
+// fromWriteUp gives a Story the selection did not show the line its page
+// in the Edition shows: the headline of the Articles its Write-up froze and
+// the Write-up's lede. A hit that has its Edition's line keeps it.
+func fromWriteUp(h *search.Hit, raw []byte, members []stories.Member) {
+	if h.Title != "" || raw == nil {
+		return
+	}
+	var w writeups.WriteUp
+	if err := json.Unmarshal(raw, &w); err != nil {
+		return
+	}
+	frozen := map[string]bool{}
+	for _, s := range w.Sources {
+		frozen[s.ArticleID] = true
+	}
+	var shown []stories.Member
+	for _, m := range members {
+		if frozen[m.ArticleID] {
+			shown = append(shown, m)
+		}
+	}
+	h.Title, h.Lede = stories.Headline(shown).Title, w.Lede()
+	if h.Title == "" && len(w.Sources) > 0 {
+		h.Title = w.Sources[0].Title
+	}
 }
 
 var (

@@ -1,5 +1,6 @@
 // Package search finds past Stories and Articles: what reached the reader in
-// an Edition (CONTEXT.md: "Retrieval is preserved, not built"). Bookmarks are
+// an Edition, its selection and every Story with a Write-up in it
+// (CONTEXT.md: "Retrieval is preserved, not built"). Bookmarks are
 // never searched; nothing here reads the Bookmarker.
 //
 // A query is matched two ways and the rankings are fused: semantically, by

@@ -35,6 +35,22 @@ func (s *roundupStore) Linked(_ context.Context, articleID string, links []strin
 	return Member{}, false, nil
 }
 
+func (s *roundupStore) LinkingItems(_ context.Context, articleID string, urls []string) ([]Member, error) {
+	var out []Member
+	for _, m := range s.members {
+		if m.ArticleID == articleID || m.SourceType != sources.Roundup || s.stories[m.ArticleID] != "" {
+			continue
+		}
+		for _, u := range urls {
+			if m.LinksTo == u {
+				out = append(out, m)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
 func (s *roundupStore) coverage(storyID string) int {
 	var in []Member
 	for id, story := range s.stories {
@@ -77,6 +93,35 @@ func TestARoundupItemLinkingToAnOutletsArticleRaisesItsStorysCoverageByOne(t *te
 		t.Errorf("Coverage %d → %d, want +1", before, got)
 	}
 	// The link is the confirmation: no model call.
+	if len(judge.pairs) != 0 {
+		t.Errorf("judge called %d times for a linked item", len(judge.pairs))
+	}
+}
+
+// The reverse of the join above: the item arrived first, when its link
+// named no Article yet. Indexing the Outlet's Article it links to brings it
+// into that Article's Story, again without a model call.
+func TestAnOutletsArticleTakesInTheRoundupItemsAlreadyLinkingToIt(t *testing.T) {
+	store := newRoundupStore()
+	store.types["nyt"], store.types["tldr"] = sources.Outlet, sources.Roundup
+	store.index(Member{ArticleID: "tldr-1#1", SourceID: "tldr", SourceType: sources.Roundup,
+		LinksTo: "https://www.nytimes.com/2026/12/08/heating-law.html", CanonicalURL: "https://tldr.example/1#1"})
+	store.members["nyt-1"] = Member{ArticleID: "nyt-1", SourceID: "nyt", SourceType: sources.Outlet}
+	judge := &fakeJudge{}
+	svc := NewService(store, &fakeEmbedder{}, judge, Config{})
+
+	// The canonical URL arrives with tracking and a slash; the item's link has neither.
+	storyID, err := svc.Assign(context.Background(), Article{ID: "nyt-1", SourceID: "nyt", Title: "German parliament passes heating law",
+		CanonicalURL: "https://www.nytimes.com/2026/12/08/heating-law.html/?utm_source=rss"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storyID == "" || store.stories["tldr-1#1"] != storyID {
+		t.Fatalf("story %q, stories %v; want the item in the Outlet Article's Story", storyID, store.stories)
+	}
+	if got := store.coverage(storyID); got != 2 {
+		t.Errorf("Coverage = %d, want 2", got)
+	}
 	if len(judge.pairs) != 0 {
 		t.Errorf("judge called %d times for a linked item", len(judge.pairs))
 	}

@@ -22,6 +22,20 @@ func newStub(t *testing.T, mux *http.ServeMux) *Client {
 	return New(server.URL+"/", "key", 0)
 }
 
+func TestEntryContentReadsOneEntrysContent(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/entries/42", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"id":42,"url":"https://b.example/p/x","content":"<p>The issue.</p>"}`))
+	})
+	content, err := newStub(t, mux).EntryContent(context.Background(), 42)
+	if err != nil || content != "<p>The issue.</p>" {
+		t.Fatalf("content = %q, %v", content, err)
+	}
+	if _, err := newStub(t, mux).EntryContent(context.Background(), 43); err == nil {
+		t.Fatal("want an error for a pruned entry")
+	}
+}
+
 func TestFeeds_DecodesHealthFields(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/feeds", func(w http.ResponseWriter, r *http.Request) {

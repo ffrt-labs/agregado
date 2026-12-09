@@ -30,6 +30,9 @@ type Member struct {
 	PublishedAt *time.Time
 	// LinksTo is the URL a Roundup item links to, "" for none.
 	LinksTo string
+	// EntryID is the Article's Miniflux entry id, 0 for none: a Write-up
+	// reads an email-only Article's content from Miniflux (#256).
+	EntryID int64
 }
 
 // Echoes splits members into those that report and the Roundup items that

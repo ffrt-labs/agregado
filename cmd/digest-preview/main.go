@@ -76,12 +76,21 @@ func fixture(empty bool) digestartifact.Artifact {
 			Summary: `{"kind":"opinion","claims":["Masonry arches carry load in compression, which stone handles for centuries."],"entities":[]}`,
 			Topics:  []string{"history", "engineering"}}},
 	}
+	// story-3 has no Write-up (it failed or the budget ran out), so it keeps
+	// its headline Article's claims.
+	ledes := map[string]string{
+		"story-1": "The Bundestag passed the building energy law on Friday, ending months of coalition fights over heat pumps.",
+		"story-2": "A magnitude 7.1 earthquake struck off the coast of central Chile early on Sunday, prompting a brief tsunami warning.",
+	}
 	for _, c := range items {
 		item := digestartifact.Item{Candidate: c,
 			ReadURL: baseURL + "/articles/" + c.ID, UpvoteURL: baseURL + "/f/" + c.ID + "/up", DownvoteURL: baseURL + "/f/" + c.ID + "/down"}
 		item.Section = digestartifact.SectionForYou
 		if c.IsStory() {
-			page := baseURL + "/stories/" + c.ID
+			// The Edition's Story page; a Story with a Write-up shows its
+			// lede in place of the headline's claims (#256).
+			page := baseURL + digestartifact.EditionStoryPath(a.Date, c.ID)
+			item.Lede = ledes[c.ID]
 			item.ReadURL, item.UpvoteURL, item.DownvoteURL = page, page+"/vote/up", page+"/vote/down"
 			if c.Coverage >= digestartifact.DefaultHeadlineRules.MinCoverage {
 				item.Section, item.MatchesInterests = digestartifact.SectionHeadlines, c.Score >= 3

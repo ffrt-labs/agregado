@@ -42,6 +42,8 @@ type settingsView struct {
 	MinCoverage int
 	// Headlines are the rules that pick the Digest's Headlines.
 	Headlines digestartifact.HeadlineRules
+	// WriteUpSections are the Story page sections, shown ones first in order.
+	WriteUpSections []sectionRow
 }
 
 var notices = map[string]string{
@@ -51,6 +53,7 @@ var notices = map[string]string{
 	"restored":  "Version restored; it is now current.",
 	"stories":   "Story settings saved.",
 	"headlines": "Headlines settings saved.",
+	"writeups":  "Story page settings saved.",
 }
 
 func (a *App) settings(w http.ResponseWriter, r *http.Request) {
@@ -79,6 +82,7 @@ func (a *App) settingsView(r *http.Request, edit string) (settingsView, error) {
 	view.Counts = countLine(sources.Count(list))
 	view.MinCoverage = a.minCoverage(ctx)
 	view.Headlines = a.headlineRules(ctx)
+	view.WriteUpSections = sectionRows(a.sections(ctx))
 
 	view.Profile = edit
 	if edit == "" {

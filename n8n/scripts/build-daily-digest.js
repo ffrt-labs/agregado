@@ -44,13 +44,21 @@ return [{ json: { date, url, attempt: 0 } }];
 			url: "={{ $json.url }}",
 			sendHeaders: true,
 			headerParameters: { parameters: [{ name: "X-Enrichment-Secret", value: "={{ $env.ENRICHMENT_SECRET }}" }] },
-			options: {},
+			// Building the Digest writes every Story's Write-up first
+			// (agregado#256), bounded by Agregado's WRITEUP_BUDGET (8 min by
+			// default): wait 15 min. Write-ups are saved as they are written,
+			// so a retry after a timeout resumes the build instead of
+			// rewriting them.
+			options: { timeout: 900000 },
 		},
 		id: "get-digest",
 		name: "Get digest",
 		type: "n8n-nodes-base.httpRequest",
 		typeVersion: 4.2,
 		position: [440, 300],
+		retryOnFail: true,
+		maxTries: 2,
+		waitBetweenTries: 5000,
 		onError: "continueErrorOutput",
 	},
 	codeNode("Digest fetch failed", [660, 480], [], `

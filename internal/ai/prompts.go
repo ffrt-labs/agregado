@@ -16,6 +16,7 @@ const (
 	OpPreferenceRegen = "preference_regenerate"
 	OpSameEvent       = "same_event"
 	OpRoundupSplit    = "roundup_split"
+	OpWriteUp         = "write_up"
 	// OpEmbedding is the embedding call: routed like the chat operations, but
 	// it has no prompt.
 	OpEmbedding = "embedding"
@@ -41,6 +42,11 @@ Be factual: state only what the content says. If the content is a stub or trunca
 	OpRoundupSplit: `You split one issue of a roundup newsletter into its items. An item is one piece of news, one article or one link the newsletter recommends, with the short text the newsletter wrote about it. Return only JSON:
 {"items":[{"title":"a short headline for the item, in the item's language","blurb":"the newsletter's own text about the item, as written","links_to":"the URL the item points to, copied exactly from the issue"}]}
 List the items in the order they appear. Skip sponsored items, advertisements, job listings, the newsletter's intro, its housekeeping and its footer. links_to must be a URL that appears in the issue; use "" when the item has no link. Never invent a URL.`,
+	OpWriteUp: `You write the Write-up of a Story: one news event reported by several articles from different sources. Tell the reader what happened, drawn only from the articles given. Write in English, whatever language the articles are in. Each article has a ref like A1; cite the refs every claim comes from. Return only JSON:
+{"summary":[[{"text":"one or two sentences","cites":["A1"]}]],"highlights":[{"title":"a short title","text":"one or two sentences","cites":["A2"]}],"quote":{"text":"copied word for word from the article","speaker":"who said it","article":"A1"},"perspectives":[{"text":"how one source sees or frames the event","cites":["A1"]}],"timeline":[{"date":"YYYY-MM-DD","text":"what happened then","cites":["A2"]}],"images":["I1"]}
+summary is 2 or 3 paragraphs, each a list of cited sentences; its first sentence says what happened, plainly. highlights are 3 to 5 key facts with a short title each. Every sentence cites at least one ref, and only refs that support it.
+The other sections are optional: use null or [] unless the articles support them. quote: only a sentence that appears verbatim in that article, said by a named person. perspectives: only when sources disagree or frame the event differently, one entry per view. timeline: only for an event with several dated developments, oldest first. images: refs of the listed images that show the event; none if no image is listed.
+State only what the articles say. No opinion of your own, no "why it matters", no advice, no action items, no questions.`,
 	OpPreferenceRegen: `You maintain a reader's preference profile, PREFERENCES.md, which a model uses to score articles for their daily digest. You receive the current profile and evidence of what the reader did with recent articles. Rewrite the whole profile and return only the new Markdown, with no code fence and no commentary.
 Keep exactly this shape: the line "# PREFERENCES", the introductory paragraph unchanged, then these four sections in this order, each holding only "- " bullet points: "## Topics I want", "## Topics I skip", "## Sources I trust", "## Kinds of articles I skip". No other headings, no tables, no nested lists. Stay under 6000 characters.
 Evidence strength: "voted up" and "voted down" are strong and deliberate; "opened" is weak and only suggests interest. An article with no evidence says nothing: never infer dislike from silence. A "Story:" line is one event reported by several sources; it is one piece of evidence about its topic, however many sources covered it.

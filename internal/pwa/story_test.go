@@ -165,7 +165,7 @@ func TestTheEditionListsAStoryWithItsCoverage(t *testing.T) {
 		Items: []digestartifact.Item{{Candidate: digestartifact.Candidate{Article: digestartifact.Article{
 			ID: storyID, Kind: digestartifact.KindStory, Title: "German parliament passes heating law", Coverage: 2, Topics: []string{"politics"}, Score: 4}}}}}
 	body := f.serve(get("/")).Body.String()
-	if !strings.Contains(body, `href="/stories/`+storyID+`"`) || !strings.Contains(body, "Covered by 2 Sources") {
+	if !strings.Contains(body, `href="/e/2026-12-09/s/`+storyID+`"`) || !strings.Contains(body, "Covered by 2 Sources") {
 		t.Errorf("Edition misses the Story:\n%s", body)
 	}
 }

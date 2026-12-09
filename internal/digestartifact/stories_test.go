@@ -63,9 +63,9 @@ func TestForYouTakesAStoryInPlaceOfItsArticles(t *testing.T) {
 	if story.Title != "German parliament passes heating law" || !reflect.DeepEqual(story.Sources, []string{"NYT", "DW"}) {
 		t.Errorf("story headline/sources = %q %v", story.Title, story.Sources)
 	}
-	if story.ReadURL != "https://agregado.example/stories/story-1" ||
-		story.UpvoteURL != "https://agregado.example/stories/story-1/vote/up" ||
-		story.DownvoteURL != "https://agregado.example/stories/story-1/vote/down" {
+	if story.ReadURL != "https://agregado.example/e/2026-12-09/s/story-1" ||
+		story.UpvoteURL != "https://agregado.example/e/2026-12-09/s/story-1/vote/up" ||
+		story.DownvoteURL != "https://agregado.example/e/2026-12-09/s/story-1/vote/down" {
 		t.Errorf("story links = %s %s %s", story.ReadURL, story.UpvoteURL, story.DownvoteURL)
 	}
 }

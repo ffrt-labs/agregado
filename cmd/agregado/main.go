@@ -23,6 +23,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/sources"
 	"github.com/felipeafreitas/agregado/internal/storage"
 	"github.com/felipeafreitas/agregado/internal/stories"
+	"github.com/felipeafreitas/agregado/internal/writeups"
 	"github.com/joho/godotenv"
 )
 
@@ -119,19 +120,39 @@ func main() {
 		// item Articles with one roundup_split call.
 		articleindex.WithRoundups(storyRepo, articleModel),
 	))
+	// Write-ups (#256): building the Digest writes every Story's Write-up from
+	// its Articles' content, read now and never stored (ADR-0006): fetched
+	// like Enrichment does, or from Miniflux for an email-only Article.
+	var minifluxClient *miniflux.Client
+	if cfg.Miniflux.URL != "" && cfg.Miniflux.APIKey != "" {
+		minifluxClient = miniflux.New(cfg.Miniflux.URL, cfg.Miniflux.APIKey, 10*time.Second)
+	}
+	reader := writeups.Reader{
+		Fetcher:      fetch.New(cfg.Fetch.Timeout, cfg.Fetch.MaxBytes, cfg.Fetch.MinContentChars, cfg.Fetch.UserAgent),
+		BridgeOrigin: cfg.WriteUps.BridgeOrigin,
+	}
+	if minifluxClient != nil {
+		reader.Entries = minifluxClient
+	}
+	writeUpRepo := storage.NewWriteUpRepo(db)
+	writeUpBuilder := writeups.NewBuilder(provider, reader, writeUpRepo,
+		writeups.Config{Concurrency: cfg.WriteUps.Concurrency, Budget: cfg.WriteUps.Budget})
 	digestArtifactHandler := digestartifact.NewHandler(cfg.Enrichment.Secret, digestartifact.NewService(
 		storage.NewDigestArtifactRepo(db), provider, cfg.Digest.BaseURL, cfg.Digest.MinRelevanceScore, 10,
 		digestartifact.WithTracerProvider(tracerProvider),
 		digestartifact.WithScoreSink(scores),
+		digestartifact.WithWriter(editionWriter{writeUpBuilder}),
 	))
+	slog.Info("write-ups", "component", "main", "miniflux_content", minifluxClient != nil, "bridge_origin_set", cfg.WriteUps.BridgeOrigin != "",
+		"concurrency", cfg.WriteUps.Concurrency, "budget", cfg.WriteUps.Budget.String())
 	preferenceExportHandler := preferenceexport.NewHandler(cfg.Enrichment.Secret, signals)
 	articleIndexOpenHandler := preferenceexport.NewOpenHandler(articleIndexRepo, scores)
 
 	// The PWA (#252, ADR-0013). Without Miniflux, Settings lists only the
 	// Sources already typed.
 	var feeds pwa.Feeds
-	if cfg.Miniflux.URL != "" && cfg.Miniflux.APIKey != "" {
-		feeds = sources.MinifluxFeeds{Client: miniflux.New(cfg.Miniflux.URL, cfg.Miniflux.APIKey, 10*time.Second)}
+	if minifluxClient != nil {
+		feeds = sources.MinifluxFeeds{Client: minifluxClient}
 	}
 	explicitFeedbackRepo := storage.NewExplicitFeedbackRepo(db)
 	web := pwa.New(pwa.Deps{
@@ -146,6 +167,8 @@ func main() {
 
 		Stories:       storyRepo,
 		StorySettings: storage.NewSettingsRepo(db),
+		WriteUps:      writeUpRepo,
+		Sections:      storage.NewSettingsRepo(db),
 	})
 	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil)
 

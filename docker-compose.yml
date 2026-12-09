@@ -61,6 +61,11 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       STORY_MAX_DISTANCE: ${STORY_MAX_DISTANCE}
       STORY_NEIGHBOURS: ${STORY_NEIGHBOURS}
+      # Write-ups (#256): bounds of the Digest-time build, and the Bridge's
+      # origin to recognise email-only permalinks.
+      WRITEUP_CONCURRENCY: ${WRITEUP_CONCURRENCY}
+      WRITEUP_BUDGET: ${WRITEUP_BUDGET}
+      BRIDGE_ORIGIN: ${BRIDGE_ORIGIN}
 
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY}

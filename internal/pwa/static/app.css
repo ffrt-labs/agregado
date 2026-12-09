@@ -30,3 +30,13 @@ select, textarea { font: inherit; color: var(--fg); background: transparent; bor
 textarea { width: 100%; min-height: 24rem; font-family: ui-monospace, monospace; font-size: .9rem; }
 details { margin: .3rem 0; }
 details pre { white-space: pre-wrap; font-size: .85rem; }
+section.writeup p { margin: .5rem 0; }
+a.cite { font-size: .75rem; vertical-align: super; text-decoration: none; margin-left: .1rem; }
+ul.highlights, ul.perspectives, ol.timeline { padding-left: 1.1rem; }
+ol.timeline time { color: var(--muted); font-size: .85rem; margin-right: .3rem; }
+blockquote { margin: .5rem 0; padding-left: .9rem; border-left: 3px solid var(--line); }
+blockquote footer { color: var(--muted); font-size: .85rem; }
+figure { margin: .8rem 0; }
+figure img { max-width: 100%; height: auto; border-radius: .3rem; }
+figcaption { color: var(--muted); font-size: .8rem; }
+input[type=number] { width: 4.5rem; font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: .3rem; padding: .2rem; }

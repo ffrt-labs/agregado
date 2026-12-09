@@ -54,7 +54,7 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET`/`PUT /api/private/preferences`, `POST /api/private/preferences/regenerate` | n8n | `X-Enrichment-Secret` |
 | `GET /` | PWA | the current Edition (the newest Digest) |
 | `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
-| `GET /e/{date}/s/{id}`, `POST /e/{date}/s/{id}/vote` | Digest link, PWA | a Story's page in one Edition: the Write-up that Edition's email quoted; records the Story's first Open; its one Vote |
+| `GET /e/{date}/s/{id}`, `POST /e/{date}/s/{id}/vote` | Digest link, PWA | a Story's page in one Edition: the Write-up that Edition's email quoted and its Thread up to then; records the Story's first Open; its one Vote |
 | `GET /e/{date}/s/{id}/vote/{up\|down}` | Digest link | records or replaces the Story's Vote, then shows the Edition's page |
 | `GET /stories/{id}`, `POST /stories/{id}/vote` | older Digests' links, PWA | Story page with its newest Write-up: records the Story's first Open; its one Vote |
 | `GET /stories/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the page |
@@ -392,6 +392,74 @@ shows the old list on that page; Settings' Story page sections write
 `writeup_sections` and change the page; a Story page is readable offline
 after opening the Edition.
 
+### Operator steps for Threads (#257)
+
+A **Thread** is the chain of Stories, across Editions, that report one
+unfolding event (CONTEXT.md). When the Digest build first writes a Story's
+Write-up, Agregado looks for the earlier Story it continues:
+
+1. The Story's embedding is the mean of its Articles' embeddings of one
+   model, saved in `story_embeddings` (migration `000033`) with that model.
+   As with Articles, only vectors of the same model are compared: after
+   switching `AI_EMBEDDING_MODEL`, Stories embedded by the old model are not
+   found until their Articles are re-embedded.
+2. Stories with a Write-up in a sent Edition of the last 14 days, created
+   before it and nearer than `THREAD_MAX_DISTANCE` (cosine, default 0.45),
+   are candidates, nearest first, at most `THREAD_CANDIDATES` (default 3).
+   A Story already continued by another one is skipped: a Thread is
+   continued from its newest Story.
+3. One `continuation` call per candidate (32 tokens, no reasoning) asks
+   whether the new Story is a new development of that event; the same topic
+   with another event is "no". Each answer is cached in
+   `continuation_verdicts`, so a pair is asked once.
+4. The first "yes" sets `stories.continues_story_id` on the new Story only.
+   A Story continues at most one earlier Story, and a Story already sent in
+   an Edition without a Thread is never linked afterwards, so earlier
+   Stories and their Write-ups never change.
+
+The continuation's `write_up` call is given the previous Story's Write-up
+and opens with what is new since then. Its Write-up saves the link
+(`update_to`) with the Edition it was written from. The email shows
+**Update to:** with a link to the earlier Story's page in its Edition
+(`/e/{date}/s/{id}`); the Story's page shows **Update to:** and **The story
+so far**, the Thread newest first, each linking to its own Edition's page.
+A failed Thread lookup (for example the judge's provider out of quota) is
+logged and the Write-up is written without one. Continuations go into
+Headlines by Coverage like any Story.
+
+The migration fills `story_embeddings` for the Stories already in an
+Edition, so the first build after deploying can find Threads among them.
+
+These need a person:
+
+1. **Seed the new prompt and update `write_up`.** `make
+   seed-langfuse-prompts` creates `agregado/continuation` v1. It does not
+   touch `agregado/write_up`, which already exists: in Langfuse, create a
+   new `write_up` version from the in-code default (system prompt: the
+   paragraph on a previous Write-up; user prompt: the new `Previous
+   Write-up:\n{{previous}}` block) and promote it to `production`. Until
+   then the seeded v1 fails to compile with the new `previous` variable and
+   every Write-up uses the in-code default, with an `ai: managed prompt is
+   invalid` warning in the logs.
+2. **Budget.** At most `THREAD_CANDIDATES` short calls per new Story, once
+   per pair. Route them with `AI_OPERATION_MODELS=continuation=...` if
+   needed (see "Model providers").
+3. **Tune `THREAD_MAX_DISTANCE`** after a week: if the logs show no
+   `threads: Story continues an earlier Story` line for an event you know
+   ran several days, raise it; if `continuation_verdicts` fills with "no",
+   lower it.
+
+Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
+for 000033 (the backfill inserts one row per Story in `edition_writeups` and
+embedding model); follow a multi-day event: the second day's build sets
+`continues_story_id` on the new Story only, its Write-up opens with the new
+development rather than the background, the email shows "Update to:" and
+both links resolve to the earlier Edition's page; "The story so far" lists
+the Thread newest first and an older Edition's page shows only the Thread
+before it; an unrelated Story on the same topic gets a `false` row in
+`continuation_verdicts` and no link; rebuilding the same date makes no new
+`continuation` generation.
+
 The Go code in pull requests is checked by `.github/workflows/ci.yml` (`go build`,
 `go vet`, `go test` on a GitHub-hosted runner; `evals/` and `email-worker/` are
 not covered); its job, **Go build, vet and test**, is
@@ -448,6 +516,8 @@ agregado/
 │   ├── articleindex/      # Enrichment pipeline and Article Index API
 │   ├── digestartifact/    # Digest selection, rendering and storage API
 │   ├── stories/           # Stories: embedding, same-event matching, Coverage rules
+│   ├── threads/           # Threads: the earlier Story a new Story continues
+│   ├── writeups/          # Write-ups: each Story's cited summary per Edition
 │   ├── preferences/       # Stored PREFERENCES.md versions and regeneration
 │   ├── preferenceexport/  # Preference signal export and Open recording
 │   ├── ingestion/fetch/   # Article fetcher + readable-text extraction

@@ -16,8 +16,11 @@ import (
 	"github.com/felipeafreitas/agregado/internal/ingestion/fetch"
 	"github.com/felipeafreitas/agregado/internal/langfuse"
 	"github.com/felipeafreitas/agregado/internal/logging"
+	"github.com/felipeafreitas/agregado/internal/miniflux"
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 	"github.com/felipeafreitas/agregado/internal/preferences"
+	"github.com/felipeafreitas/agregado/internal/pwa"
+	"github.com/felipeafreitas/agregado/internal/sources"
 	"github.com/felipeafreitas/agregado/internal/storage"
 	"github.com/joho/godotenv"
 )
@@ -98,7 +101,26 @@ func main() {
 	preferenceExportHandler := preferenceexport.NewHandler(cfg.Enrichment.Secret, articleIndexRepo)
 	articleIndexOpenHandler := preferenceexport.NewOpenHandler(articleIndexRepo, scores)
 
-	server := api.NewServer(db, articleIndexHandler, digestArtifactHandler, preferenceExportHandler, articleIndexOpenHandler, preferencesHandler, scores)
+	// The PWA (#252, ADR-0013). Without Miniflux, Settings lists only the
+	// Sources already typed.
+	var feeds pwa.Feeds
+	if cfg.Miniflux.URL != "" && cfg.Miniflux.APIKey != "" {
+		feeds = sources.MinifluxFeeds{Client: miniflux.New(cfg.Miniflux.URL, cfg.Miniflux.APIKey, 10*time.Second)}
+	}
+	explicitFeedbackRepo := storage.NewExplicitFeedbackRepo(db)
+	web := pwa.New(pwa.Deps{
+		Editions:    storage.NewDigestArtifactRepo(db),
+		Articles:    articleIndexRepo,
+		Opens:       articleIndexRepo,
+		Votes:       explicitFeedbackRepo,
+		Sources:     storage.NewSourceTypeRepo(db),
+		Feeds:       feeds,
+		Preferences: preferenceService,
+		Scores:      scores,
+	})
+	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil)
+
+	server := api.NewServer(db, articleIndexHandler, digestArtifactHandler, preferenceExportHandler, articleIndexOpenHandler, preferencesHandler, scores, web.Register)
 
 	go server.Start(ctx, cfg.Http.Port)
 

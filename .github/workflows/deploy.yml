@@ -27,6 +27,10 @@ env:
   LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
   LANGFUSE_PROMPT_CACHE_TTL: ${{ vars.LANGFUSE_PROMPT_CACHE_TTL }}
 
+  # The PWA lists Sources from Miniflux (agregado#252) with a key of its own.
+  # MINIFLUX_URL below is shared with the Newsletters app.
+  AGREGADO_MINIFLUX_API_KEY: ${{ secrets.AGREGADO_MINIFLUX_API_KEY }}
+
   # The Newsletters app (cmd/bridge-admin, agregado#225). Dedicated
   # credentials, revocable without touching n8n's or Agregado's. It shares
   # CLOUDFLARE_ACCOUNT_ID above.

@@ -101,6 +101,15 @@ type Langfuse struct {
 	PromptCacheTTL time.Duration `env:"LANGFUSE_PROMPT_CACHE_TTL" envDefault:"60s"`
 }
 
+// Miniflux lets the PWA's Settings list every Source, including feeds that
+// have produced no Article yet (#252). Optional: unset, Settings lists only
+// Sources already typed. The key is Agregado's own (Miniflux Settings > API
+// Keys), apart from the Newsletters app's, so either can be revoked alone.
+type Miniflux struct {
+	URL    string `env:"MINIFLUX_URL"`
+	APIKey string `env:"AGREGADO_MINIFLUX_API_KEY"`
+}
+
 type Config struct {
 	Langfuse
 	Database
@@ -111,6 +120,7 @@ type Config struct {
 	AI
 	Fetch
 	Karakeep
+	Miniflux Miniflux
 }
 
 func Load() (*Config, error) {

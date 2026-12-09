@@ -9,6 +9,7 @@ package writeups
 import (
 	"errors"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/felipeafreitas/agregado/internal/stories"
@@ -38,6 +39,15 @@ type WriteUp struct {
 	// Sources are the Story's member Articles frozen for this Edition:
 	// membership can grow after the build, the Write-up does not.
 	Sources []Source `json:"sources"`
+}
+
+// Previous is the earlier Story a Story continues in its Thread (#257,
+// CONTEXT.md: Thread) and that Story's Write-up in its last Edition before
+// this one: what the reader already knows.
+type Previous struct {
+	StoryID string
+	Date    time.Time
+	WriteUp WriteUp
 }
 
 // Claim is one sentence or more and the Articles it came from.

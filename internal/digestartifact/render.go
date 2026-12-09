@@ -62,6 +62,9 @@ type itemView struct {
 	Tag      string
 	// MatchesInterests marks a Headline that also qualified for For you.
 	MatchesInterests bool
+	// UpdateURL marks a Story that continues an earlier one in its Thread:
+	// the earlier Story's page in its Edition (#257).
+	UpdateURL string
 }
 
 // Render is the email n8n sends: its HTML and plain-text parts.
@@ -91,7 +94,7 @@ func newDigestView(a Artifact) digestView {
 			Score: item.Score, Title: item.Title, Claims: claims(item.Summary),
 			ReadURL: item.ReadURL, UpvoteURL: item.UpvoteURL, DownvoteURL: item.DownvoteURL,
 			IsStory: item.IsStory(), Coverage: item.Coverage, Tag: firstTopic(item.Topics),
-			MatchesInterests: item.MatchesInterests,
+			MatchesInterests: item.MatchesInterests, UpdateURL: item.UpdateURL,
 		}
 		if item.Lede != "" {
 			// A Story's line is its Write-up's first sentence (#256).

@@ -24,6 +24,9 @@ Exploration picks sit outside your usual pattern, so the digest doesn’t narrow
 {{- if dots .Score }}{{ $sep }}{{ .Score }}/5{{ $sep = " · " }}{{ end }}
 {{- if not .IsStory }}{{ with .Host }}{{ $sep }}{{ . }}{{ end }}{{ end -}}
 ]{{ if .MatchesInterests }} · matches your interests{{ end }}
+{{- with .UpdateURL }}
+Update to: {{ . }}
+{{- end }}
 {{ .Title }}
 {{- range .Claims }}
 - {{ . }}

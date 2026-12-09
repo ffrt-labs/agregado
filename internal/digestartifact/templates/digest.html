@@ -119,6 +119,9 @@
       {{- if .MatchesInterests }}
       <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:13px; line-height:1.4; font-weight:600; color:#000; margin-top:6px;">Matches your interests</div>
       {{- end }}
+      {{- with .UpdateURL }}
+      <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:13px; line-height:1.4; color:#555; margin-top:6px;"><span style="font-weight:600; color:#000;">Update to:</span> <a href="{{ . }}" target="_blank" style="color:#000; text-decoration:underline;">the earlier story</a></div>
+      {{- end }}
       <div style="margin-top:10px;">
         <a href="{{ .ReadURL }}" target="_blank" class="headline" style="font-family:Georgia, 'Times New Roman', serif; font-size:22px; line-height:1.3; font-weight:700; color:#000; text-decoration:none;">{{ .Title }}</a>
       </div>

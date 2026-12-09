@@ -28,6 +28,7 @@ func TestSeedCreatesEveryTemplateOperationFromTheInCodeDefault(t *testing.T) {
 		},
 		"agregado/digest_select":    {System: ai.DefaultPrompts[ai.OpDigestSelect], User: "Candidates:\n{{candidates}}"},
 		"agregado/preference_score": {System: ai.DefaultPrompts[ai.OpPreferenceScore], User: "PREFERENCES.md:\n{{preferences}}\n\nTitle: {{title}}\n\nContent: {{content}}"},
+		"agregado/roundup_split":    {System: ai.DefaultPrompts[ai.OpRoundupSplit], User: "Issue: {{title}}\n\n{{content}}"},
 		"agregado/same_event": {System: ai.DefaultPrompts[ai.OpSameEvent],
 			User: "Report A (published {{a_published}}):\n{{a_title}}\n{{a_summary}}\n\nReport B (published {{b_published}}):\n{{b_title}}\n{{b_summary}}\n\nSame event?"},
 	}

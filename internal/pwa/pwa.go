@@ -79,6 +79,8 @@ type Deps struct {
 	// Articles, with every section's default.
 	WriteUps WriteUps
 	Sections WriteUpSections
+	// Threads may be nil: Story pages then show no Thread.
+	Threads Threads
 }
 
 type App struct{ Deps }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -74,6 +75,9 @@ type storyView struct {
 	// Sections are the Write-up's filled sections in the chosen order; none
 	// when the Story has no Write-up, and the page shows its Articles.
 	Sections []sectionView
+	// Thread are the earlier Stories this one continues, newest first: the
+	// first is the one it is an Update to (#257).
+	Thread []threadView
 }
 
 // story shows a Story: headline, Coverage, its Articles grouped by Source
@@ -87,13 +91,15 @@ func (a *App) story(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w)
 		return
 	}
-	a.showStory(w, r, id, a.latestWriteUp(r.Context(), id), "/stories/"+id)
+	writeUp, day := a.latestWriteUp(r.Context(), id)
+	a.showStory(w, r, id, writeUp, "/stories/"+id, day)
 }
 
 // showStory renders the Story's page at path page: its Write-up when it has
 // one, its Articles otherwise. With a Write-up the Story is shown as the
-// Write-up froze it: an Article that joined later is not on the page.
-func (a *App) showStory(w http.ResponseWriter, r *http.Request, id string, writeUp *writeups.WriteUp, page string) {
+// Write-up froze it: an Article that joined later is not on the page. The
+// Thread is shown as of the Edition of day (every Edition when zero).
+func (a *App) showStory(w http.ResponseWriter, r *http.Request, id string, writeUp *writeups.WriteUp, page string, day time.Time) {
 	story, err := a.Stories.Story(r.Context(), id)
 	if errors.Is(err, preferenceexport.ErrNotFound) {
 		a.notFound(w)
@@ -118,6 +124,7 @@ func (a *App) showStory(w http.ResponseWriter, r *http.Request, id string, write
 		ID: id, Title: headline.Title, Tag: stories.Tag(members),
 		Coverage: stories.Coverage(members), Score: stories.Score(members),
 		Claims: digestartifact.Claims(headline.Summary), Vote: story.Vote, Page: page,
+		Thread: a.thread(r.Context(), id, day),
 	}
 	if writeUp != nil {
 		view.Sections = writeUpSections(*writeUp, a.sections(r.Context()))

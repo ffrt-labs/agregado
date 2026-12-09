@@ -2,6 +2,7 @@
 <article>
   <h1>{{.Title}}</h1>
   <p class="meta"><span>Covered by {{.Coverage}} Sources</span>{{with .Tag}}<span>{{.}}</span>{{end}}{{if .Score}}<span>{{.Score}}/5</span>{{end}}</p>
+  {{with .Thread}}{{with index . 0}}<p class="update-to"><strong>Update to:</strong> <a href="{{.Href}}">{{.Line}}</a> <span class="muted">{{.Date}}</span></p>{{end}}{{end}}
   {{if .Sections}}
   {{range .Sections}}{{template "writeupSection" .}}{{end}}
   {{else}}
@@ -12,6 +13,12 @@
     {{range .Articles}}<li><a href="/articles/{{.ID}}">{{.Title}}</a>{{with .Host}} <span class="muted">{{.}}</span>{{end}}</li>{{end}}
   </ul>
   {{end}}
+  {{end}}
+  {{with .Thread}}
+  <section class="thread">
+  <h2>The story so far</h2>
+  <ol class="thread">{{range .}}<li><time>{{.Date}}</time> <a href="{{.Href}}">{{.Line}}</a></li>{{end}}</ol>
+  </section>
   {{end}}
   {{with .AlsoCovered}}<p class="muted">Also covered by {{range $i, $t := .}}{{if $i}}, {{end}}{{$t}}{{end}}</p>{{end}}
   <form class="actions" method="post" action="{{.Page}}/vote">

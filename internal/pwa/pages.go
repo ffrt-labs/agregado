@@ -31,6 +31,8 @@ type itemView struct {
 	Href string
 	// MatchesInterests marks a Headline that also qualified for For you.
 	MatchesInterests bool
+	// UpdateHref is, for a continuation, the earlier Story's page (#257).
+	UpdateHref string
 }
 
 type editionView struct {
@@ -62,6 +64,9 @@ func (a *App) edition(w http.ResponseWriter, r *http.Request) {
 			}
 			if item.IsStory() {
 				v.Href = digestartifact.EditionStoryPath(artifact.Date, item.ID)
+			}
+			if item.UpdateURL != "" {
+				v.UpdateHref = pagePath(item.UpdateURL)
 			}
 			if item.Lede != "" {
 				// As in the email: a Story's line is its Write-up's lede.

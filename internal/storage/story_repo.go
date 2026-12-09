@@ -329,7 +329,7 @@ func (r *StoryRepo) Signals(ctx context.Context) ([]preferenceexport.Signal, err
 
 // WindowStories are the Stories with a member enriched in [since, until),
 // each with all its members, for the Digest's For you pool.
-func (r *StoryRepo) WindowStories(ctx context.Context, since, until time.Time) ([]digestartifact.StoryCluster, error) {
+func (r *StoryRepo) WindowStories(ctx context.Context, since, until time.Time) ([]digestartifact.WindowStory, error) {
 	rows, err := r.db.pool.Query(ctx, `
 		SELECT DISTINCT sa.story_id
 		FROM story_articles sa JOIN article_index a ON a.id = sa.article_index_id
@@ -354,9 +354,9 @@ func (r *StoryRepo) WindowStories(ctx context.Context, since, until time.Time) (
 	if err != nil {
 		return nil, err
 	}
-	out := make([]digestartifact.StoryCluster, 0, len(ids))
+	out := make([]digestartifact.WindowStory, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, digestartifact.StoryCluster{ID: id, Members: members[id]})
+		out = append(out, digestartifact.WindowStory{ID: id, Members: members[id]})
 	}
 	return out, nil
 }

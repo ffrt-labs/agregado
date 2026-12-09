@@ -96,21 +96,22 @@ type Artifact struct {
 // Pool is the Articles whose Enrichment completed in [Since, Until): Since is
 // the previous persisted Digest's WindowEnd, bounded by the fallback lookback.
 //
-// Stories are the event clusters with a member enriched in the window, each
+// Stories are the Stories with a member enriched in the window, each
 // with all its members. Those with at least MinCoverage Sources (0 means
 // stories.DefaultMinCoverage) are Stories: they replace their members.
 type Pool struct {
 	Since, Until time.Time
 	Articles     []Article
-	Stories      []StoryCluster
+	Stories      []WindowStory
 	MinCoverage  int
 	// Headlines are the Settings that pick the Headlines; zero fields take
 	// DefaultHeadlineRules.
 	Headlines HeadlineRules
 }
 
-// StoryCluster is Articles found to report one event (internal/stories).
-type StoryCluster struct {
+// WindowStory is a Story with a member enriched in the window: the Articles
+// found to report one event (internal/stories).
+type WindowStory struct {
 	ID      string
 	Members []stories.Member
 }
@@ -136,7 +137,7 @@ type Frontier interface {
 // Story by Story id. A Story it could not write is absent; an error means
 // none can be trusted and the Edition is not saved.
 type Writer interface {
-	WriteUps(ctx context.Context, day time.Time, stories []StoryCluster) (map[string]Written, error)
+	WriteUps(ctx context.Context, day time.Time, stories []WindowStory) (map[string]Written, error)
 }
 
 // Written is what the email shows of a Story's Write-up: its lede, and the
@@ -338,15 +339,15 @@ func (s *Service) writeUps(ctx context.Context, span trace.Span, day time.Time, 
 	if minCoverage <= 0 {
 		minCoverage = stories.DefaultMinCoverage
 	}
-	byID := map[string]StoryCluster{}
-	var rest []StoryCluster
+	byID := map[string]WindowStory{}
+	var rest []WindowStory
 	for _, c := range pool.Stories {
 		if stories.IsStory(c.Members, minCoverage) {
 			byID[c.ID] = c
 			rest = append(rest, c)
 		}
 	}
-	var ordered []StoryCluster
+	var ordered []WindowStory
 	inDigest := map[string]bool{}
 	for _, item := range items {
 		if c, ok := byID[item.ID]; ok && item.IsStory() && !inDigest[item.ID] {
@@ -530,12 +531,12 @@ func withStories(pool Pool) []Article {
 	return candidates
 }
 
-// storyCandidates turns the clusters that are Stories into candidates. The
+// storyCandidates turns the window's Stories with enough Coverage into candidates. The
 // headline Article lends its title and Summary until Write-ups exist. Each
 // Story is its own diversity key, so Stories never penalise each other.
-func storyCandidates(clusters []StoryCluster, minCoverage int) []Article {
+func storyCandidates(window []WindowStory, minCoverage int) []Article {
 	var out []Article
-	for _, c := range clusters {
+	for _, c := range window {
 		if !stories.IsStory(c.Members, minCoverage) {
 			continue
 		}

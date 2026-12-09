@@ -13,8 +13,8 @@ import (
 )
 
 // heatingLaw is one event reported by two Outlets (one twice) and a Roundup.
-func heatingLaw() StoryCluster {
-	return StoryCluster{ID: "story-1", Members: []stories.Member{
+func heatingLaw() WindowStory {
+	return WindowStory{ID: "story-1", Members: []stories.Member{
 		{ArticleID: "dw-1", SourceID: "1", SourceTitle: "DW", SourceType: sources.Outlet, Title: "Bundestag beschließt Heizungsgesetz", CanonicalURL: "https://dw.com/1", Score: 3, Tags: []string{"politics"}, Summary: `{"kind":"news","claims":["Der Bundestag hat das Gesetz beschlossen."],"entities":[]}`},
 		{ArticleID: "nyt-1", SourceID: "2", SourceTitle: "NYT", SourceType: sources.Outlet, Title: "German parliament passes heating law", CanonicalURL: "https://nyt.com/1", Score: 4, Tags: []string{"politics"}},
 		{ArticleID: "dw-2", SourceID: "1", SourceTitle: "DW", SourceType: sources.Outlet, Title: "Was das Heizungsgesetz bedeutet", CanonicalURL: "https://dw.com/2", Score: 2, Tags: []string{"economy"}},
@@ -43,7 +43,7 @@ func (f *recordingFrontier) Select(_ context.Context, candidates []Candidate) ([
 }
 
 func TestForYouTakesAStoryInPlaceOfItsArticles(t *testing.T) {
-	store := &memoryStore{articles: storyPool(), stories: []StoryCluster{heatingLaw()}, artifacts: map[string]Artifact{}}
+	store := &memoryStore{articles: storyPool(), stories: []WindowStory{heatingLaw()}, artifacts: map[string]Artifact{}}
 	frontier := &recordingFrontier{}
 	artifact, _, err := NewService(store, frontier, "https://agregado.example", 3, 10).ForDate(context.Background(), time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC))
 	if err != nil {
@@ -71,14 +71,14 @@ func TestForYouTakesAStoryInPlaceOfItsArticles(t *testing.T) {
 }
 
 func TestAClusterBelowTheMinimumCoverageStaysPlainArticles(t *testing.T) {
-	store := &memoryStore{articles: storyPool(), stories: []StoryCluster{heatingLaw()}, minCoverage: 3, artifacts: map[string]Artifact{}}
+	store := &memoryStore{articles: storyPool(), stories: []WindowStory{heatingLaw()}, minCoverage: 3, artifacts: map[string]Artifact{}}
 	frontier := &recordingFrontier{}
 	if _, _, err := NewService(store, frontier, "https://agregado.example", 1, 10).ForDate(context.Background(), time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range frontier.got {
 		if c.Kind == KindStory {
-			t.Fatalf("a Coverage-2 cluster became a Story at min Coverage 3: %+v", c)
+			t.Fatalf("a Coverage-2 group became a Story at min Coverage 3: %+v", c)
 		}
 	}
 	if len(frontier.got) != 4 {
@@ -87,18 +87,18 @@ func TestAClusterBelowTheMinimumCoverageStaysPlainArticles(t *testing.T) {
 }
 
 func TestStoriesDoNotPenaliseEachOtherForDiversity(t *testing.T) {
-	other := StoryCluster{ID: "story-2", Members: []stories.Member{
+	other := WindowStory{ID: "story-2", Members: []stories.Member{
 		{ArticleID: "x", SourceID: "1", SourceType: sources.Outlet, Score: 4, Tags: []string{"world"}},
 		{ArticleID: "y", SourceID: "2", SourceType: sources.Outlet, Score: 4, Tags: []string{"world"}},
 	}}
-	got := storyCandidates([]StoryCluster{heatingLaw(), other}, 2)
+	got := storyCandidates([]WindowStory{heatingLaw(), other}, 2)
 	if len(got) != 2 || got[0].Source == got[1].Source {
 		t.Errorf("story candidates = %+v; want distinct diversity keys", got)
 	}
 }
 
 func TestAStoryIsNotScoredOnAnArticleTrace(t *testing.T) {
-	store := &memoryStore{articles: storyPool(), stories: []StoryCluster{heatingLaw()}, artifacts: map[string]Artifact{}}
+	store := &memoryStore{articles: storyPool(), stories: []WindowStory{heatingLaw()}, artifacts: map[string]Artifact{}}
 	sink := &fakeScoreSink{}
 	if _, _, err := NewService(store, &recordingFrontier{}, "https://agregado.example", 3, 10, WithScoreSink(sink)).ForDate(context.Background(), time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)

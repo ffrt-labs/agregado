@@ -38,6 +38,7 @@ var defaultUserTemplates = map[string]string{
 	OpDigestSelect:    "Candidates:\n{{candidates}}",
 	OpPreferenceScore: "PREFERENCES.md:\n{{preferences}}\n\nTitle: {{title}}\n\nContent: {{content}}",
 	OpRoundupSplit:    "Issue: {{title}}\n\n{{content}}",
+	OpWriteUp:         "Articles:\n\n{{articles}}\n\nImages:\n{{images}}",
 	OpSameEvent:       "Report A (published {{a_published}}):\n{{a_title}}\n{{a_summary}}\n\nReport B (published {{b_published}}):\n{{b_title}}\n{{b_summary}}\n\nSame event?",
 }
 

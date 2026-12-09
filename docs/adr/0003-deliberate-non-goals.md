@@ -7,6 +7,8 @@ mechanics two entries relied on were removed (#85). See "Amendment,
 2026-11-16" below.
 **Amended:** 2026-11-26 — deleting a Newsletter Source is the one exception
 to "nothing is ever deleted" (#230). See "Amendment, 2026-11-26" below.
+**Amended:** 2026-12-08 — Roundup issues are to be split into their items;
+that non-goal is withdrawn. See "Amendment, 2026-12-08" below.
 
 ## Context
 
@@ -196,6 +198,17 @@ The exception is narrow:
 **Accepted cost:** Bridge permalinks (`/p/<uuid>`) for that Source's issues,
 including those linked from old Digests, return 404 afterwards, because the
 `entries` row and the R2 object behind them are gone.
+
+## Amendment, 2026-12-08: Roundup issues will be split into items
+
+Settled in the Kite-inspired roadmap grilling (see
+[ADR-0013](0013-a-tailnet-only-pwa-is-the-reading-surface-the-digest-stays-the-only-push.md)).
+
+**Roundup newsletters ingest as single articles** is withdrawn as a non-goal.
+A Source typed **Roundup** (see `CONTEXT.md`) has each item in an issue become
+its own Article, so a roundup's mentions can be grouped by event with Outlets'
+reporting. A newsletter that is one author's essay is typed **Voice** and still
+arrives as one Article per issue. This is now planned work, not yet built.
 
 ## Consequences
 

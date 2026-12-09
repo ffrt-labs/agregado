@@ -88,6 +88,8 @@ func (a *App) Register(r chi.Router) {
 	r.Get("/static/app.js", serveFile(static, "app.js", "text/javascript; charset=utf-8", "no-cache"))
 	r.Get("/static/icon-192.png", serveFile(static, "icon-192.png", "image/png", "public, max-age=86400"))
 	r.Get("/static/icon-512.png", serveFile(static, "icon-512.png", "image/png", "public, max-age=86400"))
+
+	r.Get("/", a.edition)
 }
 
 func serveFile(fsys fs.FS, name, contentType, cacheControl string) http.HandlerFunc {

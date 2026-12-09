@@ -47,10 +47,20 @@ func (r *DigestArtifactRepo) Candidates(ctx context.Context, day time.Time, look
 	return pool, rows.Err()
 }
 func (r *DigestArtifactRepo) Find(ctx context.Context, day time.Time) (digestartifact.Artifact, bool, error) {
+	return r.find(ctx, `WHERE digest_date = $1`, day)
+}
+
+// Latest is the newest persisted Digest: the PWA's current Edition. Before
+// n8n builds today's, that is yesterday's.
+func (r *DigestArtifactRepo) Latest(ctx context.Context) (digestartifact.Artifact, bool, error) {
+	return r.find(ctx, `ORDER BY digest_date DESC LIMIT 1`)
+}
+
+func (r *DigestArtifactRepo) find(ctx context.Context, clause string, args ...any) (digestartifact.Artifact, bool, error) {
 	var a digestartifact.Artifact
 	var selection []byte
 	var windowStart, windowEnd *time.Time
-	err := r.db.pool.QueryRow(ctx, `SELECT id, digest_date, subject, html, plain_text, selection, candidate_count, floor_pass_count, selected_count, window_start, window_end FROM digest_artifacts WHERE digest_date = $1`, day).Scan(&a.ID, &a.Date, &a.Subject, &a.HTML, &a.Text, &selection, &a.CandidateCount, &a.FloorPassCount, &a.SelectedCount, &windowStart, &windowEnd)
+	err := r.db.pool.QueryRow(ctx, `SELECT id, digest_date, subject, html, plain_text, selection, candidate_count, floor_pass_count, selected_count, window_start, window_end FROM digest_artifacts `+clause, args...).Scan(&a.ID, &a.Date, &a.Subject, &a.HTML, &a.Text, &selection, &a.CandidateCount, &a.FloorPassCount, &a.SelectedCount, &windowStart, &windowEnd)
 	if err == pgx.ErrNoRows {
 		return digestartifact.Artifact{}, false, nil
 	}

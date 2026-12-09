@@ -86,8 +86,12 @@ func newDigestView(a Artifact) digestView {
 	return view
 }
 
-// host names where an Article came from. article_index.source_id is never set
-// (n8n doesn't send it), so the canonical URL's host stands in for a Source.
+// Host is host for the PWA, which names an Article's origin as the email does.
+func Host(canonicalURL, author string) string { return host(canonicalURL, author) }
+
+// host names where an Article came from. Agregado knows a Source by its
+// Miniflux feed id only (#252), not its title, so the canonical URL's host
+// stands in for a Source.
 func host(canonicalURL, author string) string {
 	if u, err := url.Parse(canonicalURL); err == nil && u.Hostname() != "" {
 		return strings.TrimPrefix(u.Hostname(), "www.")

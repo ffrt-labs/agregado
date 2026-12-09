@@ -142,7 +142,7 @@ Workers AI error 4006). A bare model id is Workers AI's, so an existing
 |---|---|
 | `AI_MODEL` | default route of every chat operation |
 | `AI_EMBEDDING_MODEL` | embedding route for Stories, default `@cf/baai/bge-m3` (multilingual) |
-| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `same_event`, `roundup_split`, `embedding` |
+| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `same_event`, `roundup_split`, `write_up`, `continuation`, `embedding` |
 | `OPENROUTER_API_KEY` | enables `openrouter:` |
 | `ANTHROPIC_API_KEY` | enables `anthropic:` (chat only, no embeddings) |
 | `OPENAI_BASE_URL`, `OPENAI_API_KEY` | enables `openai:` for any OpenAI-compatible endpoint |
@@ -210,6 +210,9 @@ These need a person, and the image swap must be supervised.
 4. **Type Sources** as Outlets or Roundups in Settings. Every Article is
    embedded, but only Outlets' and Roundups' Articles are matched; untyped
    Sources are Voices, so nothing forms a Story until Sources are typed.
+   Voices are embedded anyway, for two reasons: a Source typed later is
+   found by newer Articles without a re-embed, and search over past Editions
+   matches Articles by their vectors.
 5. **Check matching live:** `make story-check` embeds and judges the
    acceptance pairs (a German and an English report of one event; two
    announcements by one company) with the configured routes. To check real
@@ -288,7 +291,11 @@ of at least 3 that are not Skipped, highest Coverage first, at most 2 per tag
 and 5 in all, with no padding on quiet days. **For you** is picked as before,
 from everything else. A Headline whose Score meets `DIGEST_MIN_SCORE` is
 marked "matches your interests" (it would have qualified for For you; the
-`digest_select` call never sees Headlines). The `preference_score` call also
+`digest_select` call never sees Headlines). That mark is an approximation:
+it reads the Score floor alone, while For you is also picked for diversity
+and capped, so a Headline `digest_select` might have passed over can still
+be marked. Asking `digest_select` about Headlines too would cost a bigger
+call for a hint. The `preference_score` call also
 returns `skipped`, true when the Article is on a topic under "Topics I skip",
 stored in `article_index.skipped` (migration `000031`; older rows read
 false and are not rescored). A Story is Skipped when more than half its

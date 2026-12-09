@@ -85,8 +85,12 @@ first Open (if any), and current explicit vote (if any):
 An Open is one weak positive signal: repeated opens preserve the first timestamp
 and do not create rows or weight. `up` and `down` are the one current, strong
 explicit signal; a later opposite vote replaces it. Articles without either
-signal are omitted. The endpoint reads only the Article Index and its feedback
-table, so silence, Bookmarks, and Karakeep data cannot influence a proposal.
+signal are omitted. The endpoint reads only the Article Index, Stories and their
+feedback tables, so silence, Bookmarks, and Karakeep data cannot influence a proposal.
+
+A Story with an Open or a Vote (#253) is one more object, never one per member
+Article: `{"kind": "story", "story_id", "title"` (its headline)`, "tags"` (its
+tag)`, "sources", "coverage", "section", "opened_at", "vote"}`.
 
 n8n asks Agregado to regenerate the whole profile nightly; Agregado stores the result as
 a `regenerated` version only after validation (the same shape as above). A failed

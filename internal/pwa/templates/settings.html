@@ -1,0 +1,62 @@
+{{template "head" "Settings"}}
+<h1>Settings</h1>
+{{if .Notice}}<p class="notice">{{.Notice}}</p>{{end}}
+
+<h2 id="sources">Sources</h2>
+<p class="muted">A Source's type decides how its Articles are judged. An untyped Source is judged as a Voice.</p>
+<p>{{.Counts}}</p>
+{{if .SourcesNote}}<p class="notice bad">{{.SourcesNote}}</p>{{end}}
+<table>
+  <tr><th>Source</th><th>Type</th></tr>
+  {{range .Sources}}
+  <tr id="source-{{.ID}}">
+    <td>{{if .Title}}{{.Title}}{{else}}Source {{.ID}}{{end}}{{if not .Type}}<br><span class="muted">untyped, judged as a Voice</span>{{end}}</td>
+    <td>
+      <form method="post" action="/settings/sources/{{.ID}}/type">
+        <select name="type" aria-label="Type">
+          {{$current := .Type}}
+          {{if not $current}}<option value="" selected disabled>choose</option>{{end}}
+          {{range .Types}}<option value="{{.}}"{{if eq . $current}} selected{{end}}>{{.}}</option>{{end}}
+        </select>
+        <button>Save</button>
+      </form>
+    </td>
+  </tr>
+  {{else}}
+  <tr><td colspan="2" class="muted">No Sources.</td></tr>
+  {{end}}
+</table>
+
+<h2 id="preferences">PREFERENCES.md</h2>
+<p class="muted">The profile every Article is scored against. Saving adds a manual version; the nightly regeneration adds one too, and the newest wins.</p>
+{{if .ProfileError}}<p class="notice bad">Not saved: {{.ProfileError}}</p>{{end}}
+<form method="post" action="/settings/preferences">
+  <textarea name="profile" spellcheck="false" aria-label="PREFERENCES.md">{{.Profile}}</textarea>
+  <div class="actions"><button class="button primary">Save</button></div>
+</form>
+
+<h3>Versions</h3>
+<table>
+  <tr><th>Saved</th><th>By</th><th></th></tr>
+  {{range .Versions}}
+  <tr>
+    <td>{{.CreatedAt.Format "2006-01-02 15:04"}}
+      <details><summary>Show</summary><pre>{{.Content}}</pre></details>
+    </td>
+    <td>{{.Source}}</td>
+    <td>{{if .Current}}<span class="muted">current</span>{{else}}
+      <form method="post" action="/settings/preferences/versions/{{.ID}}/restore"><button>Restore</button></form>
+    {{end}}</td>
+  </tr>
+  {{else}}
+  <tr><td colspan="3" class="muted">No versions yet. Paste your profile above and save.</td></tr>
+  {{end}}
+</table>
+
+<h2>Headlines and tags</h2>
+<p class="muted">These arrive with Headlines in a later phase.</p>
+<table>
+  <tr><td>Headlines threshold (Coverage a Story needs)</td><td><input type="number" disabled placeholder="later"></td></tr>
+  <tr><td>Tag cap (Headlines items per tag)</td><td><input type="number" disabled placeholder="later"></td></tr>
+</table>
+{{template "foot"}}

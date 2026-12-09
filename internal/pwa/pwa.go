@@ -94,6 +94,10 @@ func (a *App) Register(r chi.Router) {
 		r.Get("/", a.edition)
 		r.Get("/articles/{id}", a.article)
 		r.Post("/articles/{id}/vote", a.vote)
+		r.Get("/settings", a.settings)
+		r.Post("/settings/sources/{id}/type", a.setSourceType)
+		r.Post("/settings/preferences", a.saveProfile)
+		r.Post("/settings/preferences/versions/{id}/restore", a.restoreProfile)
 	})
 }
 

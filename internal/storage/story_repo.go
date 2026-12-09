@@ -268,15 +268,25 @@ func (r *StoryRepo) VoteStory(ctx context.Context, id, vote string) error {
 	return err
 }
 
-// forYou is the only Digest section a Story can be in until Headlines
-// (phase 4).
-const forYou = "For you"
+// sectionLabel names, for the evidence line, the Digest section a Story was
+// last in (#255). A Story in no Digest, or in one saved before Headlines,
+// reads as For you.
+func sectionLabel(section string) string {
+	if section == digestartifact.SectionHeadlines {
+		return "Headlines"
+	}
+	return "For you"
+}
 
 // Signals is each opened or voted Story once: one piece of evidence with its
 // headline, tag, Sources and Coverage, never one per member Article.
 func (r *StoryRepo) Signals(ctx context.Context) ([]preferenceexport.Signal, error) {
 	rows, err := r.db.pool.Query(ctx, `
-		SELECT s.id, s.opened_at, COALESCE(f.vote, '')
+		SELECT s.id, s.opened_at, COALESCE(f.vote, ''),
+		       COALESCE((SELECT e->>'Section'
+		                 FROM digest_artifacts d CROSS JOIN LATERAL jsonb_array_elements(d.selection) e
+		                 WHERE e->>'ID' = s.id::text
+		                 ORDER BY d.digest_date DESC LIMIT 1), '')
 		FROM stories s LEFT JOIN story_feedback f ON f.story_id = s.id
 		WHERE s.opened_at IS NOT NULL OR f.vote IS NOT NULL
 		ORDER BY s.opened_at NULLS LAST, f.updated_at NULLS LAST, s.id`)
@@ -287,11 +297,12 @@ func (r *StoryRepo) Signals(ctx context.Context) ([]preferenceexport.Signal, err
 	var ids []string
 	for rows.Next() {
 		var s preferenceexport.Signal
-		if err := rows.Scan(&s.StoryID, &s.OpenedAt, &s.Vote); err != nil {
+		var section string
+		if err := rows.Scan(&s.StoryID, &s.OpenedAt, &s.Vote, &section); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		s.Kind, s.Section = preferenceexport.KindStory, forYou
+		s.Kind, s.Section = preferenceexport.KindStory, sectionLabel(section)
 		signals = append(signals, s)
 		ids = append(ids, s.StoryID)
 	}
@@ -370,5 +381,53 @@ func (r *SettingsRepo) SetMinCoverage(ctx context.Context, n int) error {
 	_, err := r.db.pool.Exec(ctx, `
 		INSERT INTO settings (key, value) VALUES ($1, to_jsonb($2::int))
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, minCoverageKey, n)
+	return err
+}
+
+// The Headlines settings (#255), each its own key; a missing key reads 0,
+// which digestartifact.HeadlineRules takes as its default.
+const (
+	headlinesMinCoverageKey = "headlines_min_coverage"
+	headlinesSizeKey        = "headlines_size"
+	headlinesPerTagKey      = "headlines_per_tag"
+)
+
+// HeadlineRules are the stored Headlines settings, defaults where unset.
+func (r *SettingsRepo) HeadlineRules(ctx context.Context) (digestartifact.HeadlineRules, error) {
+	rows, err := r.db.pool.Query(ctx, `SELECT key, (value #>> '{}')::int FROM settings WHERE key = ANY($1::text[])`,
+		[]string{headlinesMinCoverageKey, headlinesSizeKey, headlinesPerTagKey})
+	if err != nil {
+		return digestartifact.HeadlineRules{}, err
+	}
+	defer rows.Close()
+	var rules digestartifact.HeadlineRules
+	for rows.Next() {
+		var key string
+		var n int
+		if err := rows.Scan(&key, &n); err != nil {
+			return digestartifact.HeadlineRules{}, err
+		}
+		switch key {
+		case headlinesMinCoverageKey:
+			rules.MinCoverage = n
+		case headlinesSizeKey:
+			rules.Size = n
+		case headlinesPerTagKey:
+			rules.PerTag = n
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return digestartifact.HeadlineRules{}, err
+	}
+	return rules.OrDefaults(), nil
+}
+
+// SetHeadlineRules stores all three Headlines settings at once.
+func (r *SettingsRepo) SetHeadlineRules(ctx context.Context, rules digestartifact.HeadlineRules) error {
+	_, err := r.db.pool.Exec(ctx, `
+		INSERT INTO settings (key, value)
+		VALUES ($1, to_jsonb($2::int)), ($3, to_jsonb($4::int)), ($5, to_jsonb($6::int))
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+		headlinesMinCoverageKey, rules.MinCoverage, headlinesSizeKey, rules.Size, headlinesPerTagKey, rules.PerTag)
 	return err
 }

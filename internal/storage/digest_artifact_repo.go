@@ -53,7 +53,11 @@ func (r *DigestArtifactRepo) Candidates(ctx context.Context, day time.Time, look
 	if pool.Stories, err = NewStoryRepo(r.db).WindowStories(ctx, pool.Since, pool.Until); err != nil {
 		return pool, err
 	}
-	pool.MinCoverage, err = NewSettingsRepo(r.db).MinCoverage(ctx)
+	settings := NewSettingsRepo(r.db)
+	if pool.MinCoverage, err = settings.MinCoverage(ctx); err != nil {
+		return pool, err
+	}
+	pool.Headlines, err = settings.HeadlineRules(ctx)
 	return pool, err
 }
 func (r *DigestArtifactRepo) Find(ctx context.Context, day time.Time) (digestartifact.Artifact, bool, error) {

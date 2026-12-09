@@ -111,3 +111,20 @@ func TestItemsOpenedInAnyEditionShowAsReadOnEveryEditionPage(t *testing.T) {
 		t.Fatalf("the opened Story is not marked read:\n%s", body)
 	}
 }
+
+func TestTheServiceWorkerKeepsVisitedPastEditionsForOfflineReading(t *testing.T) {
+	body := newFixture().serve(get("/sw.js")).Body.String()
+	for _, want := range []string{`url.pathname === "/editions"`, `url.pathname.startsWith("/e/")`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("the worker does not cache %s", want)
+		}
+	}
+	// Every page's header changed with past Editions (#258): pages cached
+	// under the old version must not be served next to the new ones.
+	if strings.Contains(body, `"agregado-v1"`) {
+		t.Fatal("the worker's cache version was not bumped")
+	}
+	if strings.Contains(body, `"/search"`) {
+		t.Fatal("the worker caches search results")
+	}
+}

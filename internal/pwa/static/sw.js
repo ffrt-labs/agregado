@@ -5,7 +5,12 @@
 // reaches the server (an Article page visit records the Open). The Edition
 // page asks the worker to pre-cache its Article pages; those requests carry
 // the X-Agregado-Prefetch header, which the server never counts as an Open.
-const CACHE = "agregado-v1";
+//
+// Past Editions (#258): a visited /e/{date} page is kept like today's, and
+// it pre-caches its own Story and Article pages, so it reads offline once
+// visited. The list at /editions is kept too. Search needs the server and is
+// never cached. Bump CACHE whenever the templates change.
+const CACHE = "agregado-v2";
 const SHELL = ["/", "/static/app.css", "/static/app.js", "/manifest.webmanifest", "/static/icon-192.png"];
 const PREFETCH_HEADER = "X-Agregado-Prefetch";
 
@@ -21,12 +26,13 @@ self.addEventListener("activate", (event) => {
 	);
 });
 
-// Only the Edition, its Story pages, Article pages and static files are cached. Settings,
+// Only Editions (today's and past), their Story pages, Article pages, the
+// list of past Editions and static files are cached. Search, Settings,
 // votes, the private API and the legacy /r and /f links always go to the
 // network.
 function cacheable(url) {
-	return url.pathname === "/" || url.pathname.startsWith("/articles/") || url.pathname.startsWith("/e/") || url.pathname.startsWith("/static/") ||
-		url.pathname === "/manifest.webmanifest";
+	return url.pathname === "/" || url.pathname === "/editions" || url.pathname.startsWith("/articles/") || url.pathname.startsWith("/e/") ||
+		url.pathname.startsWith("/static/") || url.pathname === "/manifest.webmanifest";
 }
 
 self.addEventListener("fetch", (event) => {

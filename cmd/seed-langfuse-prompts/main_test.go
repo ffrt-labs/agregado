@@ -31,6 +31,7 @@ func TestSeedCreatesEveryTemplateOperationFromTheInCodeDefault(t *testing.T) {
 		"agregado/roundup_split":    {System: ai.DefaultPrompts[ai.OpRoundupSplit], User: "Issue: {{title}}\n\n{{content}}"},
 		"agregado/same_event": {System: ai.DefaultPrompts[ai.OpSameEvent],
 			User: "Report A (published {{a_published}}):\n{{a_title}}\n{{a_summary}}\n\nReport B (published {{b_published}}):\n{{b_title}}\n{{b_summary}}\n\nSame event?"},
+		"agregado/write_up": {System: ai.DefaultPrompts[ai.OpWriteUp], User: "Articles:\n\n{{articles}}\n\nImages:\n{{images}}"},
 	}
 	if len(lf.seeded) != len(want) {
 		t.Fatalf("seeded %d prompts, want %d", len(lf.seeded), len(want))

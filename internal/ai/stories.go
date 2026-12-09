@@ -40,9 +40,6 @@ func (p *CloudflareProvider) Embed(ctx context.Context, text string) (Embedding,
 	return Embedding{Model: result.Model, Vector: result.Vectors[0]}, nil
 }
 
-// Embeds reports whether an embedding route is configured.
-func (p *CloudflareProvider) Embeds() bool { return p.router.Embeds() }
-
 // EventReport is what the same-event judge reads of one Article: its title,
 // its stored Summary and when it was published.
 type EventReport struct {

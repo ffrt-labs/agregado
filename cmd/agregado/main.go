@@ -22,6 +22,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/pwa"
 	"github.com/felipeafreitas/agregado/internal/sources"
 	"github.com/felipeafreitas/agregado/internal/storage"
+	"github.com/felipeafreitas/agregado/internal/stories"
 	"github.com/joho/godotenv"
 )
 
@@ -81,9 +82,29 @@ func main() {
 		langfusePrompts.Warm(ai.PromptName(op))
 	}
 
+	// The provider-agnostic model layer (#253): each operation's provider,
+	// model and quota fallback come from config. A route naming a provider
+	// without credentials stops the boot here.
+	router, err := ai.NewRouter(ai.RouterConfig{
+		Chat: cfg.AI.Model, Embedding: cfg.AI.EmbeddingModel, Operations: cfg.AI.OperationModels,
+		CloudflareAccountID: cfg.CloudflareAccountID, CloudflareAPIToken: cfg.CloudflareAPIToken,
+		OpenRouterAPIKey: cfg.AI.OpenRouterAPIKey, AnthropicAPIKey: cfg.AI.AnthropicAPIKey,
+		OpenAIBaseURL: cfg.AI.OpenAIBaseURL, OpenAIAPIKey: cfg.AI.OpenAIAPIKey,
+		Timeout: cfg.AI.RequestTimeout,
+	})
+	if err != nil {
+		fatal("invalid AI model routes", err)
+	}
 	provider := ai.NewCloudflareProvider(cfg.CloudflareAccountID, cfg.CloudflareAPIToken, cfg.Model, cfg.AI.RequestTimeout, cfg.AI.MaxContentChars, tagRepo,
-		ai.WithTracerProvider(tracerProvider), ai.WithTemplates(langfusePrompts))
-	preferenceService := preferences.NewService(storage.NewPreferenceProfileRepo(db), articleIndexRepo, provider)
+		ai.WithTracerProvider(tracerProvider), ai.WithTemplates(langfusePrompts), ai.WithRouter(router))
+
+	// Stories (#253, ADR-0014): each completed Article is embedded and, for
+	// an Outlet or Roundup, matched to a Story.
+	storyRepo := storage.NewStoryRepo(db)
+	storyService := stories.NewService(storyRepo, storyModel{provider}, storyModel{provider},
+		stories.Config{MaxDistance: cfg.Stories.MaxDistance, Neighbours: cfg.Stories.Neighbours})
+	signals := preferenceexport.Merge(articleIndexRepo, storyRepo)
+	preferenceService := preferences.NewService(storage.NewPreferenceProfileRepo(db), signals, provider)
 	preferencesHandler := preferences.NewHandler(cfg.Enrichment.Secret, preferenceService)
 	articleIndexHandler := articleindex.NewHandler(cfg.Enrichment.Secret, articleindex.NewService(
 		articleIndexRepo,
@@ -92,13 +113,14 @@ func main() {
 		preferenceService,
 		articleindex.WithTracerProvider(tracerProvider),
 		articleindex.WithScoreSink(scores),
+		articleindex.WithCompleted(storyMatcher{storyService}),
 	))
 	digestArtifactHandler := digestartifact.NewHandler(cfg.Enrichment.Secret, digestartifact.NewService(
 		storage.NewDigestArtifactRepo(db), provider, cfg.Digest.BaseURL, cfg.Digest.MinRelevanceScore, 10,
 		digestartifact.WithTracerProvider(tracerProvider),
 		digestartifact.WithScoreSink(scores),
 	))
-	preferenceExportHandler := preferenceexport.NewHandler(cfg.Enrichment.Secret, articleIndexRepo)
+	preferenceExportHandler := preferenceexport.NewHandler(cfg.Enrichment.Secret, signals)
 	articleIndexOpenHandler := preferenceexport.NewOpenHandler(articleIndexRepo, scores)
 
 	// The PWA (#252, ADR-0013). Without Miniflux, Settings lists only the
@@ -117,6 +139,9 @@ func main() {
 		Feeds:       feeds,
 		Preferences: preferenceService,
 		Scores:      scores,
+
+		Stories:       storyRepo,
+		StorySettings: storage.NewSettingsRepo(db),
 	})
 	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil)
 

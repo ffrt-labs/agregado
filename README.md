@@ -275,6 +275,54 @@ lead to its link; an item linking to an Outlet's Article in a Story raises
 that Story's "Covered by N Sources" by one, and the Story page lists the
 Roundup under "Also covered by".
 
+### Operator steps for Headlines and Skipped (#255)
+
+The Digest now has two sections. **Headlines** are the Stories with Coverage
+of at least 3 that are not Skipped, highest Coverage first, at most 2 per tag
+and 5 in all, with no padding on quiet days. **For you** is picked as before,
+from everything else. A Headline whose Score meets `DIGEST_MIN_SCORE` is
+marked "matches your interests" (it would have qualified for For you; the
+`digest_select` call never sees Headlines). The `preference_score` call also
+returns `skipped`, true when the Article is on a topic under "Topics I skip",
+stored in `article_index.skipped` (migration `000031`; older rows read
+false and are not rescored). A Story is Skipped when more than half its
+Articles are.
+
+These need a person:
+
+1. **Promote the new `preference_score` prompt in Langfuse at the deploy.**
+   The prompt lives in Langfuse (ADR-0011); `make seed-langfuse-prompts`
+   only creates absent prompts, so it does not update this one. Create a new
+   version of `agregado/preference_score` whose system prompt asks for
+   `{"score":n,"skipped":true|false}` (the in-code default,
+   `DefaultPrompts[OpPreferenceScore]` in `internal/ai/prompts.go`, is the
+   wording to copy; keep the user template and its `{{preferences}}`,
+   `{{title}}`, `{{content}}` variables) and give it the `production` label.
+   The parser accepts both the old bare digit and the new JSON, so the order
+   of deploy and promotion does not matter. Until the new version is live,
+   every Article reads not Skipped, so a widely covered Story on a skipped
+   topic can still be a Headline.
+2. **Check it with the evals harness** before promoting, if you like:
+   `make experiment` runs the dataset against a prompt version. Label some
+   `score-golden` items `{"score": n, "skipped": true|false}` to get the
+   `skipped_agrees` score; items labelled with a bare Score still get
+   `score_agrees` (`evals/README.md`).
+3. **Settings.** The PWA's Settings has a Headlines section: minimum
+   Coverage (default 3), size (default 5) and the per-tag cap (default 2).
+4. **Add Outlets** for the tags you want Headlines from, measuring before and
+   after with `make outlet-stats`: see
+   [`docs/runbooks/add-outlets.md`](docs/runbooks/add-outlets.md) (a reviewed
+   list from Kite's feeds, and a Miniflux OPML). Post the numbers on #255.
+
+Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
+for 000031; after the prompt is promoted, an Article on a skipped topic gets
+`skipped = true` and a `preference_score` generation answers JSON; a Digest
+with a Coverage-3 Story shows it under Headlines in the email and the PWA's
+Edition, and not again under For you; Settings' Headlines values write the
+`headlines_*` keys of `settings` and change the next Digest;
+`GET /api/private/preferences/signals` shows a Headline Story with
+`"section": "Headlines"`; `make outlet-stats` prints one row per Digest.
+
 The Go code in pull requests is checked by `.github/workflows/ci.yml` (`go build`,
 `go vet`, `go test` on a GitHub-hosted runner; `evals/` and `email-worker/` are
 not covered); its job, **Go build, vet and test**, is

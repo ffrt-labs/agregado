@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Outlet candidates for Agregado Headlines (#255), picked from Kagi Kite's feed lists
+     (github.com/kagisearch/kite-public: core_feeds.py, kite_feeds.json), CC BY-NC 4.0,
+     for personal use. Import in Miniflux (Settings > Import), then type each feed Outlet
+     in the PWA. See docs/runbooks/add-outlets.md. -->
+<opml version="2.0">
+  <head><title>Agregado Outlets from Kite</title></head>
+  <body>
+    <outline text="Outlets: politics" title="Outlets: politics">
+      <outline type="rss" text="BBC News: World" title="BBC News: World" xmlUrl="https://feeds.bbci.co.uk/news/world/rss.xml"/>
+      <outline type="rss" text="DW: World" title="DW: World" xmlUrl="https://rss.dw.com/rdf/rss-en-world"/>
+      <outline type="rss" text="The Guardian: World" title="The Guardian: World" xmlUrl="https://www.theguardian.com/world/rss"/>
+      <outline type="rss" text="NPR: World" title="NPR: World" xmlUrl="https://feeds.npr.org/1004/rss.xml"/>
+    </outline>
+    <outline text="Outlets: politics (more)" title="Outlets: politics (more)">
+      <outline type="rss" text="The New York Times: World" title="The New York Times: World" xmlUrl="https://rss.nytimes.com/services/xml/rss/nyt/World.xml"/>
+      <outline type="rss" text="France 24" title="France 24" xmlUrl="https://www.france24.com/en/rss"/>
+      <outline type="rss" text="Politico Europe" title="Politico Europe" xmlUrl="https://www.politico.eu/feed/"/>
+      <outline type="rss" text="Euronews: Europe" title="Euronews: Europe" xmlUrl="https://www.euronews.com/rss?level=program&amp;name=europe-news"/>
+    </outline>
+    <outline text="Outlets: politics (Germany, German)" title="Outlets: politics (Germany, German)">
+      <outline type="rss" text="tagesschau" title="tagesschau" xmlUrl="https://www.tagesschau.de/infoservices/alle-meldungen-100~rss2.xml"/>
+      <outline type="rss" text="ZDFheute" title="ZDFheute" xmlUrl="https://www.zdf.de/rss/zdf/nachrichten"/>
+    </outline>
+    <outline text="Outlets: politics (Germany, German) (more)" title="Outlets: politics (Germany, German) (more)">
+      <outline type="rss" text="Deutschlandfunk: Nachrichten" title="Deutschlandfunk: Nachrichten" xmlUrl="https://www.deutschlandfunk.de/nachrichten-100.rss"/>
+      <outline type="rss" text="ZEIT ONLINE" title="ZEIT ONLINE" xmlUrl="https://newsfeed.zeit.de/all"/>
+      <outline type="rss" text="SPIEGEL: Schlagzeilen" title="SPIEGEL: Schlagzeilen" xmlUrl="https://www.spiegel.de/schlagzeilen/index.rss"/>
+    </outline>
+    <outline text="Outlets: economy" title="Outlets: economy">
+      <outline type="rss" text="BBC News: Business" title="BBC News: Business" xmlUrl="https://feeds.bbci.co.uk/news/business/rss.xml"/>
+      <outline type="rss" text="DW: Business" title="DW: Business" xmlUrl="https://rss.dw.com/rdf/rss-en-bus"/>
+      <outline type="rss" text="The Guardian: Economics" title="The Guardian: Economics" xmlUrl="https://www.theguardian.com/business/economics/rss"/>
+    </outline>
+    <outline text="Outlets: economy (more)" title="Outlets: economy (more)">
+      <outline type="rss" text="The New York Times: Economy" title="The New York Times: Economy" xmlUrl="https://rss.nytimes.com/services/xml/rss/nyt/Economy.xml"/>
+      <outline type="rss" text="CNBC: Economy" title="CNBC: Economy" xmlUrl="https://www.cnbc.com/id/20910258/device/rss/rss.html"/>
+      <outline type="rss" text="Handelsblatt: Schlagzeilen" title="Handelsblatt: Schlagzeilen" xmlUrl="https://www.handelsblatt.com/contentexport/feed/schlagzeilen"/>
+    </outline>
+    <outline text="Outlets: tech" title="Outlets: tech">
+      <outline type="rss" text="Ars Technica" title="Ars Technica" xmlUrl="http://feeds.arstechnica.com/arstechnica/index"/>
+      <outline type="rss" text="The Verge" title="The Verge" xmlUrl="https://www.theverge.com/rss/index.xml"/>
+      <outline type="rss" text="BBC News: Technology" title="BBC News: Technology" xmlUrl="https://feeds.bbci.co.uk/news/technology/rss.xml"/>
+      <outline type="rss" text="TechCrunch" title="TechCrunch" xmlUrl="https://techcrunch.com/feed/"/>
+    </outline>
+    <outline text="Outlets: tech (more)" title="Outlets: tech (more)">
+      <outline type="rss" text="The Guardian: Technology" title="The Guardian: Technology" xmlUrl="https://www.theguardian.com/uk/technology/rss"/>
+      <outline type="rss" text="The Register" title="The Register" xmlUrl="http://www.theregister.co.uk/headlines.atom"/>
+      <outline type="rss" text="Engadget" title="Engadget" xmlUrl="https://www.engadget.com/rss.xml"/>
+    </outline>
+    <outline text="Outlets: science" title="Outlets: science">
+      <outline type="rss" text="BBC News: Science &amp; Environment" title="BBC News: Science &amp; Environment" xmlUrl="https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"/>
+      <outline type="rss" text="NPR: Science" title="NPR: Science" xmlUrl="https://feeds.npr.org/1007/rss.xml"/>
+      <outline type="rss" text="The Guardian: Science" title="The Guardian: Science" xmlUrl="https://www.theguardian.com/science/rss"/>
+    </outline>
+    <outline text="Outlets: science (more)" title="Outlets: science (more)">
+      <outline type="rss" text="DW: Science" title="DW: Science" xmlUrl="https://rss.dw.com/xml/rss_en_science"/>
+      <outline type="rss" text="The New York Times: Science" title="The New York Times: Science" xmlUrl="https://rss.nytimes.com/services/xml/rss/nyt/Science.xml"/>
+      <outline type="rss" text="New Scientist" title="New Scientist" xmlUrl="https://feeds.newscientist.com/home"/>
+      <outline type="rss" text="Science: News" title="Science: News" xmlUrl="https://www.science.org/rss/news_current.xml"/>
+    </outline>
+    <outline text="Outlets: health (more)" title="Outlets: health (more)">
+      <outline type="rss" text="tagesschau: Gesundheit" title="tagesschau: Gesundheit" xmlUrl="https://www.tagesschau.de/wissen/gesundheit/index~rss2.xml"/>
+      <outline type="rss" text="ZEIT ONLINE: Gesundheit" title="ZEIT ONLINE: Gesundheit" xmlUrl="https://newsfeed.zeit.de/gesundheit/index"/>
+      <outline type="rss" text="SPIEGEL: Medizin" title="SPIEGEL: Medizin" xmlUrl="https://www.spiegel.de/wissenschaft/medizin/index.rss"/>
+      <outline type="rss" text="Deutsches Ärzteblatt" title="Deutsches Ärzteblatt" xmlUrl="https://rss.aerzteblatt.de/rss/news.asp"/>
+    </outline>
+  </body>
+</opml>

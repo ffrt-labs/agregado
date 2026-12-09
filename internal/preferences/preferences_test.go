@@ -95,6 +95,22 @@ func (s *fakeStore) Save(_ context.Context, text, source string) (bool, error) {
 	return true, nil
 }
 
+// Versions lists newest first; a version's ID is its 1-based position.
+func (s *fakeStore) Versions(_ context.Context, limit int) ([]Version, error) {
+	var out []Version
+	for i := len(s.versions) - 1; i >= 0 && len(out) < limit; i-- {
+		out = append(out, Version{ID: int64(i + 1), Content: s.versions[i], Source: s.sources[i]})
+	}
+	return out, nil
+}
+
+func (s *fakeStore) Version(_ context.Context, id int64) (Version, error) {
+	if id < 1 || int(id) > len(s.versions) {
+		return Version{}, ErrNoVersion
+	}
+	return Version{ID: id, Content: s.versions[id-1], Source: s.sources[id-1]}, nil
+}
+
 type fakeSignals []preferenceexport.Signal
 
 func (f fakeSignals) Signals(context.Context) ([]preferenceexport.Signal, error) { return f, nil }
@@ -122,6 +138,32 @@ func TestReplaceStoresAnUneditedDocOnlyOnce(t *testing.T) {
 	}
 	if store.sources[0] != SourceManual {
 		t.Fatalf("source = %q, want %q", store.sources[0], SourceManual)
+	}
+}
+
+func TestRestoringAnOlderVersionMakesItCurrentAsAManualVersion(t *testing.T) {
+	edited := strings.Replace(Normalize(seed), "- Go and Postgres internals", "- Rust", 1)
+	store := &fakeStore{versions: []string{Normalize(seed), edited}, sources: []string{SourceManual, SourceRegenerated}}
+	s := NewService(store, fakeSignals{}, &fakeRewriter{})
+
+	changed, err := s.Restore(context.Background(), 1)
+	if err != nil || !changed {
+		t.Fatalf("Restore: changed=%v err=%v", changed, err)
+	}
+	current, _ := s.Current(context.Background())
+	if current != Normalize(seed) {
+		t.Fatalf("current = %q, want the restored version", current)
+	}
+	versions, _ := s.Versions(context.Background())
+	if len(versions) != 3 || versions[0].Source != SourceManual {
+		t.Fatalf("versions = %+v, want the restore on top as manual", versions)
+	}
+}
+
+func TestRestoringAnUnknownVersionFails(t *testing.T) {
+	s := NewService(&fakeStore{}, fakeSignals{}, &fakeRewriter{})
+	if _, err := s.Restore(context.Background(), 9); !errors.Is(err, ErrNoVersion) {
+		t.Fatalf("err = %v, want ErrNoVersion", err)
 	}
 }
 

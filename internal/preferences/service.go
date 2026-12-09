@@ -2,15 +2,17 @@ package preferences
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 )
 
-// Source records who wrote a stored version: the reader through the Doc, or
-// the nightly regeneration.
+// Source records who wrote a stored version: the reader in the PWA (or a
+// scripted PUT), or the nightly regeneration.
 const (
 	SourceManual      = "manual"
 	SourceRegenerated = "regenerated"
@@ -22,7 +24,25 @@ type Store interface {
 	// Save stores text as the newest version unless it equals the current
 	// one, and reports whether it did.
 	Save(ctx context.Context, text, source string) (bool, error)
+	// Versions returns up to limit stored versions, newest first.
+	Versions(ctx context.Context, limit int) ([]Version, error)
+	// Version returns one stored version, or ErrNoVersion.
+	Version(ctx context.Context, id int64) (Version, error)
 }
+
+// Version is one accepted PREFERENCES.md. The newest is the one in force.
+type Version struct {
+	ID        int64
+	Content   string
+	Source    string
+	CreatedAt time.Time
+}
+
+// ErrNoVersion is returned for a version id that was never stored.
+var ErrNoVersion = errors.New("no such preference profile version")
+
+// maxVersions bounds the PWA's version list. Older versions stay stored.
+const maxVersions = 50
 
 type Signals interface {
 	Signals(ctx context.Context) ([]preferenceexport.Signal, error)
@@ -77,10 +97,29 @@ func (s *Service) Replace(ctx context.Context, text string) (string, bool, error
 	return valid, changed, err
 }
 
+// Versions lists the newest stored versions, newest (current) first.
+func (s *Service) Versions(ctx context.Context) ([]Version, error) {
+	return s.store.Versions(ctx, maxVersions)
+}
+
+// Restore makes an earlier version current again by saving its content as a
+// new manual version (ADR-0015), so the version it replaces stays
+// restorable. Restoring the current version changes nothing.
+func (s *Service) Restore(ctx context.Context, id int64) (bool, error) {
+	v, err := s.store.Version(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	return s.store.Save(ctx, v.Content, SourceManual)
+}
+
+// Result is a regeneration's outcome. Previous is the profile it started
+// from, so n8n can describe a change without holding the profile itself.
 type Result struct {
-	Profile string `json:"profile"`
-	Changed bool   `json:"changed"`
-	Signals int    `json:"signals"`
+	Profile  string `json:"profile"`
+	Previous string `json:"previous"`
+	Changed  bool   `json:"changed"`
+	Signals  int    `json:"signals"`
 }
 
 // Regenerate rewrites the accepted profile from the Reader's evidence. With no
@@ -97,7 +136,7 @@ func (s *Service) Regenerate(ctx context.Context) (Result, error) {
 		return Result{}, fmt.Errorf("load signals: %w", err)
 	}
 	if len(signals) == 0 {
-		return Result{Profile: current}, nil
+		return Result{Profile: current, Previous: current}, nil
 	}
 
 	signals = boundSignals(signals)
@@ -113,7 +152,7 @@ func (s *Service) Regenerate(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Profile: valid, Changed: changed, Signals: len(signals)}, nil
+	return Result{Profile: valid, Previous: current, Changed: changed, Signals: len(signals)}, nil
 }
 
 // boundSignals keeps every vote before any Open, then the newest Opens, up to

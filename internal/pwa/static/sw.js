@@ -1,0 +1,74 @@
+// Agregado's service worker (#252, ADR-0013): the current Edition and the
+// Article pages it links read offline.
+//
+// Pages are network-first, so online reading is always fresh and every visit
+// reaches the server (an Article page visit records the Open). The Edition
+// page asks the worker to pre-cache its Article pages; those requests carry
+// the X-Agregado-Prefetch header, which the server never counts as an Open.
+const CACHE = "agregado-v1";
+const SHELL = ["/", "/static/app.css", "/static/app.js", "/manifest.webmanifest", "/static/icon-192.png"];
+const PREFETCH_HEADER = "X-Agregado-Prefetch";
+
+self.addEventListener("install", (event) => {
+	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener("activate", (event) => {
+	event.waitUntil(
+		caches.keys()
+			.then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+			.then(() => self.clients.claim()),
+	);
+});
+
+// Only the Edition and Article pages and static files are cached. Settings,
+// votes, the private API and the legacy /r and /f links always go to the
+// network.
+function cacheable(url) {
+	return url.pathname === "/" || url.pathname.startsWith("/articles/") || url.pathname.startsWith("/static/") ||
+		url.pathname === "/manifest.webmanifest";
+}
+
+self.addEventListener("fetch", (event) => {
+	const request = event.request;
+	const url = new URL(request.url);
+	if (request.method !== "GET" || url.origin !== self.location.origin || !cacheable(url)) return;
+
+	if (url.pathname.startsWith("/static/")) {
+		event.respondWith(caches.match(request).then((hit) => hit || fetchAndCache(request)));
+		return;
+	}
+	event.respondWith(
+		fetchAndCache(request).catch(() =>
+			caches.match(request, { ignoreSearch: true }).then((hit) => hit || caches.match("/")),
+		),
+	);
+});
+
+async function fetchAndCache(request) {
+	const response = await fetch(request);
+	if (response.ok) {
+		const cache = await caches.open(CACHE);
+		await cache.put(request, response.clone());
+	}
+	return response;
+}
+
+// {type: "precache", urls: [...]} from the Edition page: its Article pages.
+self.addEventListener("message", (event) => {
+	const data = event.data || {};
+	if (data.type !== "precache" || !Array.isArray(data.urls)) return;
+	event.waitUntil(
+		caches.open(CACHE).then((cache) =>
+			Promise.all(
+				data.urls.map((u) => {
+					const url = new URL(u, self.location.origin);
+					if (url.origin !== self.location.origin || !url.pathname.startsWith("/articles/")) return null;
+					return fetch(url, { headers: { [PREFETCH_HEADER]: "1" } })
+						.then((response) => (response.ok ? cache.put(url, response) : null))
+						.catch(() => null);
+				}),
+			),
+		),
+	);
+});

@@ -1,0 +1,114 @@
+// Package pwa is Agregado's reading surface (ADR-0013): a server-rendered,
+// installable web app with the current Edition, each Article's page, and
+// Settings for Source types and PREFERENCES.md (ADR-0015). Like the /r and /f
+// links it is tailnet-only and has no accounts (ADR-0008).
+package pwa
+
+import (
+	"context"
+	"embed"
+	"io/fs"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/preferenceexport"
+	"github.com/felipeafreitas/agregado/internal/preferences"
+	"github.com/felipeafreitas/agregado/internal/sources"
+	"github.com/felipeafreitas/agregado/internal/telemetry"
+)
+
+// PrefetchHeader marks the service worker's pre-cache requests. An Article
+// page fetched with it does not record an Open: the reader never opened it.
+const PrefetchHeader = "X-Agregado-Prefetch"
+
+//go:embed static
+var staticFS embed.FS
+
+// Editions finds the newest persisted Digest artifact: today's once n8n has
+// built it, else the latest before it.
+type Editions interface {
+	Latest(ctx context.Context) (digestartifact.Artifact, bool, error)
+}
+
+// Article is what an Article page shows. It holds no content (ADR-0006).
+type Article struct {
+	ID, Title, CanonicalURL, Author, SourceID string
+	// Summary is the stored Summary; up to two of its claims are shown.
+	Summary string
+	Tags    []string
+	Score   int
+	// Vote is the current Vote, "up", "down" or "".
+	Vote string
+}
+
+// Articles reads one Article Index record, or preferenceexport.ErrNotFound.
+type Articles interface {
+	Article(ctx context.Context, id string) (Article, error)
+}
+
+// Votes keeps an Article's one current Vote and returns the first Vote's
+// time, as the /f links do.
+type Votes interface {
+	SetCurrent(ctx context.Context, articleID, vote string) (time.Time, error)
+}
+
+// Feeds lists the Reader's feeds, every Source.
+type Feeds interface {
+	Feeds(ctx context.Context) ([]sources.Feed, error)
+}
+
+// Deps are the App's collaborators. Feeds may be nil when Miniflux is not
+// configured: Settings then lists only Sources already typed. Scores may be
+// nil.
+type Deps struct {
+	Editions    Editions
+	Articles    Articles
+	Opens       preferenceexport.OpenStore
+	Votes       Votes
+	Sources     sources.Store
+	Feeds       Feeds
+	Preferences *preferences.Service
+	Scores      telemetry.ScoreSink
+}
+
+type App struct{ Deps }
+
+func New(d Deps) *App { return &App{Deps: d} }
+
+// Register adds the PWA's routes to r.
+func (a *App) Register(r chi.Router) {
+	static, _ := fs.Sub(staticFS, "static")
+	r.Get("/manifest.webmanifest", serveFile(static, "manifest.webmanifest", "application/manifest+json", "public, max-age=3600"))
+	// The worker's scope is its path's directory, so it must live at /.
+	r.Get("/sw.js", serveFile(static, "sw.js", "text/javascript; charset=utf-8", "no-cache"))
+	r.Get("/static/app.css", serveFile(static, "app.css", "text/css; charset=utf-8", "no-cache"))
+	r.Get("/static/app.js", serveFile(static, "app.js", "text/javascript; charset=utf-8", "no-cache"))
+	r.Get("/static/icon-192.png", serveFile(static, "icon-192.png", "image/png", "public, max-age=86400"))
+	r.Get("/static/icon-512.png", serveFile(static, "icon-512.png", "image/png", "public, max-age=86400"))
+
+	r.Group(func(r chi.Router) {
+		r.Use(sameOrigin)
+		r.Get("/", a.edition)
+		r.Get("/articles/{id}", a.article)
+		r.Post("/articles/{id}/vote", a.vote)
+		r.Get("/settings", a.settings)
+		r.Post("/settings/sources/{id}/type", a.setSourceType)
+		r.Post("/settings/preferences", a.saveProfile)
+		r.Post("/settings/preferences/versions/{id}/restore", a.restoreProfile)
+	})
+}
+
+func serveFile(fsys fs.FS, name, contentType, cacheControl string) http.HandlerFunc {
+	body, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		panic("pwa: missing embedded " + name)
+	}
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", cacheControl)
+		w.Write(body)
+	}
+}

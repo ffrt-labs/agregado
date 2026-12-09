@@ -16,10 +16,14 @@ function verifyMinifluxSignature({ secret, signatureHeader, rawBody }) {
 }
 
 // Only `new_entries` carries Articles to enrich; other Miniflux webhook
-// event types are ignored by returning no entries.
+// event types are ignored by returning no entries. feedId is the Miniflux
+// feed the entry came from: Agregado's Source id (#252). One delivery holds
+// one feed's entries, so the payload's `feed` backs up a missing feed_id.
 function parseNewEntries(payload) {
 	if (!payload || payload.event_type !== "new_entries") return [];
+	const payloadFeedId = payload.feed && payload.feed.id;
 	return (payload.entries || []).map((e) => ({
+		feedId: e.feed_id || payloadFeedId || undefined,
 		id: e.id,
 		url: e.url,
 		title: e.title,

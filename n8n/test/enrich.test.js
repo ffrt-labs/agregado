@@ -50,3 +50,12 @@ test("oversized feed content is capped so the request stays under the API's body
 	const body = buildEnrichRequest({ ...entry, feedContent: "x".repeat(500000) });
 	assert.equal(body.feed_content.length, 200000);
 });
+
+test("the entry's Miniflux feed id is sent as source_id, a string", () => {
+	const body = buildEnrichRequest({ ...entry, feedId: 7 });
+	assert.equal(body.source_id, "7");
+});
+
+test("an entry without a feed id sends no source_id", () => {
+	assert.ok(!("source_id" in buildEnrichRequest(entry)));
+});

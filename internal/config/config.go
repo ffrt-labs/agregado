@@ -37,7 +37,8 @@ type Enrichment struct {
 type Digest struct {
 	MinRelevanceScore int `env:"DIGEST_MIN_SCORE" envDefault:"3"`
 	// BaseURL is the origin used to build the Digest artifact's absolute
-	// links ({base}/r/{article-id} and the /f/{article-id}/up|down vote links).
+	// links ({base}/articles/{article-id}, the PWA Article page, and the
+	// /f/{article-id}/up|down vote links).
 	BaseURL string `env:"PUBLIC_BASE_URL" envDefault:"http://localhost:8080"`
 }
 
@@ -100,6 +101,15 @@ type Langfuse struct {
 	PromptCacheTTL time.Duration `env:"LANGFUSE_PROMPT_CACHE_TTL" envDefault:"60s"`
 }
 
+// Miniflux lets the PWA's Settings list every Source, including feeds that
+// have produced no Article yet (#252). Optional: unset, Settings lists only
+// Sources already typed. The key is Agregado's own (Miniflux Settings > API
+// Keys), apart from the Newsletters app's, so either can be revoked alone.
+type Miniflux struct {
+	URL    string `env:"MINIFLUX_URL"`
+	APIKey string `env:"AGREGADO_MINIFLUX_API_KEY"`
+}
+
 type Config struct {
 	Langfuse
 	Database
@@ -110,6 +120,7 @@ type Config struct {
 	AI
 	Fetch
 	Karakeep
+	Miniflux Miniflux
 }
 
 func Load() (*Config, error) {

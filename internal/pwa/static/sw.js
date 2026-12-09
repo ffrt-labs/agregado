@@ -10,7 +10,7 @@
 // it pre-caches its own Story and Article pages, so it reads offline once
 // visited. The list at /editions is kept too. Search needs the server and is
 // never cached. Bump CACHE whenever the templates change.
-const CACHE = "agregado-v2";
+const CACHE = "agregado-v3";
 const SHELL = ["/", "/static/app.css", "/static/app.js", "/manifest.webmanifest", "/static/icon-192.png"];
 const PREFETCH_HEADER = "X-Agregado-Prefetch";
 

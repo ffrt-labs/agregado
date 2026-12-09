@@ -46,3 +46,8 @@ form.search input, form.find input { width: 100%; font: inherit; color: var(--fg
 ol.editions { padding-left: 0; list-style: none; }
 ol.editions li { padding: .5rem 0; border-bottom: 1px solid var(--line); }
 ol.edition li a.title.read, ol.results li a.title.read { color: var(--muted); font-weight: 500; }
+/* Tag tabs (#251): every tab is on the page; the #fragment shows one. */
+nav.tabs { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: .5rem 0 1rem; font-size: .9rem; }
+section.tab { display: none; }
+section.tab:target { display: block; }
+section.tab:target ~ section.tab-all { display: none; }

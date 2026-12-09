@@ -33,6 +33,9 @@ type Article struct {
 	Coverage int `json:",omitempty"`
 	// Sources are a Story's Source titles, headline's first.
 	Sources []string `json:",omitempty"`
+	// Skipped marks a Story most of whose Articles are Skipped (#255). It
+	// only keeps the Story out of Headlines, so it is not persisted.
+	Skipped bool `json:"-"`
 }
 
 // KindStory marks a Story candidate.

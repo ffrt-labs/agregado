@@ -42,6 +42,30 @@ func TestCoverageCountsDistinctOutletsAndRoundups(t *testing.T) {
 	}
 }
 
+func skippedMember(id, source string, skipped bool) Member {
+	m := member(id, source, sources.Outlet, 1, "sports")
+	m.Skipped = skipped
+	return m
+}
+
+func TestAStoryIsSkippedWhenMostOfItsArticlesAre(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		members []Member
+		want    bool
+	}{
+		{"two of three", []Member{skippedMember("a", "1", true), skippedMember("b", "2", true), skippedMember("c", "3", false)}, true},
+		{"all", []Member{skippedMember("a", "1", true), skippedMember("b", "2", true)}, true},
+		{"half is not most", []Member{skippedMember("a", "1", true), skippedMember("b", "2", false)}, false},
+		{"one of three", []Member{skippedMember("a", "1", true), skippedMember("b", "2", false), skippedMember("c", "3", false)}, false},
+		{"none", nil, false},
+	} {
+		if got := Skipped(tc.members); got != tc.want {
+			t.Errorf("%s: Skipped = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestAStoryNeedsAtLeastTwoSourcesWhateverTheSetting(t *testing.T) {
 	members := []Member{member("a", "12", sources.Outlet, 3, "world")}
 	for _, min := range []int{0, 1} {

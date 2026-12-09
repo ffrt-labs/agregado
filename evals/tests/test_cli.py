@@ -114,7 +114,7 @@ def test_the_experiment_runs_the_capped_items_with_both_evaluators_and_the_rates
 
     (experiment,) = fake.experiments
     assert [i.id for i in experiment["data"]] == ["0", "1", "2"]
-    assert [e.__name__ for e in experiment["evaluators"]] == ["score_parses", "score_agrees"]
+    assert [e.__name__ for e in experiment["evaluators"]] == ["score_parses", "score_agrees", "skipped_agrees"]
     assert [e.__name__ for e in experiment["run_evaluators"]] == ["rates"]
     assert experiment["metadata"]["prompt_version"] == "4"
 

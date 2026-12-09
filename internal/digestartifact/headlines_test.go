@@ -18,8 +18,8 @@ import (
 
 // covered is a Story reported by coverage Outlets, each Article scored score
 // and Skipped as given.
-func covered(id string, coverage, score int, tag string, skipped bool) StoryCluster {
-	c := StoryCluster{ID: id}
+func covered(id string, coverage, score int, tag string, skipped bool) WindowStory {
+	c := WindowStory{ID: id}
 	for i := 0; i < coverage; i++ {
 		c.Members = append(c.Members, stories.Member{
 			ArticleID: fmt.Sprintf("%s-%d", id, i), SourceID: fmt.Sprint(i + 1), SourceType: sources.Outlet,
@@ -30,10 +30,10 @@ func covered(id string, coverage, score int, tag string, skipped bool) StoryClus
 	return c
 }
 
-// members are a cluster's Articles as the Pool lists them.
-func members(clusters ...StoryCluster) []Article {
+// members are a Story's Articles as the Pool lists them.
+func members(window ...WindowStory) []Article {
 	var out []Article
-	for _, c := range clusters {
+	for _, c := range window {
 		for _, m := range c.Members {
 			out = append(out, Article{ID: m.ArticleID, CanonicalURL: m.CanonicalURL, Title: m.Title, Score: m.Score, Source: m.SourceID, Topics: m.Tags})
 		}
@@ -61,7 +61,7 @@ func TestTheDigestPutsWidelyCoveredStoriesInHeadlinesAndTheRestInForYou(t *testi
 	voice := Article{ID: "essay", CanonicalURL: "https://blog.example/essay", Title: "Essay", Score: 4, Source: "99", Topics: []string{"tech"}}
 	store := &memoryStore{
 		articles: append(members(summit, match, niche), voice),
-		stories:  []StoryCluster{summit, match, niche}, artifacts: map[string]Artifact{},
+		stories:  []WindowStory{summit, match, niche}, artifacts: map[string]Artifact{},
 	}
 	frontier := &recordingFrontier{}
 	artifact, _, err := NewService(store, frontier, "https://agregado.example", 3, 10).ForDate(context.Background(), digestDay)
@@ -99,7 +99,7 @@ func TestTheDigestPutsWidelyCoveredStoriesInHeadlinesAndTheRestInForYou(t *testi
 func TestAHeadlineThatAlsoQualifiesForForYouIsMarkedAsMatchingYourInterests(t *testing.T) {
 	liked := covered("liked", 3, 4, "science", false)
 	other := covered("other", 3, 2, "world", false)
-	store := &memoryStore{articles: members(liked, other), stories: []StoryCluster{liked, other}, artifacts: map[string]Artifact{}}
+	store := &memoryStore{articles: members(liked, other), stories: []WindowStory{liked, other}, artifacts: map[string]Artifact{}}
 	artifact, _, err := NewService(store, &recordingFrontier{}, "https://agregado.example", 3, 10).ForDate(context.Background(), digestDay)
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestAHeadlineThatAlsoQualifiesForForYouIsMarkedAsMatchingYourInterests(t *t
 
 func TestADigestWithOnlyHeadlinesIsNotEmpty(t *testing.T) {
 	summit := covered("summit", 3, 1, "politics", false)
-	store := &memoryStore{articles: members(summit), stories: []StoryCluster{summit}, artifacts: map[string]Artifact{}}
+	store := &memoryStore{articles: members(summit), stories: []WindowStory{summit}, artifacts: map[string]Artifact{}}
 	frontier := &fakeFrontier{}
 	artifact, created, err := NewService(store, frontier, "https://agregado.example", 3, 10).ForDate(context.Background(), digestDay)
 	if err != nil {
@@ -134,7 +134,7 @@ func TestADigestWithOnlyHeadlinesIsNotEmpty(t *testing.T) {
 // numbers for adding Outlets (#255).
 func TestTheDigestTraceCountsStoriesAndHeadlines(t *testing.T) {
 	summit, niche := covered("summit", 3, 2, "politics", false), covered("niche", 2, 4, "tech", false)
-	store := &memoryStore{articles: members(summit, niche), stories: []StoryCluster{summit, niche}, artifacts: map[string]Artifact{}}
+	store := &memoryStore{articles: members(summit, niche), stories: []WindowStory{summit, niche}, artifacts: map[string]Artifact{}}
 	spans := tracetest.NewInMemoryExporter()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans))
 	if _, _, err := NewService(store, &recordingFrontier{}, "https://x", 3, 10, WithTracerProvider(tp)).ForDate(context.Background(), digestDay); err != nil {
@@ -152,7 +152,7 @@ func TestTheDigestTraceCountsStoriesAndHeadlines(t *testing.T) {
 
 func TestHeadlineSettingsComeFromThePool(t *testing.T) {
 	a, b := covered("a", 3, 3, "politics", false), covered("b", 3, 3, "politics", false)
-	store := &memoryStore{articles: members(a, b), stories: []StoryCluster{a, b}, artifacts: map[string]Artifact{},
+	store := &memoryStore{articles: members(a, b), stories: []WindowStory{a, b}, artifacts: map[string]Artifact{},
 		headlines: HeadlineRules{MinCoverage: 3, Size: 5, PerTag: 1}}
 	artifact, _, err := NewService(store, &recordingFrontier{}, "https://agregado.example", 3, 10).ForDate(context.Background(), digestDay)
 	if err != nil {

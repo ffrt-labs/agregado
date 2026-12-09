@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 
+	"github.com/felipeafreitas/agregado/internal/ai"
 	"github.com/felipeafreitas/agregado/internal/ingestion/fetch"
 	"github.com/felipeafreitas/agregado/internal/telemetry"
 )
@@ -41,8 +42,11 @@ type Record struct {
 	Summary         string
 	Tags            []string
 	Score           int
-	Status          Status
-	FailureReason   string
+	// Skipped is true when the Article matches a topic the reader skips
+	// (#255). Articles enriched before it existed read false.
+	Skipped       bool
+	Status        Status
+	FailureReason string
 
 	// Kind tells an ordinary Article from a Roundup issue and its items
 	// (#254). An item is keyed by its issue's URL plus #Position, belongs to
@@ -88,7 +92,8 @@ type Model interface {
 	// Categorize returns the tag and whether it is one of the live allowed
 	// slugs; a disallowed tag is still stored, only scored (slug_allowed).
 	Categorize(ctx context.Context, title, content string) (tag string, allowed bool, err error)
-	Score(ctx context.Context, title, content, preferences string) (int, error)
+	// Score also says whether the Article is Skipped (#255).
+	Score(ctx context.Context, title, content, preferences string) (ai.PreferenceScore, error)
 }
 
 // Preferences supplies the accepted profile, placeholders already stripped
@@ -276,15 +281,16 @@ func (s *Service) enrichContent(ctx context.Context, record Record, title, conte
 		return s.fail(ctx, record, err)
 	}
 	checks.emit(ctx, scoreSlugAllowed, allowed)
-	score, err := s.model.Score(ctx, title, content, preferences)
+	scored, err := s.model.Score(ctx, title, content, preferences)
 	if err != nil {
 		return s.fail(ctx, record, err)
 	}
-	if score < 1 || score > 5 {
-		return s.fail(ctx, record, fmt.Errorf("score out of range: %d", score))
+	if scored.Score < 1 || scored.Score > 5 {
+		return s.fail(ctx, record, fmt.Errorf("score out of range: %d", scored.Score))
 	}
 
-	record.Summary, record.Tags, record.Score, record.Status = summary, []string{tag}, score, Complete
+	record.Summary, record.Tags, record.Score, record.Status = summary, []string{tag}, scored.Score, Complete
+	record.Skipped = scored.Skipped
 	if err := s.store.Complete(ctx, record); err != nil {
 		return record, err
 	}

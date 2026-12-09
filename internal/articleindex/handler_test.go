@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/felipeafreitas/agregado/internal/ai"
 	"github.com/felipeafreitas/agregado/internal/ingestion/fetch"
 )
 
@@ -59,6 +60,7 @@ func (f *fakeFetcher) Fetch(ctx context.Context, url string) (fetch.Result, erro
 type fakeModel struct {
 	summary, tag string
 	score        int
+	skipped      bool
 	calls        int
 	preferences  string
 }
@@ -71,10 +73,10 @@ func (m *fakeModel) Categorize(ctx context.Context, title, content string) (stri
 	m.calls++
 	return m.tag, true, nil
 }
-func (m *fakeModel) Score(ctx context.Context, title, content, preferences string) (int, error) {
+func (m *fakeModel) Score(ctx context.Context, title, content, preferences string) (ai.PreferenceScore, error) {
 	m.calls++
 	m.preferences = preferences
-	return m.score, nil
+	return ai.PreferenceScore{Score: m.score, Skipped: m.skipped}, nil
 }
 
 type fakePreferences struct{ text string }
@@ -114,6 +116,20 @@ func TestHandlerProcessesCanonicalArticleOnlyOnce(t *testing.T) {
 	}
 	if model.preferences != "# Preferences\n- technology" {
 		t.Fatalf("score preferences = %q", model.preferences)
+	}
+}
+
+func TestAnArticleOnASkippedTopicIsStoredSkipped(t *testing.T) {
+	for _, skipped := range []bool{true, false} {
+		store := &fakeStore{records: map[string]Record{}}
+		model := &fakeModel{summary: `{"kind":"news","claims":["c"],"entities":[]}`, tag: "sports", score: 1, skipped: skipped}
+		service := NewService(store, &fakeFetcher{text: "body"}, model, fakePreferences{"# Preferences"})
+		if _, _, err := service.Process(context.Background(), Request{MinifluxEntryID: 1, CanonicalURL: "https://example.com/a", Title: "Cup final"}); err != nil {
+			t.Fatalf("Process() error = %v", err)
+		}
+		if got := store.records["https://example.com/a"]; got.Status != Complete || got.Skipped != skipped || got.Score != 1 {
+			t.Fatalf("stored record = %+v, want complete with Skipped %v and Score 1", got, skipped)
+		}
 	}
 }
 

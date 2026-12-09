@@ -167,13 +167,14 @@ func (r *StoryRepo) Join(ctx context.Context, articleID, neighbourID string) (st
 
 const memberColumns = `a.id, COALESCE(a.source_id, ''), COALESCE(st.title, ''), COALESCE(st.type, ''),
 		       a.title, a.canonical_url, COALESCE(a.author, ''), COALESCE(a.summary, ''), a.tags,
-		       COALESCE(a.score, 0), a.skipped, a.published_at, COALESCE(a.links_to, '')`
+		       COALESCE(a.score, 0), a.skipped, a.published_at, COALESCE(a.links_to, ''),
+		       COALESCE(a.miniflux_entry_id, 0)`
 
 func scanMember(rows pgx.Rows, m *stories.Member, extra ...any) error {
 	var typ string
 	var tags []byte
 	dest := append([]any{&m.ArticleID, &m.SourceID, &m.SourceTitle, &typ, &m.Title, &m.CanonicalURL, &m.Author,
-		&m.Summary, &tags, &m.Score, &m.Skipped, &m.PublishedAt, &m.LinksTo}, extra...)
+		&m.Summary, &tags, &m.Score, &m.Skipped, &m.PublishedAt, &m.LinksTo, &m.EntryID}, extra...)
 	if err := rows.Scan(dest...); err != nil {
 		return err
 	}
@@ -209,7 +210,7 @@ func (r *StoryRepo) members(ctx context.Context, q querier, ids []string) (map[s
 		var typ string
 		var tags []byte
 		if err := rows.Scan(&storyID, &m.ArticleID, &m.SourceID, &m.SourceTitle, &typ, &m.Title, &m.CanonicalURL,
-			&m.Author, &m.Summary, &tags, &m.Score, &m.Skipped, &m.PublishedAt, &m.LinksTo); err != nil {
+			&m.Author, &m.Summary, &tags, &m.Score, &m.Skipped, &m.PublishedAt, &m.LinksTo, &m.EntryID); err != nil {
 			return nil, err
 		}
 		m.SourceType = sources.Type(typ)

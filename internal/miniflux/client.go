@@ -112,6 +112,17 @@ func (c *Client) RefreshFeed(ctx context.Context, id int64) error {
 	return c.call(ctx, http.MethodPut, fmt.Sprintf("/v1/feeds/%d/refresh", id), nil, nil, http.StatusNoContent)
 }
 
+// EntryContent is entry id's content (HTML) as Miniflux stores it. A
+// Write-up reads it at build time and never keeps it (ADR-0006). A pruned
+// entry is a 404 error.
+func (c *Client) EntryContent(ctx context.Context, id int64) (string, error) {
+	var entry struct {
+		Content string `json:"content"`
+	}
+	err := c.call(ctx, http.MethodGet, fmt.Sprintf("/v1/entries/%d", id), nil, &entry, http.StatusOK)
+	return entry.Content, err
+}
+
 func (c *Client) call(ctx context.Context, method, path string, in, out any, want int) error {
 	var body io.Reader
 	if in != nil {

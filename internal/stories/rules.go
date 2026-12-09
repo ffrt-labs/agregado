@@ -26,6 +26,32 @@ type Member struct {
 	Tags                                 []string
 	Score                                int
 	PublishedAt                          *time.Time
+	// LinksTo is the URL a Roundup item links to, "" for none.
+	LinksTo string
+}
+
+// Echoes splits members into those that report and the Roundup items that
+// only link to another member's report (#254). An echo still counts in
+// Coverage; a Story page shows the reporting once and names the echo's
+// Roundup as also covering it.
+func Echoes(members []Member) (reporting, echoes []Member) {
+	for _, m := range members {
+		if m.LinksTo != "" && m.SourceType == sources.Roundup && linksToAnother(m, members) {
+			echoes = append(echoes, m)
+			continue
+		}
+		reporting = append(reporting, m)
+	}
+	return reporting, echoes
+}
+
+func linksToAnother(item Member, members []Member) bool {
+	for _, m := range members {
+		if m.ArticleID != item.ArticleID && SameLink(item.LinksTo, m.CanonicalURL) {
+			return true
+		}
+	}
+	return false
 }
 
 // Joins reports whether a Source of type t takes part in Stories. A Voice's
@@ -79,10 +105,14 @@ func ranked(members []Member) []Member {
 }
 
 // Headline is the Article that names the Story until Write-ups exist: the
-// first by Score, then Outlet, then publication.
+// first by Score, then Outlet, then publication. A Roundup item that only
+// links to another member's report never names it: the report does.
 func Headline(members []Member) Member {
 	if len(members) == 0 {
 		return Member{}
+	}
+	if reporting, _ := Echoes(members); len(reporting) > 0 {
+		members = reporting
 	}
 	return ranked(members)[0]
 }

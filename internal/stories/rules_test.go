@@ -94,6 +94,16 @@ func TestHeadlinePrefersTheHighestScoreThenAnOutlet(t *testing.T) {
 	}
 }
 
+func TestTheHeadlineIsNeverARoundupItemEchoingAReport(t *testing.T) {
+	outlet := member("outlet", "1", sources.Outlet, 3, "x")
+	outlet.CanonicalURL = "https://www.nytimes.com/b"
+	echo := member("item", "3", sources.Roundup, 5, "x")
+	echo.CanonicalURL, echo.LinksTo = "https://bridge.example/p/tldr#2", "https://www.nytimes.com/b"
+	if got := Headline([]Member{echo, outlet}).ArticleID; got != "outlet" {
+		t.Errorf("Headline = %q, want the report the item links to", got)
+	}
+}
+
 func TestOnlyOutletsAndRoundupsJoinStories(t *testing.T) {
 	for typ, want := range map[sources.Type]bool{sources.Outlet: true, sources.Roundup: true, sources.Voice: false, "": false} {
 		if got := Joins(typ); got != want {

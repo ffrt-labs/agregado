@@ -341,7 +341,7 @@ func (p *CloudflareProvider) Select(ctx context.Context, candidates []digestarti
 	}
 	payload := make([]candidate, len(candidates))
 	for i, c := range candidates {
-		payload[i] = candidate{c.ID, c.Title, flattenSummary(c.Summary), c.Score, c.Topics, c.Exploration}
+		payload[i] = candidate{c.ID, c.Title, selectionSummary(c.Article), c.Score, c.Topics, c.Exploration}
 	}
 	data, err := json.Marshal(payload)
 	if err != nil {
@@ -360,6 +360,16 @@ func (p *CloudflareProvider) Select(ctx context.Context, candidates []digestarti
 		choices[i] = digestartifact.Choice{ArticleID: id}
 	}
 	return choices, nil
+}
+
+// selectionSummary is a candidate's Summary as the selection model reads it.
+// A Story adds who covered it, so the digest_select prompt need not change.
+func selectionSummary(a digestartifact.Article) string {
+	summary := flattenSummary(a.Summary)
+	if a.IsStory() {
+		summary += fmt.Sprintf(" [Story covered by %d Sources: %s]", a.Coverage, strings.Join(a.Sources, ", "))
+	}
+	return summary
 }
 
 // decodeSelection reads the ordered IDs OpDigestSelect's prompt promises:

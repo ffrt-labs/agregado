@@ -57,7 +57,22 @@ type Choice struct {
 type Item struct {
 	Candidate
 	ReadURL, UpvoteURL, DownvoteURL string
+	// Section is the Digest section the item is in (#255): SectionHeadlines
+	// or SectionForYou. An item saved before Headlines has none and is For
+	// you.
+	Section string `json:",omitempty"`
+	// MatchesInterests marks a Headline that also qualified for For you.
+	MatchesInterests bool `json:",omitempty"`
 }
+
+// The Digest's two sections (CONTEXT.md: Digest). An item is in one only.
+const (
+	SectionHeadlines = "headlines"
+	SectionForYou    = "for_you"
+)
+
+// InHeadlines reports whether the item is a Headline rather than For you.
+func (i Item) InHeadlines() bool { return i.Section == SectionHeadlines }
 
 // WindowStart/WindowEnd are the Enrichment window the candidates came from;
 // the next Digest's window starts at this one's WindowEnd. EmptyReason is set
@@ -83,6 +98,9 @@ type Pool struct {
 	Articles     []Article
 	Stories      []StoryCluster
 	MinCoverage  int
+	// Headlines are the Settings that pick the Headlines; zero fields take
+	// DefaultHeadlineRules.
+	Headlines HeadlineRules
 }
 
 // StoryCluster is Articles found to report one event (internal/stories).
@@ -200,7 +218,9 @@ func (s *Service) compute(ctx context.Context, span trace.Span, day time.Time) (
 	if err != nil {
 		return Artifact{}, false, err
 	}
-	candidates := uniqueAndDiverse(withStories(pool), s.floor, s.max)
+	pooled := withStories(pool)
+	headlines := Headlines(pooled, pool.Headlines)
+	candidates := uniqueAndDiverse(without(pooled, headlines), s.floor, s.max)
 	candidateIDs := make([]string, len(candidates.items))
 	for i, c := range candidates.items {
 		candidateIDs[i] = c.ID
@@ -209,13 +229,23 @@ func (s *Service) compute(ctx context.Context, span trace.Span, day time.Time) (
 		attribute.String(telemetry.AttrObsInput, jsonIDs(candidateIDs)),
 		telemetry.TraceMetadata("candidate_count").Int(candidates.total),
 		telemetry.TraceMetadata("floor_pass_count").Int(candidates.floorPass),
+		telemetry.TraceMetadata("story_count").Int(countStories(pooled)),
+		telemetry.TraceMetadata("headline_count").Int(len(headlines)),
 		telemetry.TraceMetadata("window_since").String(pool.Since.Format(time.RFC3339)),
 		telemetry.TraceMetadata("window_until").String(pool.Until.Format(time.RFC3339)),
 	)
 	slog.Info("digest: candidates prepared", "component", "digestartifact", "date", dateStr,
 		"since", pool.Since, "until", pool.Until,
-		"pool", len(pool.Articles), "unique", candidates.total, "floor_pass", candidates.floorPass, "selected", len(candidates.items))
-	artifact := Artifact{ID: day.Format("20060102"), Date: day, CandidateCount: candidates.total, FloorPassCount: candidates.floorPass, Subject: "Your Daily Digest - " + day.Format("January 2, 2006"), WindowStart: pool.Since, WindowEnd: pool.Until}
+		"pool", len(pool.Articles), "stories", countStories(pooled), "headlines", len(headlines),
+		"unique", candidates.total, "floor_pass", candidates.floorPass, "selected", len(candidates.items))
+	artifact := Artifact{ID: day.Format("20060102"), Date: day, CandidateCount: candidates.total + len(headlines), FloorPassCount: candidates.floorPass, Subject: "Your Daily Digest - " + day.Format("January 2, 2006"), WindowStart: pool.Since, WindowEnd: pool.Until}
+	for _, h := range headlines {
+		item := s.item(Candidate{Article: h})
+		// "Qualifies for For you" is the Score floor: the select call never
+		// judged a Headline, so the floor is the only taste test it had.
+		item.Section, item.MatchesInterests = SectionHeadlines, h.Score >= s.floor
+		artifact.Items = append(artifact.Items, item)
+	}
 	if len(candidates.items) > 0 {
 		slog.Info("digest: calling frontier select", "component", "digestartifact", "date", dateStr, "candidates", len(candidates.items))
 		start := time.Now()
@@ -231,7 +261,9 @@ func (s *Service) compute(ctx context.Context, span trace.Span, day time.Time) (
 		}
 		for _, candidate := range candidates.items {
 			if _, ok := byID[candidate.ID]; ok {
-				artifact.Items = append(artifact.Items, s.item(candidate))
+				item := s.item(candidate)
+				item.Section = SectionForYou
+				artifact.Items = append(artifact.Items, item)
 			}
 		}
 	}
@@ -344,7 +376,32 @@ func diverse(articles []Article, limit int) []Candidate {
 	return out
 }
 
-// withStories is the For you pool: each Story as one candidate, ahead of
+// without is articles less the ones in drop, by id.
+func without(articles, drop []Article) []Article {
+	dropped := map[string]bool{}
+	for _, a := range drop {
+		dropped[a.ID] = true
+	}
+	var out []Article
+	for _, a := range articles {
+		if !dropped[a.ID] {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func countStories(articles []Article) int {
+	n := 0
+	for _, a := range articles {
+		if a.IsStory() {
+			n++
+		}
+	}
+	return n
+}
+
+// withStories is the Digest pool: each Story as one candidate, ahead of
 // the Articles that are not in one (#232's dedupe). A cluster short of the
 // minimum Coverage is no Story, and its Articles stay candidates alone.
 func withStories(pool Pool) []Article {
@@ -387,6 +444,7 @@ func storyCandidates(clusters []StoryCluster, minCoverage int) []Article {
 			ID: c.ID, Kind: KindStory, Title: headline.Title, Summary: headline.Summary, Author: headline.Author,
 			Source: "story:" + c.ID, Score: stories.Score(c.Members), Topics: topics,
 			Coverage: stories.Coverage(c.Members), Sources: stories.SourceTitles(c.Members),
+			Skipped: stories.Skipped(c.Members),
 		})
 	}
 	return out

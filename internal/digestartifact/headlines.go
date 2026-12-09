@@ -17,7 +17,8 @@ type HeadlineRules struct {
 // DefaultHeadlineRules apply until Settings say otherwise.
 var DefaultHeadlineRules = HeadlineRules{MinCoverage: 3, Size: 5, PerTag: 2}
 
-func (r HeadlineRules) orDefaults() HeadlineRules {
+// OrDefaults fills each zero field with its default.
+func (r HeadlineRules) OrDefaults() HeadlineRules {
 	if r.MinCoverage <= 0 {
 		r.MinCoverage = DefaultHeadlineRules.MinCoverage
 	}
@@ -35,7 +36,7 @@ func (r HeadlineRules) orDefaults() HeadlineRules {
 // PerTag per tag and Size in all. A Story's tag is its first topic. Taste
 // plays no part beyond Skipped: a Story you would score 1 still qualifies.
 func Headlines(candidates []Article, rules HeadlineRules) []Article {
-	rules = rules.orDefaults()
+	rules = rules.OrDefaults()
 	var eligible []Article
 	for _, a := range candidates {
 		if a.IsStory() && !a.Skipped && a.Coverage >= rules.MinCoverage {

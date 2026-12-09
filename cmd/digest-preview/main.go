@@ -59,7 +59,7 @@ func fixture(empty bool) digestartifact.Artifact {
 	}
 	for _, c := range items {
 		a.Items = append(a.Items, digestartifact.Item{Candidate: c,
-			ReadURL: baseURL + "/r/" + c.ID, UpvoteURL: baseURL + "/f/" + c.ID + "/up", DownvoteURL: baseURL + "/f/" + c.ID + "/down"})
+			ReadURL: baseURL + "/articles/" + c.ID, UpvoteURL: baseURL + "/f/" + c.ID + "/up", DownvoteURL: baseURL + "/f/" + c.ID + "/down"})
 	}
 	a.SelectedCount = len(a.Items)
 	return a

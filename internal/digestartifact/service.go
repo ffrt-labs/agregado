@@ -303,8 +303,11 @@ func diverse(articles []Article, limit int) []Candidate {
 	}
 	return out
 }
+// item links the Article to its PWA page, which records the Open (#252).
+// Vote links stay GET links an email can carry; old Digests' /r/{id} links
+// keep working.
 func (s *Service) item(c Candidate) Item {
-	return Item{Candidate: c, ReadURL: s.baseURL + "/r/" + c.ID, UpvoteURL: s.baseURL + "/f/" + c.ID + "/up", DownvoteURL: s.baseURL + "/f/" + c.ID + "/down"}
+	return Item{Candidate: c, ReadURL: s.baseURL + "/articles/" + c.ID, UpvoteURL: s.baseURL + "/f/" + c.ID + "/up", DownvoteURL: s.baseURL + "/f/" + c.ID + "/down"}
 }
 func emptyReason(a Artifact) string {
 	if a.CandidateCount == 0 {

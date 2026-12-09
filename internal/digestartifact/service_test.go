@@ -75,7 +75,7 @@ func TestServicePersistsAndReusesADailyArtifact(t *testing.T) {
 	if !first.Items[2].Exploration {
 		t.Fatal("third item must be a clearly marked exploration pick")
 	}
-	if first.Items[0].ReadURL != "https://agregado.example/r/a" || first.Items[0].UpvoteURL != "https://agregado.example/f/a/up" || first.Items[0].DownvoteURL != "https://agregado.example/f/a/down" {
+	if first.Items[0].ReadURL != "https://agregado.example/articles/a" || first.Items[0].UpvoteURL != "https://agregado.example/f/a/up" || first.Items[0].DownvoteURL != "https://agregado.example/f/a/down" {
 		t.Fatalf("unexpected action URLs: %+v", first.Items[0])
 	}
 

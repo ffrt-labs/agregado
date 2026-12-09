@@ -37,7 +37,8 @@ type Enrichment struct {
 type Digest struct {
 	MinRelevanceScore int `env:"DIGEST_MIN_SCORE" envDefault:"3"`
 	// BaseURL is the origin used to build the Digest artifact's absolute
-	// links ({base}/r/{article-id} and the /f/{article-id}/up|down vote links).
+	// links ({base}/articles/{article-id}, the PWA Article page, and the
+	// /f/{article-id}/up|down vote links).
 	BaseURL string `env:"PUBLIC_BASE_URL" envDefault:"http://localhost:8080"`
 }
 

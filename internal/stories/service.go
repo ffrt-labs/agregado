@@ -23,6 +23,8 @@ type Vector struct {
 type Article struct {
 	ID, SourceID, Title, Summary string
 	PublishedAt                  *time.Time
+	// LinksTo is the URL a Roundup item links to (#254), "" for none.
+	LinksTo string
 }
 
 // Candidate is a recent Article near the new one, Distance being cosine
@@ -47,6 +49,10 @@ type Store interface {
 	SourceType(ctx context.Context, sourceID string) (sources.Type, error)
 	SaveEmbedding(ctx context.Context, articleID string, v Vector) error
 	Neighbours(ctx context.Context, articleID string, v Vector, q NeighbourQuery) ([]Candidate, error)
+	// Linked is the completed Article, other than articleID, whose
+	// canonical URL is one of links and whose Source is an Outlet or a
+	// Roundup.
+	Linked(ctx context.Context, articleID string, links []string) (Member, bool, error)
 	// Verdict is the cached same-event answer for the pair a < b.
 	Verdict(ctx context.Context, a, b string) (same, found bool, err error)
 	SaveVerdict(ctx context.Context, a, b string, same bool) error
@@ -138,6 +144,9 @@ func (s *Service) Assign(ctx context.Context, a Article) (string, error) {
 	if a.SourceID == "" || !Joins(typ) {
 		return "", nil
 	}
+	if storyID, ok, err := s.joinLinked(ctx, a); ok || err != nil {
+		return storyID, err
+	}
 	candidates, err := s.store.Neighbours(ctx, a.ID, vector, s.query)
 	if err != nil {
 		return "", fmt.Errorf("neighbours: %w", err)
@@ -160,6 +169,27 @@ func (s *Service) Assign(ctx context.Context, a Article) (string, error) {
 		return storyID, nil
 	}
 	return "", nil
+}
+
+// joinLinked puts a Roundup item in the Story of the Article it links to.
+// The newsletter's link is the confirmation, so no model call is made
+// (#254). ok is false when the link names no Article in the Index.
+func (s *Service) joinLinked(ctx context.Context, a Article) (string, bool, error) {
+	links := LinkVariants(a.LinksTo)
+	if links == nil {
+		return "", false, nil
+	}
+	linked, found, err := s.store.Linked(ctx, a.ID, links)
+	if err != nil || !found {
+		return "", false, err
+	}
+	storyID, err := s.store.Join(ctx, a.ID, linked.ArticleID)
+	if err != nil {
+		return "", false, fmt.Errorf("join story: %w", err)
+	}
+	slog.Info("stories: Roundup item joined the Story of the Article it links to", "component", "stories",
+		"article_id", a.ID, "linked_id", linked.ArticleID, "story_id", storyID)
+	return storyID, true, nil
 }
 
 // sameEvent answers from the verdict cache, else asks the judge and caches

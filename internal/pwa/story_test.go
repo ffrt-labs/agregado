@@ -176,3 +176,31 @@ func TestSettingsExposeTheMinimumCoverageForAStory(t *testing.T) {
 		}
 	}
 }
+
+func TestARoundupItemLinkingToAStoryArticleIsListedAsAlsoCovered(t *testing.T) {
+	f := newFixture()
+	s := f.stories.stories[storyID]
+	s.Members = append(s.Members,
+		// Links to the NYT report already in the Story, tracking and all.
+		stories.Member{ArticleID: "a4", SourceID: "9", SourceTitle: "TLDR", SourceType: sources.Roundup, Title: "Germany passes heating law",
+			CanonicalURL: "https://bridge.example/p/tldr#2", LinksTo: "https://www.nytimes.com/b/?utm_source=tldr", Score: 4},
+		// Links outside the Story: its reporting is its own.
+		stories.Member{ArticleID: "a5", SourceID: "8", SourceTitle: "Hacker Newsletter", SourceType: sources.Roundup, Title: "Heating law explainer",
+			CanonicalURL: "https://bridge.example/p/hn#5", LinksTo: "https://blog.example/heating", Score: 2},
+	)
+	f.stories.stories[storyID] = s
+
+	body := f.serve(get("/stories/" + storyID)).Body.String()
+	if !strings.Contains(body, "Covered by 4 Sources") {
+		t.Errorf("the Roundup no longer adds Coverage:\n%s", body)
+	}
+	if strings.Contains(body, `href="/articles/a4"`) || strings.Contains(body, "Germany passes heating law") {
+		t.Errorf("the NYT reporting is shown twice:\n%s", body)
+	}
+	if !strings.Contains(body, "Also covered by TLDR") {
+		t.Errorf("TLDR is not listed as also covered:\n%s", body)
+	}
+	if !strings.Contains(body, `href="/articles/a5"`) || !strings.Contains(body, "<h2>Hacker Newsletter</h2>") {
+		t.Errorf("an item linking elsewhere lost its own entry:\n%s", body)
+	}
+}

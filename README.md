@@ -138,7 +138,7 @@ Workers AI error 4006). A bare model id is Workers AI's, so an existing
 |---|---|
 | `AI_MODEL` | default route of every chat operation |
 | `AI_EMBEDDING_MODEL` | embedding route for Stories, default `@cf/baai/bge-m3` (multilingual) |
-| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `same_event`, `embedding` |
+| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `same_event`, `roundup_split`, `embedding` |
 | `OPENROUTER_API_KEY` | enables `openrouter:` |
 | `ANTHROPIC_API_KEY` | enables `anthropic:` (chat only, no embeddings) |
 | `OPENAI_BASE_URL`, `OPENAI_API_KEY` | enables `openai:` for any OpenAI-compatible endpoint |
@@ -225,6 +225,55 @@ Digest shows a Story item with "Covered by N Sources"; its page records
 `stories.opened_at` once and a Vote writes `story_feedback`; Settings' minimum
 Coverage writes `settings`; `GET /api/private/preferences/signals` lists the
 Story once.
+
+### Operator steps for Roundups (#254)
+
+An issue from a Source typed **Roundup** is split during Enrichment into its
+items, one Article each: one `roundup_split` call reads the issue (Bridge
+content converted to Markdown so links survive, up to 60,000 characters) and
+returns each item's title, blurb and link. Each item is keyed
+`<issue URL>#<n>`, enriched from its blurb like any Article (summary,
+categorize, preference score, embedding, Stories), and records the URL it
+links to, without `utm_*` and similar tracking parameters. A link the issue
+does not contain is dropped. An item whose link is an Outlet's or Roundup's
+Article already in the Index joins that Article's Story with no same-event
+call. The issue row (`kind = 'roundup_issue'`) is only the split's claim: it
+has no Score and never reaches a Digest, a Story or preference evidence.
+
+These need a person:
+
+1. **Seed the new prompt:** `make seed-langfuse-prompts` creates
+   `agregado/roundup_split` v1 in Langfuse (it only creates absent prompts).
+2. **Type Roundup Sources** (TLDR, Hacker Newsletter, ...) as Roundup in the
+   PWA's Settings. Issues that arrived before stay single Articles; only
+   issues enriched after the type is set are split. A newsletter that is one
+   author's essay stays a Voice and is still one Article per issue.
+3. **Budget.** A split issue costs one `roundup_split` call (the whole issue
+   in, up to 8,192 tokens out) plus, per item, the calls of one Article:
+   `article_summary`, `categorize`, `preference_score`, one embedding and the
+   same-event calls (none for an item whose link matched). A 20-item TLDR
+   issue is about 60 chat calls. Watch `ai: usage` with
+   `operation=roundup_split`; route it, or the per-item operations, to a
+   fallback with `AI_OPERATION_MODELS` if Workers AI's free tier runs out.
+   An item whose calls fail stays `failed` and is not retried: the issue is
+   already claimed, so a re-delivery never splits it again.
+4. **Click-tracking links.** Links behind a newsletter's redirect wrapper
+   (e.g. `tracking.tldrnewsletter.com/CL0/...`) are stored as they are and
+   are not followed, so such an item never matches an Outlet's Article by its
+   link; it can still join the Story through the embedding and same-event
+   path.
+
+Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
+for 000030 (down deletes the issue rows and keeps the items as plain
+Articles); type a TLDR or Hacker Newsletter Source as Roundup and let the
+Bridge deliver an issue: `SELECT kind, position, links_to, score FROM
+article_index WHERE parent_id = '<issue id>' ORDER BY position` lists one row
+per item, the issue row is `complete` with no score, and a re-delivered entry
+(`POST /api/private/articles/enrich` again with the same `canonical_url`)
+answers `created: false` with no new rows; an item's Article page and `/r/{id}`
+lead to its link; an item linking to an Outlet's Article in a Story raises
+that Story's "Covered by N Sources" by one, and the Story page lists the
+Roundup under "Also covered by".
 
 The Go code in pull requests is checked by `.github/workflows/ci.yml` (`go build`,
 `go vet`, `go test` on a GitHub-hosted runner; `evals/` and `email-worker/` are

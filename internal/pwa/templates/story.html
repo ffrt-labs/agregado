@@ -9,6 +9,7 @@
     {{range .Articles}}<li><a href="/articles/{{.ID}}">{{.Title}}</a>{{with .Host}} <span class="muted">{{.}}</span>{{end}}</li>{{end}}
   </ul>
   {{end}}
+  {{with .AlsoCovered}}<p class="muted">Also covered by {{range $i, $t := .}}{{if $i}}, {{end}}{{$t}}{{end}}</p>{{end}}
   <form class="actions" method="post" action="/stories/{{.ID}}/vote">
     <button {{if eq .Vote "up"}}class="chosen" {{end}}name="vote" value="up">▲ More like this</button>
     <button {{if eq .Vote "down"}}class="chosen" {{end}}name="vote" value="down">▼ Less like this</button>

@@ -25,6 +25,9 @@ type Article struct {
 	PublishedAt                  *time.Time
 	// LinksTo is the URL a Roundup item links to (#254), "" for none.
 	LinksTo string
+	// CanonicalURL is where the Article lives: Roundup items that link to it
+	// join its Story.
+	CanonicalURL string
 }
 
 // Candidate is a recent Article near the new one, Distance being cosine
@@ -53,6 +56,9 @@ type Store interface {
 	// canonical URL is one of links and whose Source is an Outlet or a
 	// Roundup.
 	Linked(ctx context.Context, articleID string, links []string) (Member, bool, error)
+	// LinkingItems are the completed Roundup items, other than articleID,
+	// that link to one of urls and are in no Story yet.
+	LinkingItems(ctx context.Context, articleID string, urls []string) ([]Member, error)
 	// Verdict is the cached same-event answer for the pair a < b.
 	Verdict(ctx context.Context, a, b string) (same, found bool, err error)
 	SaveVerdict(ctx context.Context, a, b string, same bool) error
@@ -124,7 +130,8 @@ func NewService(store Store, embedder Embedder, judge Judge, cfg Config) *Servic
 
 // Assign embeds a newly enriched Article and, if its Source is an Outlet or
 // a Roundup, puts it in the Story of the nearest neighbour the judge
-// confirms as the same event. It returns the Story's id, "" for none.
+// confirms as the same event, then brings in the Roundup items that already
+// linked to it. It returns the Story's id, "" for none.
 //
 // Every Article is embedded, a Voice's too: typing its Source later lets
 // newer Articles find it, and search over past Editions needs it. Only
@@ -144,6 +151,16 @@ func (s *Service) Assign(ctx context.Context, a Article) (string, error) {
 	if a.SourceID == "" || !Joins(typ) {
 		return "", nil
 	}
+	storyID, err := s.place(ctx, a, vector)
+	if err != nil {
+		return "", err
+	}
+	return s.joinLinking(ctx, a, storyID)
+}
+
+// place puts a in the Story of the Article it links to, else of the
+// nearest neighbour the judge confirms.
+func (s *Service) place(ctx context.Context, a Article, vector Vector) (string, error) {
 	if storyID, ok, err := s.joinLinked(ctx, a); ok || err != nil {
 		return storyID, err
 	}
@@ -169,6 +186,29 @@ func (s *Service) Assign(ctx context.Context, a Article) (string, error) {
 		return storyID, nil
 	}
 	return "", nil
+}
+
+// joinLinking is joinLinked the other way round: Roundup items indexed
+// before a, whose link named no Article then, join a's Story now (one is
+// created when a has none). The link is the confirmation: no model call.
+// An item already in a Story stays there; Stories are never merged.
+func (s *Service) joinLinking(ctx context.Context, a Article, storyID string) (string, error) {
+	urls := LinkVariants(a.CanonicalURL)
+	if urls == nil {
+		return storyID, nil
+	}
+	items, err := s.store.LinkingItems(ctx, a.ID, urls)
+	if err != nil {
+		return "", fmt.Errorf("linking items: %w", err)
+	}
+	for _, item := range items {
+		if storyID, err = s.store.Join(ctx, item.ArticleID, a.ID); err != nil {
+			return "", fmt.Errorf("join story: %w", err)
+		}
+		slog.Info("stories: Roundup item joined the Story of the Article it links to, which arrived later", "component", "stories",
+			"article_id", item.ArticleID, "linked_id", a.ID, "story_id", storyID)
+	}
+	return storyID, nil
 }
 
 // joinLinked puts a Roundup item in the Story of the Article it links to.
@@ -199,14 +239,13 @@ func (s *Service) sameEvent(ctx context.Context, id string, report Report, c Can
 	if b < a {
 		a, b = b, a
 	}
-	if same, found, err := s.store.Verdict(ctx, a, b); err != nil || found {
-		return same, err
-	}
-	same, err := s.judge.SameEvent(ctx, report, Report{Title: c.Title, Summary: c.Summary, Published: published(c.PublishedAt)})
-	if err != nil {
-		return false, fmt.Errorf("same event: %w", err)
-	}
-	return same, s.store.SaveVerdict(ctx, a, b, same)
+	return Judged(ctx, s.store, a, b, func(ctx context.Context) (bool, error) {
+		same, err := s.judge.SameEvent(ctx, report, Report{Title: c.Title, Summary: c.Summary, Published: published(c.PublishedAt)})
+		if err != nil {
+			return false, fmt.Errorf("same event: %w", err)
+		}
+		return same, nil
+	})
 }
 
 func published(t *time.Time) string {

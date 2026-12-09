@@ -12,7 +12,7 @@ import (
 
 type memoryStore struct {
 	articles     []Article
-	stories      []StoryCluster
+	stories      []WindowStory
 	minCoverage  int
 	headlines    HeadlineRules
 	artifacts    map[string]Artifact

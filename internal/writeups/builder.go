@@ -36,6 +36,8 @@ type Config struct {
 	Concurrency int
 	// Budget is how long a build may keep starting Write-ups; a Story not
 	// started by then has none in this build (the Digest is not held up).
+	// A Write-up already started finishes, bounded by the model client's
+	// own timeout.
 	Budget time.Duration
 }
 
@@ -90,7 +92,8 @@ func NewBuilder(model Model, reader ContentReader, store Store, cfg Config, opts
 // Digest's Stories first), and returns the date's Write-ups by Story id.
 // Each Write-up is saved as soon as it is written, so a retried build
 // resumes rather than rewrites, and a Story already written for day keeps
-// its Write-up. A Story whose Write-up fails, or is not started within the
+// its Write-up. A failed call, or a draft Validate rejects, is tried once
+// more. A Story whose Write-up still fails, or is not started within the
 // budget, has none; only failing to read the saved ones is an error.
 func (b *Builder) Build(ctx context.Context, day time.Time, list []Story) (map[string]WriteUp, error) {
 	saved, err := b.store.WriteUps(ctx, day)
@@ -106,7 +109,9 @@ func (b *Builder) Build(ctx context.Context, day time.Time, list []Story) (map[s
 			todo = append(todo, s)
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, b.cfg.Budget)
+	// The budget bounds only the starting: calls in flight keep ctx, so a
+	// call already paid for is never thrown away.
+	starting, cancel := context.WithTimeout(ctx, b.cfg.Budget)
 	defer cancel()
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -115,9 +120,9 @@ func (b *Builder) Build(ctx context.Context, day time.Time, list []Story) (map[s
 	for _, s := range todo {
 		select {
 		case slots <- struct{}{}:
-		case <-ctx.Done():
+		case <-starting.Done():
 		}
-		if ctx.Err() != nil {
+		if starting.Err() != nil {
 			break
 		}
 		wg.Add(1)
@@ -141,14 +146,24 @@ func (b *Builder) Build(ctx context.Context, day time.Time, list []Story) (map[s
 	return out, nil
 }
 
+// attempts is how many times one Write-up is tried: a failed call or a
+// rejected draft is tried once more.
+const attempts = 2
+
 func (b *Builder) write(ctx context.Context, day time.Time, s Story) (WriteUp, error) {
 	in := b.input(ctx, s)
 	in.Previous = b.previous(ctx, day, s)
-	draft, err := b.model.WriteUp(ctx, in)
-	if err != nil {
-		return WriteUp{}, err
+	var w WriteUp
+	var err error
+	for try := 1; try <= attempts; try++ {
+		if w, err = b.draft(ctx, s, in); err == nil || ctx.Err() != nil {
+			break
+		}
+		if try < attempts {
+			slog.Warn("writeups: Write-up failed, trying once more", "component", "writeups",
+				"date", day.Format("2006-01-02"), "story_id", s.ID, "err", err)
+		}
 	}
-	w, err := Validate(s, in, draft)
 	if err != nil {
 		return WriteUp{}, err
 	}
@@ -156,6 +171,15 @@ func (b *Builder) write(ctx context.Context, day time.Time, s Story) (WriteUp, e
 		w.UpdateTo = &ThreadLink{StoryID: p.StoryID, Date: p.Date.Format("2006-01-02")}
 	}
 	return b.store.SaveWriteUp(ctx, day, w)
+}
+
+// draft is one write_up call and its validation.
+func (b *Builder) draft(ctx context.Context, s Story, in Input) (WriteUp, error) {
+	d, err := b.model.WriteUp(ctx, in)
+	if err != nil {
+		return WriteUp{}, err
+	}
+	return Validate(s, in, d)
 }
 
 // previous is the earlier Story s continues. A failed lookup costs only the

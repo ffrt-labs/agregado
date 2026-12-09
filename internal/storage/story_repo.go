@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -44,7 +45,7 @@ func (r *StoryRepo) SourceType(ctx context.Context, sourceID string) (sources.Ty
 	}
 	var typ string
 	err := r.db.pool.QueryRow(ctx, `SELECT type FROM source_types WHERE source_id = $1`, sourceID).Scan(&typ)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
 	return sources.Type(typ), err
@@ -120,10 +121,36 @@ func (r *StoryRepo) Linked(ctx context.Context, articleID string, links []string
 	return m, true, nil
 }
 
+// LinkingItems are the completed Roundup items, other than articleID, whose
+// link is one of urls and that are in no Story yet.
+func (r *StoryRepo) LinkingItems(ctx context.Context, articleID string, urls []string) ([]stories.Member, error) {
+	rows, err := r.db.pool.Query(ctx, `
+		SELECT `+memberColumns+`
+		FROM article_index a
+		JOIN source_types st ON st.source_id = a.source_id AND st.type = 'roundup'
+		WHERE a.links_to = ANY($2::text[]) AND a.id <> $1
+		  AND a.processing_status = 'complete' AND a.kind <> 'roundup_issue'
+		  AND NOT EXISTS (SELECT 1 FROM story_articles sa WHERE sa.article_index_id = a.id)
+		ORDER BY a.enriched_at`, articleID, urls)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []stories.Member
+	for rows.Next() {
+		var m stories.Member
+		if err := scanMember(rows, &m); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
 func (r *StoryRepo) Verdict(ctx context.Context, a, b string) (bool, bool, error) {
 	var same bool
 	err := r.db.pool.QueryRow(ctx, `SELECT same FROM same_event_verdicts WHERE article_a = $1 AND article_b = $2`, a, b).Scan(&same)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return false, false, nil
 	}
 	return same, err == nil, err
@@ -151,7 +178,7 @@ func (r *StoryRepo) Join(ctx context.Context, articleID, neighbourID string) (st
 	err = tx.QueryRow(ctx, `
 		SELECT story_id FROM story_articles WHERE article_index_id IN ($1, $2)
 		ORDER BY (article_index_id = $1) DESC LIMIT 1`, neighbourID, articleID).Scan(&storyID)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		err = tx.QueryRow(ctx, `INSERT INTO stories DEFAULT VALUES RETURNING id`).Scan(&storyID)
 	}
 	if err != nil {
@@ -233,8 +260,8 @@ type querier interface {
 func (r *StoryRepo) Story(ctx context.Context, id string) (pwa.Story, error) {
 	story := pwa.Story{ID: id}
 	err := r.db.pool.QueryRow(ctx, `
-		SELECT COALESCE(f.vote, '') FROM stories s LEFT JOIN story_feedback f ON f.story_id = s.id WHERE s.id = $1`, id).Scan(&story.Vote)
-	if err == pgx.ErrNoRows {
+		SELECT COALESCE(f.vote, '') FROM stories s LEFT JOIN story_votes f ON f.story_id = s.id WHERE s.id = $1`, id).Scan(&story.Vote)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return pwa.Story{}, preferenceexport.ErrNotFound
 	}
 	if err != nil {
@@ -256,27 +283,20 @@ func (r *StoryRepo) OpenStory(ctx context.Context, id string) error {
 
 // VoteStory keeps the Story's one current Vote, as ExplicitFeedbackRepo does
 // an Article's.
-func (r *StoryRepo) VoteStory(ctx context.Context, id, vote string) error {
-	tag, err := r.db.pool.Exec(ctx, `
-		INSERT INTO story_feedback (story_id, vote)
+// It returns when the Story was first voted on.
+func (r *StoryRepo) VoteStory(ctx context.Context, id string, vote pwa.Vote) (time.Time, error) {
+	var createdAt time.Time
+	err := r.db.pool.QueryRow(ctx, `
+		INSERT INTO story_votes (story_id, vote)
 		SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM stories WHERE id = $1)
 		ON CONFLICT (story_id) DO UPDATE
 		SET vote = EXCLUDED.vote,
-		    updated_at = CASE WHEN story_feedback.vote IS DISTINCT FROM EXCLUDED.vote THEN NOW() ELSE story_feedback.updated_at END`, id, vote)
-	if err == nil && tag.RowsAffected() == 0 {
-		return preferenceexport.ErrNotFound
+		    updated_at = CASE WHEN story_votes.vote IS DISTINCT FROM EXCLUDED.vote THEN NOW() ELSE story_votes.updated_at END
+		RETURNING created_at`, id, string(vote)).Scan(&createdAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, preferenceexport.ErrNotFound
 	}
-	return err
-}
-
-// sectionLabel names, for the evidence line, the Digest section a Story was
-// last in (#255). A Story in no Digest, or in one saved before Headlines,
-// reads as For you.
-func sectionLabel(section string) string {
-	if section == digestartifact.SectionHeadlines {
-		return "Headlines"
-	}
-	return "For you"
+	return createdAt, err
 }
 
 // Signals is each opened or voted Story once: one piece of evidence with its
@@ -288,7 +308,7 @@ func (r *StoryRepo) Signals(ctx context.Context) ([]preferenceexport.Signal, err
 		                 FROM digest_artifacts d CROSS JOIN LATERAL jsonb_array_elements(d.selection) e
 		                 WHERE e->>'ID' = s.id::text
 		                 ORDER BY d.digest_date DESC LIMIT 1), '')
-		FROM stories s LEFT JOIN story_feedback f ON f.story_id = s.id
+		FROM stories s LEFT JOIN story_votes f ON f.story_id = s.id
 		WHERE s.opened_at IS NOT NULL OR f.vote IS NOT NULL
 		ORDER BY s.opened_at NULLS LAST, f.updated_at NULLS LAST, s.id`)
 	if err != nil {
@@ -303,7 +323,7 @@ func (r *StoryRepo) Signals(ctx context.Context) ([]preferenceexport.Signal, err
 			rows.Close()
 			return nil, err
 		}
-		s.Kind, s.Section = preferenceexport.KindStory, sectionLabel(section)
+		s.Kind, s.Section = preferenceexport.KindStory, digestartifact.SectionLabel(section)
 		signals = append(signals, s)
 		ids = append(ids, s.StoryID)
 	}
@@ -329,7 +349,7 @@ func (r *StoryRepo) Signals(ctx context.Context) ([]preferenceexport.Signal, err
 
 // WindowStories are the Stories with a member enriched in [since, until),
 // each with all its members, for the Digest's For you pool.
-func (r *StoryRepo) WindowStories(ctx context.Context, since, until time.Time) ([]digestartifact.StoryCluster, error) {
+func (r *StoryRepo) WindowStories(ctx context.Context, since, until time.Time) ([]digestartifact.WindowStory, error) {
 	rows, err := r.db.pool.Query(ctx, `
 		SELECT DISTINCT sa.story_id
 		FROM story_articles sa JOIN article_index a ON a.id = sa.article_index_id
@@ -354,81 +374,9 @@ func (r *StoryRepo) WindowStories(ctx context.Context, since, until time.Time) (
 	if err != nil {
 		return nil, err
 	}
-	out := make([]digestartifact.StoryCluster, 0, len(ids))
+	out := make([]digestartifact.WindowStory, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, digestartifact.StoryCluster{ID: id, Members: members[id]})
+		out = append(out, digestartifact.WindowStory{ID: id, Members: members[id]})
 	}
 	return out, nil
-}
-
-// SettingsRepo keeps the reader's settings (settings, 000029).
-type SettingsRepo struct{ db *DB }
-
-func NewSettingsRepo(db *DB) *SettingsRepo { return &SettingsRepo{db: db} }
-
-const minCoverageKey = "story_min_coverage"
-
-// MinCoverage is the minimum Coverage for a Story, the default when unset.
-func (r *SettingsRepo) MinCoverage(ctx context.Context) (int, error) {
-	var n int
-	err := r.db.pool.QueryRow(ctx, `SELECT (value #>> '{}')::int FROM settings WHERE key = $1`, minCoverageKey).Scan(&n)
-	if err == pgx.ErrNoRows {
-		return stories.DefaultMinCoverage, nil
-	}
-	return n, err
-}
-
-func (r *SettingsRepo) SetMinCoverage(ctx context.Context, n int) error {
-	_, err := r.db.pool.Exec(ctx, `
-		INSERT INTO settings (key, value) VALUES ($1, to_jsonb($2::int))
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, minCoverageKey, n)
-	return err
-}
-
-// The Headlines settings (#255), each its own key; a missing key reads 0,
-// which digestartifact.HeadlineRules takes as its default.
-const (
-	headlinesMinCoverageKey = "headlines_min_coverage"
-	headlinesSizeKey        = "headlines_size"
-	headlinesPerTagKey      = "headlines_per_tag"
-)
-
-// HeadlineRules are the stored Headlines settings, defaults where unset.
-func (r *SettingsRepo) HeadlineRules(ctx context.Context) (digestartifact.HeadlineRules, error) {
-	rows, err := r.db.pool.Query(ctx, `SELECT key, (value #>> '{}')::int FROM settings WHERE key = ANY($1::text[])`,
-		[]string{headlinesMinCoverageKey, headlinesSizeKey, headlinesPerTagKey})
-	if err != nil {
-		return digestartifact.HeadlineRules{}, err
-	}
-	defer rows.Close()
-	var rules digestartifact.HeadlineRules
-	for rows.Next() {
-		var key string
-		var n int
-		if err := rows.Scan(&key, &n); err != nil {
-			return digestartifact.HeadlineRules{}, err
-		}
-		switch key {
-		case headlinesMinCoverageKey:
-			rules.MinCoverage = n
-		case headlinesSizeKey:
-			rules.Size = n
-		case headlinesPerTagKey:
-			rules.PerTag = n
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return digestartifact.HeadlineRules{}, err
-	}
-	return rules.OrDefaults(), nil
-}
-
-// SetHeadlineRules stores all three Headlines settings at once.
-func (r *SettingsRepo) SetHeadlineRules(ctx context.Context, rules digestartifact.HeadlineRules) error {
-	_, err := r.db.pool.Exec(ctx, `
-		INSERT INTO settings (key, value)
-		VALUES ($1, to_jsonb($2::int)), ($3, to_jsonb($4::int)), ($5, to_jsonb($6::int))
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-		headlinesMinCoverageKey, rules.MinCoverage, headlinesSizeKey, rules.Size, headlinesPerTagKey, rules.PerTag)
-	return err
 }

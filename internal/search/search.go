@@ -1,5 +1,6 @@
 // Package search finds past Stories and Articles: what reached the reader in
-// an Edition (CONTEXT.md: "Retrieval is preserved, not built"). Bookmarks are
+// an Edition, its selection and every Story with a Write-up in it
+// (CONTEXT.md: "Retrieval is preserved, not built"). Bookmarks are
 // never searched; nothing here reads the Bookmarker.
 //
 // A query is matched two ways and the rankings are fused: semantically, by
@@ -47,10 +48,15 @@ type Hit struct {
 	Lede, Summary string
 }
 
-// Href is the hit's page: a Story's page in its Edition, an Article's page.
+// Href is the hit's place in its Edition (#258): a Story's page there, an
+// Article's item on the Edition page. An Article in no Edition links to
+// its own page.
 func (h Hit) Href() string {
-	if h.Kind == KindStory {
+	switch {
+	case h.Kind == KindStory:
 		return digestartifact.EditionStoryPath(h.Date, h.ID)
+	case !h.Date.IsZero():
+		return digestartifact.EditionItemPath(h.Date, h.ID)
 	}
 	return "/articles/" + h.ID
 }

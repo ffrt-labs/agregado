@@ -15,8 +15,15 @@ import (
 	"github.com/felipeafreitas/agregado/internal/stories"
 )
 
-// MaxHighlights caps the titled highlights; a Write-up asks for 3 to 5.
-const MaxHighlights = 5
+// A Write-up has MinHighlights to MaxHighlights titled highlights (#256).
+const (
+	MinHighlights = 3
+	MaxHighlights = 5
+)
+
+// MaxQuoteWords keeps the quote short: ADR-0006 allows a short attributed
+// quote, never a passage of the Article.
+const MaxQuoteWords = 60
 
 // Story is a Story as the Edition is built: its id and its members now.
 type Story struct {
@@ -159,3 +166,7 @@ func (w WriteUp) Citations() []string {
 
 // ErrNoSummary is a draft with no cited claim left: not a Write-up.
 var ErrNoSummary = errors.New("write-up: no cited summary claim")
+
+// ErrTooFewHighlights is a draft with fewer than MinHighlights titled,
+// cited highlights left.
+var ErrTooFewHighlights = errors.New("write-up: fewer than 3 cited highlights")

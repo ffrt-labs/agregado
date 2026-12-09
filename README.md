@@ -142,7 +142,7 @@ Workers AI error 4006). A bare model id is Workers AI's, so an existing
 |---|---|
 | `AI_MODEL` | default route of every chat operation |
 | `AI_EMBEDDING_MODEL` | embedding route for Stories, default `@cf/baai/bge-m3` (multilingual) |
-| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `same_event`, `roundup_split`, `embedding` |
+| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `same_event`, `roundup_split`, `write_up`, `continuation`, `embedding` |
 | `OPENROUTER_API_KEY` | enables `openrouter:` |
 | `ANTHROPIC_API_KEY` | enables `anthropic:` (chat only, no embeddings) |
 | `OPENAI_BASE_URL`, `OPENAI_API_KEY` | enables `openai:` for any OpenAI-compatible endpoint |
@@ -210,6 +210,9 @@ These need a person, and the image swap must be supervised.
 4. **Type Sources** as Outlets or Roundups in Settings. Every Article is
    embedded, but only Outlets' and Roundups' Articles are matched; untyped
    Sources are Voices, so nothing forms a Story until Sources are typed.
+   Voices are embedded anyway, for two reasons: a Source typed later is
+   found by newer Articles without a re-embed, and search over past Editions
+   matches Articles by their vectors.
 5. **Check matching live:** `make story-check` embeds and judges the
    acceptance pairs (a German and an English report of one event; two
    announcements by one company) with the configured routes. To check real
@@ -226,7 +229,7 @@ Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
 for 000029; an enriched Article gets an `article_embeddings` row with its
 model; two Outlets' reports of one event share a `story_articles` story; a
 Digest shows a Story item with "Covered by N Sources"; its page records
-`stories.opened_at` once and a Vote writes `story_feedback`; Settings' minimum
+`stories.opened_at` once and a Vote writes `story_votes`; Settings' minimum
 Coverage writes `settings`; `GET /api/private/preferences/signals` lists the
 Story once.
 
@@ -241,7 +244,9 @@ categorize, preference score, embedding, Stories), and records the URL it
 links to, without `utm_*` and similar tracking parameters. A link the issue
 does not contain is dropped. An item whose link is an Outlet's or Roundup's
 Article already in the Index joins that Article's Story with no same-event
-call. The issue row (`kind = 'roundup_issue'`) is only the split's claim: it
+call; when the Article arrives after the item, indexing it brings in the
+items already linking to it (those in no Story yet), the same way. The
+issue row (`kind = 'roundup_issue'`) is only the split's claim: it
 has no Score and never reaches a Digest, a Story or preference evidence.
 
 These need a person:
@@ -286,7 +291,11 @@ of at least 3 that are not Skipped, highest Coverage first, at most 2 per tag
 and 5 in all, with no padding on quiet days. **For you** is picked as before,
 from everything else. A Headline whose Score meets `DIGEST_MIN_SCORE` is
 marked "matches your interests" (it would have qualified for For you; the
-`digest_select` call never sees Headlines). The `preference_score` call also
+`digest_select` call never sees Headlines). That mark is an approximation:
+it reads the Score floor alone, while For you is also picked for diversity
+and capped, so a Headline `digest_select` might have passed over can still
+be marked. Asking `digest_select` about Headlines too would cost a bigger
+call for a hint. The `preference_score` call also
 returns `skipped`, true when the Article is on a topic under "Topics I skip",
 stored in `article_index.skipped` (migration `000031`; older rows read
 false and are not rescored). A Story is Skipped when more than half its
@@ -340,9 +349,19 @@ Write-up is saved in `edition_writeups` (migration `000032`) as soon as it
 is written, with the Story's Articles frozen for that Edition, and never
 changed. The email's line for a Story is the first sentence of its
 Write-up, and its link opens `/e/{date}/s/{id}`, the page with that same
-Write-up. A Story whose Write-up failed, or was not started within the
-budget, keeps its headline Article's claims in the email and its Articles
-on the page.
+Write-up. A failed `write_up` call, or a draft that fails the checks (no
+cited summary, fewer than 3 cited highlights), is tried once more. A Story
+whose Write-up still failed, or was not started within the budget, keeps
+its headline Article's claims in the email and its Articles on the page.
+
+**Known trade-off: a Story can miss its Write-up for good.** The email
+always goes out: the Digest is saved with whatever Write-ups exist when the
+build ends, and a rebuild of the same date returns that saved Digest. So a
+Story whose Write-up failed twice, or was not started within the budget,
+has none in that Edition. The alternative, holding the email until every
+Story is written, would let one slow or rate-limited provider stop the
+day's Digest. The `writeups: Edition written` log line counts the
+`missing` ones.
 
 **Where the content comes from** (ADR-0006, amended): it is read during the
 build and dropped. An ordinary Article is fetched from its canonical URL as
@@ -352,7 +371,12 @@ Miniflux entry only, never fetched; a Roundup item, or an Article neither
 can read (Miniflux pruned it), is written from its stored Summary claims.
 
 **Timing.** Write-ups run `WRITEUP_CONCURRENCY` at a time (default 3), and
-the build stops starting new ones after `WRITEUP_BUDGET` (default 8m).
+the build stops starting new ones after `WRITEUP_BUDGET` (default 8m). The
+budget only stops new Write-ups from starting: one already started finishes,
+retry included, so a build can run up to the budget plus two
+`AI_REQUEST_TIMEOUT`s (11 minutes at the defaults). The caps exist because
+the Digest is a synchronous request from n8n: they keep a day with many
+Stories, or a slow provider, inside n8n's timeout.
 n8n's "Get digest" now waits 15 minutes and retries once; a retry, or any
 rebuild of the same date, reuses the Write-ups already saved, so the
 Edition stays idempotent per date. Each call also has `AI_REQUEST_TIMEOUT`
@@ -470,8 +494,9 @@ Edition (no recompute, no model call). Editions saved before Stories show
 only their Articles. Every page's header links to them and has a search box.
 
 **Search** (`/search?q=`) covers only what reached you: the Stories and
-Articles of persisted Editions' `selection`, each once, at its newest
-Edition. Bookmarks are never searched (CONTEXT.md: "Retrieval is preserved,
+Articles of persisted Editions' `selection`, and every Story with a
+Write-up in a persisted Edition, selected or not (its page is part of the
+Edition), each once, at its newest Edition. Bookmarks are never searched (CONTEXT.md: "Retrieval is preserved,
 not built"): nothing reads the Bookmarker. A query is matched two ways and
 the two rankings are fused (reciprocal rank fusion, 20 results):
 
@@ -489,15 +514,23 @@ the two rankings are fused (reciprocal rank fusion, 20 results):
    adds the GIN indexes and the two immutable functions they use.
 
 Without an embedding route, or when the query cannot be embedded (quota
-spent), search is keyword only and the page says so. Results link to the
-Story's page in its Edition (`/e/{date}/s/{id}`) or the Article's page.
+spent), search is keyword only and the page says so. Results link to their
+Edition pages: a Story to its page in its newest Edition
+(`/e/{date}/s/{id}`), an Article to its item on the Edition page
+(`/e/{date}#item-{id}`). Only an Article in no Edition links to
+`/articles/{id}`.
 
 **Read state** carries across Editions: an item opened from any Edition's
 page (`article_index.opened_at`, `stories.opened_at`) is shown dimmed on
 every Edition page and in search results.
 
-**Offline.** The service worker (cache `agregado-v2`, bumped because every
-page's header changed) keeps `/editions` and each visited `/e/{date}` page,
+**Tag tabs.** Each Edition page has a tab per tag (#251), the commonest
+first, next to All (Headlines, then For you). The tabs are sections of the
+same server-rendered page, switched by their `#tag-…` fragment in CSS, so
+they need no request and work offline wherever the Edition does.
+
+**Offline.** The service worker (cache `agregado-v3`, bumped for the tag
+tabs) keeps `/editions` and each visited `/e/{date}` page,
 and a visited past Edition pre-caches its own Story and Article pages, so it
 reads offline once visited. Search always needs the server.
 

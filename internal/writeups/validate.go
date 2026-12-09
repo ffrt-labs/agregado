@@ -65,10 +65,12 @@ type DraftEvent struct {
 // citations are mapped from refs to the Story's Article ids and an
 // unresolvable one is dropped, a claim left with none is dropped, and an
 // optional section the Articles do not support is left out (nil). A quote
-// must appear verbatim in its Article's content; perspectives need two
+// must be short and appear verbatim in its Article's content; perspectives need two
 // Sources, a timeline two dated developments; images come only from the
 // list the model was given. A draft with no cited summary claim is
-// ErrNoSummary.
+// ErrNoSummary, one with fewer than MinHighlights highlights left is
+// ErrTooFewHighlights. The summary's paragraph count is only asked for in
+// the prompt: a one-paragraph summary is still a Write-up.
 func Validate(story Story, in Input, d Draft) (WriteUp, error) {
 	refs := map[string]InputArticle{}
 	for _, a := range in.Articles {
@@ -125,11 +127,15 @@ func Validate(story Story, in Input, d Draft) (WriteUp, error) {
 			w.Highlights = append(w.Highlights, Highlight{Title: title, Text: kept.Text, Cites: kept.Cites})
 		}
 	}
+	if len(w.Highlights) < MinHighlights {
+		return WriteUp{}, ErrTooFewHighlights
+	}
 
 	if q := d.Quote; q != nil {
 		a, ok := refs[strings.TrimSpace(q.Article)]
 		text, speaker := strings.TrimSpace(q.Text), strings.TrimSpace(q.Speaker)
-		if ok && members[a.ArticleID] && text != "" && speaker != "" && verbatim(text, a.Content) {
+		if ok && members[a.ArticleID] && text != "" && speaker != "" &&
+			len(strings.Fields(text)) <= MaxQuoteWords && verbatim(text, a.Content) {
 			w.Quote = &Quote{Text: strings.Trim(text, `"“”„«» `), Speaker: speaker, ArticleID: a.ArticleID, Source: a.Source}
 		}
 	}

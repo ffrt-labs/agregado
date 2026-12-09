@@ -21,7 +21,7 @@ type fakeWriter struct {
 	updates map[string]Thread
 }
 
-func (w *fakeWriter) WriteUps(_ context.Context, _ time.Time, list []StoryCluster) (map[string]Written, error) {
+func (w *fakeWriter) WriteUps(_ context.Context, _ time.Time, list []WindowStory) (map[string]Written, error) {
 	w.calls++
 	if w.fail != nil {
 		return nil, w.fail
@@ -39,7 +39,7 @@ func (w *fakeWriter) WriteUps(_ context.Context, _ time.Time, list []StoryCluste
 }
 
 func TestAContinuationIsMarkedInTheEmailWithALinkToThePreviousEdition(t *testing.T) {
-	store := &memoryStore{articles: storyPool(), stories: []StoryCluster{heatingLaw()}, artifacts: map[string]Artifact{}}
+	store := &memoryStore{articles: storyPool(), stories: []WindowStory{heatingLaw()}, artifacts: map[string]Artifact{}}
 	writer := &fakeWriter{updates: map[string]Thread{"story-1": {StoryID: "story-0", Date: editionDay.AddDate(0, 0, -1)}}}
 	artifact, _, err := NewService(store, &recordingFrontier{}, "https://agregado.example", 3, 10, WithWriter(writer)).
 		ForDate(context.Background(), editionDay)
@@ -65,8 +65,8 @@ func TestAContinuationIsMarkedInTheEmailWithALinkToThePreviousEdition(t *testing
 // quietStory is a Story the select call will not choose: none of its
 // members' Scores reach the floor and it has too little Coverage for
 // Headlines.
-func quietStory() StoryCluster {
-	return StoryCluster{ID: "story-2", Members: []stories.Member{
+func quietStory() WindowStory {
+	return WindowStory{ID: "story-2", Members: []stories.Member{
 		{ArticleID: "q-1", SourceID: "3", SourceTitle: "Guardian", SourceType: sources.Outlet, Title: "Quiet", CanonicalURL: "https://g/1", Score: 1},
 		{ArticleID: "q-2", SourceID: "4", SourceTitle: "BBC", SourceType: sources.Outlet, Title: "Quiet too", CanonicalURL: "https://bbc/1", Score: 1},
 	}}
@@ -88,7 +88,7 @@ func (c chooseOnly) Select(_ context.Context, candidates []Candidate) ([]Choice,
 var editionDay = time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
 
 func TestEveryStoryInTheWindowGetsAWriteUpTheDigestsFirst(t *testing.T) {
-	store := &memoryStore{articles: storyPool(), stories: []StoryCluster{quietStory(), heatingLaw()}, artifacts: map[string]Artifact{}}
+	store := &memoryStore{articles: storyPool(), stories: []WindowStory{quietStory(), heatingLaw()}, artifacts: map[string]Artifact{}}
 	writer := &fakeWriter{}
 	_, _, err := NewService(store, chooseOnly{"story-1": true, "blog-1": true}, "https://agregado.example", 3, 10, WithWriter(writer)).
 		ForDate(context.Background(), editionDay)
@@ -101,7 +101,7 @@ func TestEveryStoryInTheWindowGetsAWriteUpTheDigestsFirst(t *testing.T) {
 }
 
 func TestAStorysEmailLineIsTheFirstLineOfItsWriteUp(t *testing.T) {
-	store := &memoryStore{articles: storyPool(), stories: []StoryCluster{heatingLaw()}, artifacts: map[string]Artifact{}}
+	store := &memoryStore{articles: storyPool(), stories: []WindowStory{heatingLaw()}, artifacts: map[string]Artifact{}}
 	artifact, _, err := NewService(store, &recordingFrontier{}, "https://agregado.example", 3, 10, WithWriter(&fakeWriter{})).
 		ForDate(context.Background(), editionDay)
 	if err != nil {
@@ -123,7 +123,7 @@ func TestAStorysEmailLineIsTheFirstLineOfItsWriteUp(t *testing.T) {
 }
 
 func TestADigestLinkOpensTheWriteUpOfItsEdition(t *testing.T) {
-	store := &memoryStore{articles: storyPool(), stories: []StoryCluster{heatingLaw()}, artifacts: map[string]Artifact{}}
+	store := &memoryStore{articles: storyPool(), stories: []WindowStory{heatingLaw()}, artifacts: map[string]Artifact{}}
 	artifact, _, err := NewService(store, &recordingFrontier{}, "https://agregado.example", 3, 10, WithWriter(&fakeWriter{})).
 		ForDate(context.Background(), editionDay)
 	if err != nil {
@@ -140,7 +140,7 @@ func TestADigestLinkOpensTheWriteUpOfItsEdition(t *testing.T) {
 }
 
 func TestRebuildingTheSameDateReturnsTheSameEdition(t *testing.T) {
-	store := &memoryStore{articles: storyPool(), stories: []StoryCluster{heatingLaw()}, artifacts: map[string]Artifact{}}
+	store := &memoryStore{articles: storyPool(), stories: []WindowStory{heatingLaw()}, artifacts: map[string]Artifact{}}
 	writer := &fakeWriter{}
 	service := NewService(store, &recordingFrontier{}, "https://agregado.example", 3, 10, WithWriter(writer))
 	first, _, err := service.ForDate(context.Background(), editionDay)
@@ -157,7 +157,7 @@ func TestRebuildingTheSameDateReturnsTheSameEdition(t *testing.T) {
 }
 
 func TestAWriterFailureSavesNoEdition(t *testing.T) {
-	store := &memoryStore{articles: storyPool(), stories: []StoryCluster{heatingLaw()}, artifacts: map[string]Artifact{}}
+	store := &memoryStore{articles: storyPool(), stories: []WindowStory{heatingLaw()}, artifacts: map[string]Artifact{}}
 	_, _, err := NewService(store, &recordingFrontier{}, "https://agregado.example", 3, 10, WithWriter(&fakeWriter{fail: errors.New("db down")})).
 		ForDate(context.Background(), editionDay)
 	if err == nil || len(store.artifacts) != 0 {

@@ -154,7 +154,11 @@ func TestAHitLinksToItsEditionPage(t *testing.T) {
 	if got := story("s1").Href(); got != "/e/2026-12-02/s/s1" {
 		t.Fatalf("Story href %q", got)
 	}
-	if got := article("a1").Href(); got != "/articles/a1" {
+	// #258: an Article links to the Edition it appeared in, at its item.
+	if got := article("a1").Href(); got != "/e/2026-12-02#item-a1" {
 		t.Fatalf("Article href %q", got)
+	}
+	if got := (Hit{Kind: KindArticle, ID: "a1"}).Href(); got != "/articles/a1" {
+		t.Fatalf("Article in no Edition: href %q", got)
 	}
 }

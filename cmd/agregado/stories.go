@@ -26,6 +26,7 @@ func (m storyModel) SameEvent(ctx context.Context, a, b stories.Report) (bool, e
 type storyMatcher struct{ service *stories.Service }
 
 func (m storyMatcher) Completed(ctx context.Context, r articleindex.Record) error {
-	_, err := m.service.Assign(ctx, stories.Article{ID: r.ID, SourceID: r.SourceID, Title: r.Title, Summary: r.Summary, PublishedAt: r.PublishedAt, LinksTo: r.LinksTo})
+	_, err := m.service.Assign(ctx, stories.Article{ID: r.ID, SourceID: r.SourceID, Title: r.Title, Summary: r.Summary, PublishedAt: r.PublishedAt,
+		LinksTo: r.LinksTo, CanonicalURL: r.CanonicalURL})
 	return err
 }

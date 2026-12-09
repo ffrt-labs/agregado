@@ -3,6 +3,7 @@
 -- read.
 UPDATE article_index SET parent_id = NULL WHERE parent_id IS NOT NULL;
 DELETE FROM article_index WHERE kind = 'roundup_issue';
+DROP INDEX IF EXISTS idx_article_index_links_to;
 DROP INDEX IF EXISTS idx_article_index_parent;
 ALTER TABLE article_index
     DROP COLUMN links_to,

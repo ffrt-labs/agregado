@@ -280,15 +280,23 @@ already gives.
 
 | Responsibility | Network boundary | Additional authorization |
 |---|---|---|
-| Edition, Article page (records the first Open) | Tailnet | Unguessable Article Index ID for Article pages |
-| Vote from the Article page (`POST`) | Tailnet | Same-origin check |
-| Settings: Source types, PREFERENCES.md edit and restore (`POST`) | Tailnet | Same-origin check |
+| Edition, past Editions, search | Tailnet | None |
+| Article page, Story page (`/stories/{id}`, `/e/{date}/s/{id}`; each records the first Open) | Tailnet | Unguessable Article Index or Story ID |
+| Vote from an Article or Story page (`POST .../vote`) | Tailnet | Same-origin check |
+| Vote link from the Digest email (`GET /stories/{id}/vote/{vote}`, `GET /e/{date}/s/{id}/vote/{vote}`) | Tailnet | Unguessable Story ID, as the `/f` link |
+| Settings: Source types, PREFERENCES.md edit and restore, Stories, Headlines, Write-ups (`POST`) | Tailnet | Same-origin check |
 | Manifest, service worker, static files | Tailnet | None |
+
+**The email's Story vote links are `GET`s that change state**, exactly as
+an Article's `/f/{id}` link is: a mail client can only follow a link, so they
+cannot carry the same-origin check. They change only the one Story's Vote,
+which a later Vote replaces, and need its unguessable ID.
 
 **No accounts, but a same-origin check on every PWA `POST`.** Settings
 change what every Article is scored against, so a form on another site must
 not be able to submit to them from a tailnet browser. The PWA refuses a
-`POST` whose `Sec-Fetch-Site` is not `same-origin` (or, without that header,
-whose `Origin` is not Agregado's own host). The private `/api/private/*`
+`POST` whose `Sec-Fetch-Site` is not `same-origin` (`none`, a navigation the
+user typed, included), or, without that header, whose `Origin` is not
+Agregado's own host. The private `/api/private/*`
 routes keep the shared secret (decision 4); the Digest's `/r` and `/f` links
 keep working for every Digest already sent.

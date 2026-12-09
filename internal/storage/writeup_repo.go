@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -71,7 +72,7 @@ func (r *WriteUpRepo) LatestWriteUp(ctx context.Context, storyID string) (writeu
 		SELECT w.writeup, w.digest_date FROM edition_writeups w
 		JOIN digest_artifacts d ON d.digest_date = w.digest_date
 		WHERE w.story_id = $1 ORDER BY w.digest_date DESC LIMIT 1`, storyID).Scan(&raw, &day)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return writeups.WriteUp{}, time.Time{}, false, nil
 	}
 	if err != nil {
@@ -85,7 +86,7 @@ func (r *WriteUpRepo) LatestWriteUp(ctx context.Context, storyID string) (writeu
 func (r *WriteUpRepo) one(ctx context.Context, clause string, args ...any) (writeups.WriteUp, bool, error) {
 	var raw []byte
 	err := r.db.pool.QueryRow(ctx, `SELECT writeup FROM edition_writeups `+clause, args...).Scan(&raw)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return writeups.WriteUp{}, false, nil
 	}
 	if err != nil {

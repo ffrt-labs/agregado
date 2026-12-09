@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -33,7 +34,7 @@ func (r *ArticleIndexRepo) Create(ctx context.Context, record articleindex.Recor
 	if err == nil {
 		return record, true, nil
 	}
-	if err != pgx.ErrNoRows {
+	if !errors.Is(err, pgx.ErrNoRows) {
 		return articleindex.Record{}, false, err
 	}
 
@@ -100,7 +101,7 @@ func (r *ArticleIndexRepo) Open(ctx context.Context, id string) (string, time.Ti
 		WHERE id = $1
 		RETURNING COALESCE(links_to, canonical_url), opened_at`, id).Scan(&canonicalURL, &openedAt)
 	if err != nil {
-		if err == pgx.ErrNoRows {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return "", time.Time{}, preferenceexport.ErrNotFound
 		}
 		return "", time.Time{}, err
@@ -121,7 +122,7 @@ func (r *ArticleIndexRepo) Article(ctx context.Context, id string) (pwa.Article,
 		FROM article_index a
 		LEFT JOIN article_index_feedback f ON f.article_index_id = a.id
 		WHERE a.id = $1`, id).Scan(&a.ID, &a.Title, &a.CanonicalURL, &a.Author, &a.SourceID, &a.Summary, &tags, &a.Score, &a.Vote)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return pwa.Article{}, preferenceexport.ErrNotFound
 	}
 	if err != nil {

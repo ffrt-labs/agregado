@@ -303,13 +303,13 @@ always the same UTC date.
   returns nothing, producing a `[content: partial]` Summary instead of a failed
   Article (`docs/article-index-api.md`). It is sent for every entry, bridge
   permalinks included; when the fetch succeeds it is ignored.
-- **`source_id` is never sent.** The enrich endpoint's body contract
-  (`docs/article-index-api.md`) lists it as optional, and nothing in the
-  `new_entries` payload maps cleanly to Agregado's own Source id (the
-  newsletter alias local-part, `src/entry.js`'s `aliasFromRecipients`) for an
-  RSS Article — Miniflux's own numeric `feed.id` is a different identity
-  space. Left unset rather than sending a value that isn't actually the
-  Source id.
+- **`source_id` is the Miniflux feed id** (#252). Every Source, RSS or
+  Newsletter, is a Miniflux feed (ADR-0006), so Agregado uses the feed id as
+  its Source id: the PWA's Settings list Miniflux's feeds and store each one's
+  type (Outlet, Voice, Roundup) under that id. `Parse entries` keeps each
+  entry's `feed_id` (falling back to the payload's `feed.id`) and `Build
+  enrich request` sends it as a string. Until #252 it was never sent, so
+  Articles enriched before then have no Source.
 - **A send-failure retry loops back to `Get digest`, not `Send digest
   email`.** The issue's acceptance criteria call for a retry to "re-fetch,
   not regenerate"; since the GET-digest-equivalent call is idempotent per

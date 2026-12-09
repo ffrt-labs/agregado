@@ -41,8 +41,8 @@ test("parseNewEntries maps every entry, dropping empty optional fields", () => {
 		],
 	});
 	assert.deepEqual(out, [
-		{ id: 1, url: "https://example.com/a", title: "A", author: "Jo", publishedAt: "2026-09-14T12:00:00Z", feedContent: undefined },
-		{ id: 2, url: "https://example.com/b", title: "B", author: undefined, publishedAt: undefined, feedContent: undefined },
+		{ id: 1, url: "https://example.com/a", title: "A", author: "Jo", publishedAt: "2026-09-14T12:00:00Z", feedContent: undefined, feedId: undefined },
+		{ id: 2, url: "https://example.com/b", title: "B", author: undefined, publishedAt: undefined, feedContent: undefined, feedId: undefined },
 	]);
 });
 
@@ -52,6 +52,24 @@ test("parseNewEntries carries Miniflux's own entry content as feedContent", () =
 		entries: [{ id: 3, url: "https://example.com/c", title: "C", content: "<p>From the feed</p>" }],
 	});
 	assert.equal(entry.feedContent, "<p>From the feed</p>");
+});
+
+test("parseNewEntries carries the entry's Miniflux feed id, the Article's Source", () => {
+	const [entry] = parseNewEntries({
+		event_type: "new_entries",
+		feed: { id: 7, title: "Example" },
+		entries: [{ id: 4, feed_id: 7, url: "https://example.com/d", title: "D" }],
+	});
+	assert.equal(entry.feedId, 7);
+});
+
+test("parseNewEntries falls back to the payload's feed when an entry has no feed_id", () => {
+	const [entry] = parseNewEntries({
+		event_type: "new_entries",
+		feed: { id: 9 },
+		entries: [{ id: 5, url: "https://example.com/e", title: "E" }],
+	});
+	assert.equal(entry.feedId, 9);
 });
 
 test("matchBridgePermalink recognises {bridge origin}/p/{uuid} case-insensitively", () => {

@@ -1,0 +1,22 @@
+{{template "head" "Search"}}
+<h1>Search past Editions</h1>
+<form class="find" action="/search" method="get" role="search"><input type="search" name="q" value="{{.Query}}" placeholder="That story from last week…" aria-label="Search past Editions" autofocus></form>
+{{if .Off}}
+<p class="muted">Search is not available.</p>
+{{else if .Searched}}
+{{if not .Semantic}}<p class="muted">Matched by keyword only: the query could not be embedded.</p>{{end}}
+{{if .Results}}
+<ol class="edition results">{{range .Results}}
+  <li>
+    <a class="title{{if .Read}} read{{end}}" href="{{.Href}}">{{.Title}}</a>
+    <p class="meta"><span>{{if .IsStory}}Story{{else}}Article{{end}}</span><span>{{.Date}}</span></p>
+    {{with .Line}}<p>{{.}}</p>{{end}}
+  </li>
+{{end}}</ol>
+{{else}}
+<p>Nothing found in past Editions.</p>
+{{end}}
+{{else}}
+<p class="muted">Searches the Stories and Articles of past Editions, by meaning and by keyword. Bookmarks are not searched.</p>
+{{end}}
+{{template "foot"}}

@@ -7,7 +7,10 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"sort"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/go-chi/chi/v5"
 
@@ -47,6 +50,66 @@ type editionView struct {
 	// Headlines and ForYou are the Digest's sections (#255); an Edition
 	// saved before Headlines has only For you.
 	Headlines, ForYou []itemView
+	// Tabs are the Edition's items by tag (#251), commonest tag first.
+	Tabs []tagTab
+}
+
+// tagTab is one tag's tab: a section of the Edition page that its
+// #tag-{Slug} fragment shows, so switching tabs needs no request and works
+// offline from the cached page.
+type tagTab struct {
+	Name, Slug string
+	Items      []itemView
+}
+
+// tagTabs groups items by tag, in Edition order within a tab, the tags
+// carried by most items first (ties by name).
+func tagTabs(items []itemView) []tagTab {
+	index := map[string]int{}
+	var tabs []tagTab
+	for _, item := range items {
+		seen := map[string]bool{}
+		for _, tag := range item.Tags {
+			slug := tagSlug(tag)
+			if slug == "" || seen[slug] {
+				continue
+			}
+			seen[slug] = true
+			i, ok := index[slug]
+			if !ok {
+				i = len(tabs)
+				index[slug] = i
+				tabs = append(tabs, tagTab{Name: tag, Slug: slug})
+			}
+			tabs[i].Items = append(tabs[i].Items, item)
+		}
+	}
+	sort.SliceStable(tabs, func(i, j int) bool {
+		if len(tabs[i].Items) != len(tabs[j].Items) {
+			return len(tabs[i].Items) > len(tabs[j].Items)
+		}
+		return tabs[i].Slug < tabs[j].Slug
+	})
+	return tabs
+}
+
+// tagSlug is a tag as a fragment: lower-case letters and digits, runs of
+// anything else one hyphen.
+func tagSlug(tag string) string {
+	var b strings.Builder
+	hyphen := false
+	for _, r := range strings.ToLower(tag) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if hyphen && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			hyphen = false
+			b.WriteRune(r)
+		} else {
+			hyphen = true
+		}
+	}
+	return b.String()
 }
 
 // edition shows the newest Digest as stored: no recompute, no model call.
@@ -128,6 +191,7 @@ func (a *App) showEdition(w http.ResponseWriter, r *http.Request, artifact diges
 				view.ForYou = append(view.ForYou, v)
 			}
 		}
+		view.Tabs = tagTabs(append(append([]itemView(nil), view.Headlines...), view.ForYou...))
 	}
 	a.render(w, http.StatusOK, "edition.html", view)
 }

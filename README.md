@@ -511,8 +511,13 @@ Story's page in its Edition (`/e/{date}/s/{id}`) or the Article's page.
 page (`article_index.opened_at`, `stories.opened_at`) is shown dimmed on
 every Edition page and in search results.
 
-**Offline.** The service worker (cache `agregado-v2`, bumped because every
-page's header changed) keeps `/editions` and each visited `/e/{date}` page,
+**Tag tabs.** Each Edition page has a tab per tag (#251), the commonest
+first, next to All (Headlines, then For you). The tabs are sections of the
+same server-rendered page, switched by their `#tag-…` fragment in CSS, so
+they need no request and work offline wherever the Edition does.
+
+**Offline.** The service worker (cache `agregado-v3`, bumped for the tag
+tabs) keeps `/editions` and each visited `/e/{date}` page,
 and a visited past Edition pre-caches its own Story and Article pages, so it
 reads offline once visited. Search always needs the server.
 

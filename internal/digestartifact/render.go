@@ -40,7 +40,9 @@ type digestView struct {
 	Date                          time.Time
 	SelectedCount, CandidateCount int
 	EmptyReason                   string
-	Items                         []itemView
+	// Headlines and ForYou are the Digest's two sections (#255), in order;
+	// an item is in one only. Positions run on across both.
+	Headlines, ForYou []itemView
 }
 
 type itemView struct {
@@ -58,6 +60,8 @@ type itemView struct {
 	IsStory  bool
 	Coverage int
 	Tag      string
+	// MatchesInterests marks a Headline that also qualified for For you.
+	MatchesInterests bool
 }
 
 // Render is the email n8n sends: its HTML and plain-text parts.
@@ -81,13 +85,19 @@ func newDigestView(a Artifact) digestView {
 		view.EmptyReason = a.EmptyReason
 	}
 	for index, item := range a.Items {
-		view.Items = append(view.Items, itemView{
+		v := itemView{
 			Position: index + 1, Exploration: item.Exploration,
 			Host: host(item.CanonicalURL, item.Author), Kind: summaryKind(item.Summary), Topics: item.Topics,
 			Score: item.Score, Title: item.Title, Claims: claims(item.Summary),
 			ReadURL: item.ReadURL, UpvoteURL: item.UpvoteURL, DownvoteURL: item.DownvoteURL,
 			IsStory: item.IsStory(), Coverage: item.Coverage, Tag: firstTopic(item.Topics),
-		})
+			MatchesInterests: item.MatchesInterests,
+		}
+		if item.InHeadlines() {
+			view.Headlines = append(view.Headlines, v)
+		} else {
+			view.ForYou = append(view.ForYou, v)
+		}
 	}
 	return view
 }

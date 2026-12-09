@@ -146,6 +146,51 @@ func TestRenderHeaderCountsClearedStories(t *testing.T) {
 	}
 }
 
+func twoSectionDigest() (string, string) {
+	headline := Item{Candidate: Candidate{Article: Article{ID: "summit", Kind: KindStory, Title: "Leaders meet in Geneva",
+		Score: 4, Topics: []string{"politics"}, Coverage: 5}}, Section: SectionHeadlines, MatchesInterests: true,
+		ReadURL: "https://x/stories/summit", UpvoteURL: "https://x/stories/summit/vote/up", DownvoteURL: "https://x/stories/summit/vote/down"}
+	quiet := headline
+	quiet.ID, quiet.Title, quiet.MatchesInterests, quiet.Coverage = "quake", "Earthquake hits coast", false, 3
+	pick := Item{Candidate: Candidate{Article: Article{ID: "essay", CanonicalURL: "https://blog.example/essay", Title: "On compilers", Score: 5}},
+		Section: SectionForYou, ReadURL: "https://x/articles/essay", UpvoteURL: "https://x/f/essay/up", DownvoteURL: "https://x/f/essay/down"}
+	return Render(Artifact{Date: time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), CandidateCount: 9, SelectedCount: 3,
+		Items: []Item{headline, quiet, pick}})
+}
+
+func TestRenderShowsHeadlinesThenForYou(t *testing.T) {
+	h, text := twoSectionDigest()
+	for name, out := range map[string]string{"html": visible(h), "text": text} {
+		order := []string{"Headlines", "Leaders meet in Geneva", "Earthquake hits coast", "For you", "On compilers"}
+		at := -1
+		for _, want := range order {
+			i := strings.Index(out, want)
+			if i <= at {
+				t.Fatalf("%s: want %q after the previous of %v:\n%s", name, want, order, out)
+			}
+			at = i
+		}
+		if !strings.Contains(out, "Covered by 5 Sources") {
+			t.Errorf("%s: a Headline lacks its Coverage:\n%s", name, out)
+		}
+		if n := strings.Count(strings.ToLower(out), "matches your interests"); n != 1 {
+			t.Errorf("%s: %d \"matches your interests\" marks, want 1 (the summit):\n%s", name, n, out)
+		}
+		if i, j := strings.Index(strings.ToLower(out), "matches your interests"), strings.Index(out, "Earthquake"); i > j {
+			t.Errorf("%s: the mark is not on the summit:\n%s", name, out)
+		}
+	}
+}
+
+func TestRenderWithoutHeadlinesHasNoHeadlinesHeading(t *testing.T) {
+	h, text := renderedItem(Article{ID: "a", CanonicalURL: "https://a.example/x", Title: "A", Score: 4}, false)
+	for name, out := range map[string]string{"html": visible(h), "text": text} {
+		if strings.Contains(out, "Headlines") {
+			t.Errorf("%s shows a Headlines heading with no Headlines:\n%s", name, out)
+		}
+	}
+}
+
 func TestRenderEmptyDigestSaysWhy(t *testing.T) {
 	h, text := Render(Artifact{Date: time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC), EmptyReason: "Nothing <finished> today."})
 	if !strings.Contains(visible(h), "Nothing <finished> today.") || !strings.Contains(h, "&lt;finished&gt;") {

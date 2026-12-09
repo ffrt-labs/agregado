@@ -303,6 +303,7 @@ func diverse(articles []Article, limit int) []Candidate {
 	}
 	return out
 }
+
 // item links the Article to its PWA page, which records the Open (#252).
 // Vote links stay GET links an email can carry; old Digests' /r/{id} links
 // keep working.

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/pwa"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -69,6 +70,26 @@ func (r *DigestArtifactRepo) Find(ctx context.Context, day time.Time) (digestart
 func (r *DigestArtifactRepo) Latest(ctx context.Context) (digestartifact.Artifact, bool, error) {
 	return r.find(ctx, `ORDER BY digest_date DESC LIMIT 1`)
 }
+
+// List is every persisted Edition, newest first (#258). It reads no HTML.
+func (r *DigestArtifactRepo) List(ctx context.Context) ([]pwa.EditionEntry, error) {
+	rows, err := r.db.pool.Query(ctx, `SELECT digest_date, subject, selected_count FROM digest_artifacts ORDER BY digest_date DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []pwa.EditionEntry
+	for rows.Next() {
+		var e pwa.EditionEntry
+		if err := rows.Scan(&e.Date, &e.Subject, &e.SelectedCount); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+var _ pwa.Editions = (*DigestArtifactRepo)(nil)
 
 func (r *DigestArtifactRepo) find(ctx context.Context, clause string, args ...any) (digestartifact.Artifact, bool, error) {
 	var a digestartifact.Artifact

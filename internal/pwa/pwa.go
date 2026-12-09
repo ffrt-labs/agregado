@@ -27,10 +27,20 @@ const PrefetchHeader = "X-Agregado-Prefetch"
 //go:embed static
 var staticFS embed.FS
 
-// Editions finds the newest persisted Digest artifact: today's once n8n has
-// built it, else the latest before it.
+// Editions reads persisted Digest artifacts, which never change once saved
+// (#256): the newest (today's once n8n has built it, else the latest before
+// it), one by date, and every date (#258).
 type Editions interface {
 	Latest(ctx context.Context) (digestartifact.Artifact, bool, error)
+	Find(ctx context.Context, day time.Time) (digestartifact.Artifact, bool, error)
+	List(ctx context.Context) ([]EditionEntry, error)
+}
+
+// EditionEntry is one past Edition in the list, newest first.
+type EditionEntry struct {
+	Date          time.Time
+	Subject       string
+	SelectedCount int
 }
 
 // Article is what an Article page shows. It holds no content (ADR-0006).
@@ -101,6 +111,9 @@ func (a *App) Register(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(sameOrigin)
 		r.Get("/", a.edition)
+		// Past Editions (#258), as frozen as the day they were sent.
+		r.Get("/editions", a.editions)
+		r.Get("/e/{date}", a.pastEdition)
 		r.Get("/articles/{id}", a.article)
 		r.Post("/articles/{id}/vote", a.vote)
 		r.Get("/stories/{id}", a.story)

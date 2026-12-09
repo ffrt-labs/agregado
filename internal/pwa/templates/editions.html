@@ -1,0 +1,10 @@
+{{template "head" "Past Editions"}}
+<h1>Past Editions</h1>
+{{if .Editions}}
+<ol class="editions">{{range .Editions}}
+  <li><a href="/e/{{.Date.Format "2006-01-02"}}">{{.Date.Format "January 2, 2006"}}</a>{{if .SelectedCount}} <span class="muted">{{.SelectedCount}} picked</span>{{end}}</li>
+{{end}}</ol>
+{{else}}
+<p class="muted">No Edition yet.</p>
+{{end}}
+{{template "foot"}}

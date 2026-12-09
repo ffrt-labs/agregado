@@ -340,9 +340,19 @@ Write-up is saved in `edition_writeups` (migration `000032`) as soon as it
 is written, with the Story's Articles frozen for that Edition, and never
 changed. The email's line for a Story is the first sentence of its
 Write-up, and its link opens `/e/{date}/s/{id}`, the page with that same
-Write-up. A Story whose Write-up failed, or was not started within the
-budget, keeps its headline Article's claims in the email and its Articles
-on the page.
+Write-up. A failed `write_up` call, or a draft that fails the checks (no
+cited summary, fewer than 3 cited highlights), is tried once more. A Story
+whose Write-up still failed, or was not started within the budget, keeps
+its headline Article's claims in the email and its Articles on the page.
+
+**Known trade-off: a Story can miss its Write-up for good.** The email
+always goes out: the Digest is saved with whatever Write-ups exist when the
+build ends, and a rebuild of the same date returns that saved Digest. So a
+Story whose Write-up failed twice, or was not started within the budget,
+has none in that Edition. The alternative, holding the email until every
+Story is written, would let one slow or rate-limited provider stop the
+day's Digest. The `writeups: Edition written` log line counts the
+`missing` ones.
 
 **Where the content comes from** (ADR-0006, amended): it is read during the
 build and dropped. An ordinary Article is fetched from its canonical URL as
@@ -352,7 +362,12 @@ Miniflux entry only, never fetched; a Roundup item, or an Article neither
 can read (Miniflux pruned it), is written from its stored Summary claims.
 
 **Timing.** Write-ups run `WRITEUP_CONCURRENCY` at a time (default 3), and
-the build stops starting new ones after `WRITEUP_BUDGET` (default 8m).
+the build stops starting new ones after `WRITEUP_BUDGET` (default 8m). The
+budget only stops new Write-ups from starting: one already started finishes,
+retry included, so a build can run up to the budget plus two
+`AI_REQUEST_TIMEOUT`s (11 minutes at the defaults). The caps exist because
+the Digest is a synchronous request from n8n: they keep a day with many
+Stories, or a slow provider, inside n8n's timeout.
 n8n's "Get digest" now waits 15 minutes and retries once; a retry, or any
 rebuild of the same date, reuses the Write-ups already saved, so the
 Edition stays idempotent per date. Each call also has `AI_REQUEST_TIMEOUT`

@@ -46,13 +46,17 @@ func (s *memoryStore) SaveWriteUp(_ context.Context, day time.Time, w WriteUp) (
 
 // citingModel cites every Article it is given in one summary claim.
 type citingModel struct {
-	mu       sync.Mutex
-	inputs   []Input
-	fail     map[string]bool // by first Article id
+	mu     sync.Mutex
+	inputs []Input
+	fail   map[string]bool // by first Article id
+	// failOnce fails the first call for these first Article ids only.
+	failOnce map[string]bool
+	// thin answers the first call for these first Article ids with a draft
+	// Validate rejects (one highlight).
+	thin     map[string]bool
 	inFlight int
 	maxSeen  int
 	wait     time.Duration
-	block    bool
 }
 
 func (m *citingModel) WriteUp(ctx context.Context, in Input) (Draft, error) {
@@ -64,13 +68,22 @@ func (m *citingModel) WriteUp(ctx context.Context, in Input) (Draft, error) {
 	}
 	m.mu.Unlock()
 	defer func() { m.mu.Lock(); m.inFlight--; m.mu.Unlock() }()
-	if m.block {
-		<-ctx.Done()
+	select {
+	case <-time.After(m.wait):
+	case <-ctx.Done():
 		return Draft{}, ctx.Err()
 	}
-	time.Sleep(m.wait)
-	if m.fail[in.Articles[0].ArticleID] {
+	first := in.Articles[0].ArticleID
+	m.mu.Lock()
+	once, thin := m.failOnce[first], m.thin[first]
+	delete(m.failOnce, first)
+	delete(m.thin, first)
+	m.mu.Unlock()
+	if m.fail[first] || once {
 		return Draft{}, errors.New("model failed")
+	}
+	if thin {
+		return Draft{Summary: [][]DraftClaim{{{Text: "Thin.", Cites: []string{"A1"}}}}, Highlights: []DraftHighlight{{Title: "One", Text: "x", Cites: []string{"A1"}}}}, nil
 	}
 	var refs []string
 	for _, a := range in.Articles {
@@ -146,6 +159,30 @@ func TestBuildLeavesOutAStoryWhoseWriteUpFailed(t *testing.T) {
 	}
 }
 
+func TestBuildRetriesAFailedCallOnce(t *testing.T) {
+	model := &citingModel{failOnce: map[string]bool{"s1-a": true}}
+	got, _ := NewBuilder(model, stubReader{}, newMemoryStore(), Config{}).Build(context.Background(), day, []Story{story("s1")})
+	if got["s1"].Lede() == "" || len(model.inputs) != 2 {
+		t.Fatalf("got = %+v after %d calls, want s1 written on the second call", got, len(model.inputs))
+	}
+}
+
+func TestBuildRetriesADraftThatFailsValidationOnce(t *testing.T) {
+	model := &citingModel{thin: map[string]bool{"s1-a": true}}
+	got, _ := NewBuilder(model, stubReader{}, newMemoryStore(), Config{}).Build(context.Background(), day, []Story{story("s1")})
+	if len(got["s1"].Highlights) != 3 || len(model.inputs) != 2 {
+		t.Fatalf("got = %+v after %d calls, want s1 written on the second call", got, len(model.inputs))
+	}
+}
+
+func TestBuildGivesUpAfterTheRetry(t *testing.T) {
+	model := &citingModel{fail: map[string]bool{"s1-a": true}}
+	got, _ := NewBuilder(model, stubReader{}, newMemoryStore(), Config{}).Build(context.Background(), day, []Story{story("s1")})
+	if len(got) != 0 || len(model.inputs) != 2 {
+		t.Fatalf("got = %+v after %d calls, want none after 2", got, len(model.inputs))
+	}
+}
+
 func TestBuildRunsAtMostConcurrencyCallsAtOnce(t *testing.T) {
 	model := &citingModel{wait: 20 * time.Millisecond}
 	stories := []Story{story("s1"), story("s2"), story("s3"), story("s4"), story("s5")}
@@ -155,15 +192,16 @@ func TestBuildRunsAtMostConcurrencyCallsAtOnce(t *testing.T) {
 	}
 }
 
+// The budget only stops new Write-ups from starting: one already started
+// finishes, so the build never throws away a call it paid for.
 func TestBuildStopsStartingWriteUpsOnceTheBudgetIsSpent(t *testing.T) {
-	model := &citingModel{block: true}
-	start := time.Now()
+	model := &citingModel{wait: 80 * time.Millisecond}
 	got, err := NewBuilder(model, stubReader{}, newMemoryStore(), Config{Concurrency: 1, Budget: 30 * time.Millisecond}).
 		Build(context.Background(), day, []Story{story("s1"), story("s2"), story("s3")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 0 || len(model.inputs) != 1 || time.Since(start) > time.Second {
-		t.Fatalf("write-ups = %d, calls = %d, took %s; want none, one call, prompt return", len(got), len(model.inputs), time.Since(start))
+	if len(got) != 1 || got["s1"].Lede() == "" || len(model.inputs) != 1 {
+		t.Fatalf("write-ups = %v, calls = %d; want s1, the call in flight, finished and nothing else started", got, len(model.inputs))
 	}
 }

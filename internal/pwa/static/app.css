@@ -45,4 +45,4 @@ form.search { margin: 0; flex-basis: 100%; }
 form.search input, form.find input { width: 100%; font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: .3rem; padding: .35rem .5rem; }
 ol.editions { padding-left: 0; list-style: none; }
 ol.editions li { padding: .5rem 0; border-bottom: 1px solid var(--line); }
-ol.edition li.read a.title { color: var(--muted); font-weight: 500; }
+ol.edition li a.title.read, ol.results li a.title.read { color: var(--muted); font-weight: 500; }

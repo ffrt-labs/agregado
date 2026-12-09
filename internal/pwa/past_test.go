@@ -1,6 +1,7 @@
 package pwa
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -76,5 +77,37 @@ func TestEveryPageLinksToPastEditionsAndSearch(t *testing.T) {
 	body := newFixture().serve(get("/")).Body.String()
 	if !strings.Contains(body, `href="/editions"`) || !strings.Contains(body, `action="/search"`) {
 		t.Fatalf("header:\n%s", body)
+	}
+}
+
+type fakeReadState map[string]bool
+
+func (f fakeReadState) Read(_ context.Context, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, id := range ids {
+		if f[id] {
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
+func TestItemsOpenedInAnyEditionShowAsReadOnEveryEditionPage(t *testing.T) {
+	f := newFixture()
+	f.editions.past = []digestartifact.Artifact{pastEdition()}
+	f.editions.artifact, f.editions.found = edition(), true
+	// Opened from another Edition's page: the Open is the item's, not the page's.
+	f.read = fakeReadState{"summit": true, articleID: true}
+	for _, path := range []string{"/e/2026-12-02", "/"} {
+		body := f.serve(get(path)).Body.String()
+		if !strings.Contains(body, `class="title read" href="/articles/`+articleID) {
+			t.Fatalf("%s: the opened Article is not marked read:\n%s", path, body)
+		}
+		if strings.Contains(body, `class="title read" href="/articles/b"`) {
+			t.Fatalf("%s: an unopened Article is marked read", path)
+		}
+	}
+	if body := f.serve(get("/e/2026-12-02")).Body.String(); !strings.Contains(body, `class="title read" href="/e/2026-12-02/s/summit"`) {
+		t.Fatalf("the opened Story is not marked read:\n%s", body)
 	}
 }

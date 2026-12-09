@@ -1,0 +1,209 @@
+package stories
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/felipeafreitas/agregado/internal/sources"
+)
+
+// Vector is an embedding and the model that made it ("provider:model").
+// Vectors of different models are never compared: switching the embedding
+// model means re-embedding, or starting a fresh space.
+type Vector struct {
+	Model  string
+	Values []float32
+}
+
+// Article is a newly enriched Article to place in a Story.
+type Article struct {
+	ID, SourceID, Title, Summary string
+	PublishedAt                  *time.Time
+}
+
+// Candidate is a recent Article near the new one, Distance being cosine
+// distance (0 is identical).
+type Candidate struct {
+	Member
+	Distance float64
+}
+
+// NeighbourQuery bounds the nearest-neighbour search: Articles enriched in
+// the last Lookback whose Source is an Outlet or Roundup, embedded by the
+// same model, at most MaxDistance away, nearest first, at most Limit.
+type NeighbourQuery struct {
+	MaxDistance float64
+	Limit       int
+	Lookback    time.Duration
+}
+
+// Store keeps embeddings, verdicts and Story membership.
+type Store interface {
+	// SourceType is the Source's type, "" when untyped.
+	SourceType(ctx context.Context, sourceID string) (sources.Type, error)
+	SaveEmbedding(ctx context.Context, articleID string, v Vector) error
+	Neighbours(ctx context.Context, articleID string, v Vector, q NeighbourQuery) ([]Candidate, error)
+	// Verdict is the cached same-event answer for the pair a < b.
+	Verdict(ctx context.Context, a, b string) (same, found bool, err error)
+	SaveVerdict(ctx context.Context, a, b string, same bool) error
+	// Join puts articleID in neighbourID's Story, creating one holding both
+	// when the neighbour has none, and returns the Story's id. It must be
+	// serialized: two Articles of one event arriving together must not make
+	// two Stories.
+	Join(ctx context.Context, articleID, neighbourID string) (string, error)
+}
+
+// Embedder embeds the text an Article is matched by.
+type Embedder interface {
+	Embed(ctx context.Context, text string) (Vector, error)
+}
+
+// Report is what the judge reads of one Article.
+type Report struct {
+	Title, Summary, Published string
+}
+
+// Judge confirms whether two reports are one event: the cheap model call
+// that keeps "same topic, different event" apart (ADR-0014).
+type Judge interface {
+	SameEvent(ctx context.Context, a, b Report) (bool, error)
+}
+
+// Config tunes matching; zero values take the defaults.
+type Config struct {
+	// MaxDistance skips obvious non-matches before any model call.
+	MaxDistance float64
+	// Neighbours caps the candidates, so the judge calls per Article.
+	Neighbours int
+	// Lookback is how recent a neighbour must be.
+	Lookback time.Duration
+}
+
+// Defaults. 0.45 cosine distance is loose for a multilingual model (bge-m3
+// puts translations of one report well under 0.3); the judge does the
+// precise work, so the threshold only spares it obvious non-matches.
+const (
+	DefaultMaxDistance = 0.45
+	DefaultNeighbours  = 5
+	DefaultLookback    = 72 * time.Hour
+)
+
+// maxEmbedChars bounds the embedded text: title plus claims fit easily.
+const maxEmbedChars = 2000
+
+type Service struct {
+	store    Store
+	embedder Embedder
+	judge    Judge
+	query    NeighbourQuery
+}
+
+func NewService(store Store, embedder Embedder, judge Judge, cfg Config) *Service {
+	q := NeighbourQuery{MaxDistance: cfg.MaxDistance, Limit: cfg.Neighbours, Lookback: cfg.Lookback}
+	if q.MaxDistance <= 0 {
+		q.MaxDistance = DefaultMaxDistance
+	}
+	if q.Limit <= 0 {
+		q.Limit = DefaultNeighbours
+	}
+	if q.Lookback <= 0 {
+		q.Lookback = DefaultLookback
+	}
+	return &Service{store: store, embedder: embedder, judge: judge, query: q}
+}
+
+// Assign embeds a newly enriched Article and, if its Source is an Outlet or
+// a Roundup, puts it in the Story of the nearest neighbour the judge
+// confirms as the same event. It returns the Story's id, "" for none.
+//
+// Every Article is embedded, a Voice's too: typing its Source later lets
+// newer Articles find it, and search over past Editions needs it. Only
+// matching is restricted by type.
+func (s *Service) Assign(ctx context.Context, a Article) (string, error) {
+	vector, err := s.embedder.Embed(ctx, EmbeddingText(a.Title, a.Summary))
+	if err != nil {
+		return "", fmt.Errorf("embed: %w", err)
+	}
+	if err := s.store.SaveEmbedding(ctx, a.ID, vector); err != nil {
+		return "", fmt.Errorf("save embedding: %w", err)
+	}
+	typ, err := s.store.SourceType(ctx, a.SourceID)
+	if err != nil {
+		return "", err
+	}
+	if a.SourceID == "" || !Joins(typ) {
+		return "", nil
+	}
+	candidates, err := s.store.Neighbours(ctx, a.ID, vector, s.query)
+	if err != nil {
+		return "", fmt.Errorf("neighbours: %w", err)
+	}
+	report := Report{Title: a.Title, Summary: a.Summary, Published: published(a.PublishedAt)}
+	for _, c := range candidates {
+		same, err := s.sameEvent(ctx, a.ID, report, c)
+		if err != nil {
+			return "", err
+		}
+		if !same {
+			continue
+		}
+		storyID, err := s.store.Join(ctx, a.ID, c.ArticleID)
+		if err != nil {
+			return "", fmt.Errorf("join story: %w", err)
+		}
+		slog.Info("stories: Article joined a Story", "component", "stories", "article_id", a.ID,
+			"neighbour_id", c.ArticleID, "story_id", storyID, "distance", c.Distance)
+		return storyID, nil
+	}
+	return "", nil
+}
+
+// sameEvent answers from the verdict cache, else asks the judge and caches
+// the answer, so a pair is never judged twice. A failed call is not cached.
+func (s *Service) sameEvent(ctx context.Context, id string, report Report, c Candidate) (bool, error) {
+	a, b := id, c.ArticleID
+	if b < a {
+		a, b = b, a
+	}
+	if same, found, err := s.store.Verdict(ctx, a, b); err != nil || found {
+		return same, err
+	}
+	same, err := s.judge.SameEvent(ctx, report, Report{Title: c.Title, Summary: c.Summary, Published: published(c.PublishedAt)})
+	if err != nil {
+		return false, fmt.Errorf("same event: %w", err)
+	}
+	return same, s.store.SaveVerdict(ctx, a, b, same)
+}
+
+func published(t *time.Time) string {
+	if t == nil {
+		return "unknown"
+	}
+	return t.UTC().Format("2006-01-02 15:04 UTC")
+}
+
+// EmbeddingText is what an Article is matched by: its title and its
+// Summary's claims, one per line. A Summary that is not structured (the lead
+// extract) is used as it is.
+func EmbeddingText(title, summary string) string {
+	const partialMarker = "[content: partial]\n"
+	body := strings.TrimPrefix(summary, partialMarker)
+	var s struct {
+		Claims []string `json:"claims"`
+	}
+	lines := []string{strings.TrimSpace(title)}
+	if err := json.Unmarshal([]byte(body), &s); err == nil && len(s.Claims) > 0 {
+		lines = append(lines, s.Claims...)
+	} else if body = strings.TrimSpace(body); body != "" {
+		lines = append(lines, body)
+	}
+	text := strings.Join(lines, "\n")
+	if r := []rune(text); len(r) > maxEmbedChars {
+		text = string(r[:maxEmbedChars])
+	}
+	return text
+}

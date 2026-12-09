@@ -43,7 +43,7 @@ CREATE TABLE story_articles (
 );
 
 -- A Story's one current Vote, as article_index_feedback is an Article's.
-CREATE TABLE story_feedback (
+CREATE TABLE story_votes (
     story_id   UUID       PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE,
     vote       VARCHAR(4) NOT NULL CHECK (vote IN ('up', 'down')),
     created_at TIMESTAMP  NOT NULL DEFAULT NOW(),

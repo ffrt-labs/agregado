@@ -226,7 +226,7 @@ Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
 for 000029; an enriched Article gets an `article_embeddings` row with its
 model; two Outlets' reports of one event share a `story_articles` story; a
 Digest shows a Story item with "Covered by N Sources"; its page records
-`stories.opened_at` once and a Vote writes `story_feedback`; Settings' minimum
+`stories.opened_at` once and a Vote writes `story_votes`; Settings' minimum
 Coverage writes `settings`; `GET /api/private/preferences/signals` lists the
 Story once.
 

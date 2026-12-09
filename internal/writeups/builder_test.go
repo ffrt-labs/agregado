@@ -76,7 +76,11 @@ func (m *citingModel) WriteUp(ctx context.Context, in Input) (Draft, error) {
 	for _, a := range in.Articles {
 		refs = append(refs, a.Ref)
 	}
-	return Draft{Summary: [][]DraftClaim{{{Text: "What happened to " + in.Articles[0].Title + ". More.", Cites: refs}}}}, nil
+	var highlights []DraftHighlight
+	for _, title := range []string{"One", "Two", "Three"} {
+		highlights = append(highlights, DraftHighlight{Title: title, Text: "A fact.", Cites: refs})
+	}
+	return Draft{Summary: [][]DraftClaim{{{Text: "What happened to " + in.Articles[0].Title + ". More.", Cites: refs}}}, Highlights: highlights}, nil
 }
 
 type stubReader struct{}

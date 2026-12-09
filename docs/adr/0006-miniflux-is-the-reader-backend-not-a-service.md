@@ -7,7 +7,7 @@
 decisions 2 and 6 retire are now deleted, and decision 3 was superseded by
 ADR-0007 (#85). See "Amendment, 2026-11-16" below.
 **Amended:** 2026-12-09 — Write-ups read Article content a second time, at
-Digest time, and still store none of it (#256). See "Amendment, 2026-12-09"
+Digest time, and store none of it but one short attributed quote (#256). See "Amendment, 2026-12-09"
 below.
 
 ## Context
@@ -156,7 +156,14 @@ So building the Digest reads it again, for that build only:
   entry), is written from its stored Summary claims, which are derived.
 
 The content is dropped when the build ends. The Write-up is derived and is
-stored (`edition_writeups`), as CONTEXT.md allows. Its image URLs point at the
+stored (`edition_writeups`), as CONTEXT.md allows.
+
+**One exception: a short attributed quote.** #256 asks for a quote, and a
+quote is only worth showing word for word. A Write-up may store one
+sentence copied verbatim from a member Article, under 60 words
+(`writeups.MaxQuoteWords`), with its speaker and a link to the Article it
+came from. `writeups.Validate` drops a longer one, or one not found in the
+Article. Anything longer would be the mirror decision 5 rules out. Its image URLs point at the
 Articles' own pages and are credited to their Source; the images are not
 copied. Rejected: storing each Article's content at Enrichment for later
 Write-ups (the mirror decision 5 rules out), and writing Write-ups at

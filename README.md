@@ -54,9 +54,11 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET`/`PUT /api/private/preferences`, `POST /api/private/preferences/regenerate` | n8n | `X-Enrichment-Secret` |
 | `GET /` | PWA | the current Edition (the newest Digest) |
 | `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
-| `GET /stories/{id}`, `POST /stories/{id}/vote` | Digest link, PWA | Story page: records the Story's first Open; its one Vote |
-| `GET /stories/{id}/vote/{up\|down}` | Digest link | records or replaces the Story's Vote, then shows the page |
-| `GET /settings`, `POST /settings/...` | PWA | Source types, minimum Coverage for a Story, PREFERENCES.md editor, versions and restore |
+| `GET /e/{date}/s/{id}`, `POST /e/{date}/s/{id}/vote` | Digest link, PWA | a Story's page in one Edition: the Write-up that Edition's email quoted; records the Story's first Open; its one Vote |
+| `GET /e/{date}/s/{id}/vote/{up\|down}` | Digest link | records or replaces the Story's Vote, then shows the Edition's page |
+| `GET /stories/{id}`, `POST /stories/{id}/vote` | older Digests' links, PWA | Story page with its newest Write-up: records the Story's first Open; its one Vote |
+| `GET /stories/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the page |
+| `GET /settings`, `POST /settings/...` | PWA | Source types, minimum Coverage for a Story, Headlines, Story page sections, PREFERENCES.md editor, versions and restore |
 | `GET /manifest.webmanifest`, `GET /sw.js`, `GET /static/*` | PWA | none |
 | `GET /r/{id}` | older Digests' links | records the first Open, then redirects |
 | `GET /f/{id}/{up\|down}` | Digest link | records or replaces the explicit vote |
@@ -322,6 +324,73 @@ Edition, and not again under For you; Settings' Headlines values write the
 `headlines_*` keys of `settings` and change the next Digest;
 `GET /api/private/preferences/signals` shows a Headline Story with
 `"section": "Headlines"`; `make outlet-stats` prints one row per Digest.
+
+### Operator steps for Write-ups (#256)
+
+Building the Digest now writes a **Write-up** for every Story in the window
+(the Digest's Stories first, then the rest by Score) with one `write_up`
+call each: a cited summary of 2–3 paragraphs, 3–5 titled highlights and the
+Sources, plus a quote, perspectives, a timeline and images only when the
+Articles support them. Every citation is checked against the Story's
+Articles and a claim citing none is dropped; a quote must appear word for
+word in its Article; images come only from the Articles' own pages. A
+Write-up is saved in `edition_writeups` (migration `000032`) as soon as it
+is written, with the Story's Articles frozen for that Edition, and never
+changed. The email's line for a Story is the first sentence of its
+Write-up, and its link opens `/e/{date}/s/{id}`, the page with that same
+Write-up. A Story whose Write-up failed, or was not started within the
+budget, keeps its headline Article's claims in the email and its Articles
+on the page.
+
+**Where the content comes from** (ADR-0006, amended): it is read during the
+build and dropped. An ordinary Article is fetched from its canonical URL as
+Enrichment does, then read from its Miniflux entry if the fetch fails; an
+email-only Article (a `{BRIDGE_ORIGIN}/p/…` permalink) is read from its
+Miniflux entry only, never fetched; a Roundup item, or an Article neither
+can read (Miniflux pruned it), is written from its stored Summary claims.
+
+**Timing.** Write-ups run `WRITEUP_CONCURRENCY` at a time (default 3), and
+the build stops starting new ones after `WRITEUP_BUDGET` (default 8m).
+n8n's "Get digest" now waits 15 minutes and retries once; a retry, or any
+rebuild of the same date, reuses the Write-ups already saved, so the
+Edition stays idempotent per date. Each call also has `AI_REQUEST_TIMEOUT`
+(default 90s).
+
+These need a person:
+
+1. **Seed the prompt.** `make seed-langfuse-prompts` creates
+   `agregado/write_up` v1 at the `production` label (it only creates absent
+   prompts). Until then the in-code default serves.
+2. **Pick the model.** A Write-up is the longest call Agregado makes (up to
+   4096 tokens out, up to ~48k characters of content in), once per Story per
+   day: the largest new cost. On the Workers AI free tier (10k neurons/day)
+   count on routing it elsewhere, e.g.
+   `AI_OPERATION_MODELS=write_up=openrouter:<model>|cloudflare:@cf/google/gemma-4-26b-a4b-it`
+   (see "Model providers"). Watch the `ai: usage` log lines for
+   `operation=write_up` after the first build.
+3. **Set `BRIDGE_ORIGIN` and the Miniflux key for Agregado.** Agregado reads
+   the Bridge's origin (already a deploy variable for the Newsletters app) to
+   recognise email-only Articles, and needs `AGREGADO_MINIFLUX_API_KEY` to
+   read their content. Without the key, email-only Articles fall back to
+   their Summary claims. The boot log's `write-ups` line shows both.
+4. **Re-import `n8n/workflows/daily-digest.json`** for the longer timeout and
+   the retry on "Get digest". Check that nothing between n8n and Agregado
+   (`AGREGADO_BASE_URL`, through the homelab-edge Caddy) cuts a request
+   short of 15 minutes; Caddy's `reverse_proxy` has no response timeout
+   unless one is set.
+5. **Read a week of Write-ups** and tune the prompt in Langfuse: wrong or
+   missing citations, invented quotes (they are dropped, check how often),
+   summaries that are not in English.
+
+Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
+for 000032; `POST /api/private/digests/{today}` writes one `edition_writeups`
+row per Story in the window and the trace shows `writeup_stories` and
+`writeup_missing`; calling it again returns the same artifact with no
+`write_up` generation; the email's Story line matches the first sentence on
+`/e/{date}/s/{id}`; a Story that gains an Article after the build still
+shows the old list on that page; Settings' Story page sections write
+`writeup_sections` and change the page; a Story page is readable offline
+after opening the Edition.
 
 The Go code in pull requests is checked by `.github/workflows/ci.yml` (`go build`,
 `go vet`, `go test` on a GitHub-hosted runner; `evals/` and `email-worker/` are

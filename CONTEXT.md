@@ -3,7 +3,7 @@
 A single-user personal content pipeline: sources are ingested, enriched with AI,
 filtered, and surfaced as a curated daily digest. Content that survives the filter
 can be promoted into a durable personal archive. (Agregado's old web UI was removed in
-#85; a tailnet-only PWA is now planned as the reading surface, ADR-0013.)
+#85; a tailnet-only PWA is now the reading surface, ADR-0013, #252.)
 
 This glossary is the project's language. Use these terms exactly; prefer them
 over the alternatives listed under _Avoid_.

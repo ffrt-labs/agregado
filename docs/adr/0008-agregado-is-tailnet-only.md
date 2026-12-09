@@ -258,3 +258,37 @@ has no expiry date.
 **The connector runs in `ffrt-labs/homelab-apps`**, as the `cloudflared`
 service next to n8n, its only origin. That settles where "outside this
 repository" is.
+
+## Amendment, 2026-12-09: the PWA is tailnet-only too
+
+Recorded with the PWA shell
+([#252](https://github.com/ffrt-labs/agregado/issues/252), ADR-0013).
+
+**Agregado is no longer headless.** Decision 5's "single-user headless
+service" is superseded: Agregado serves a PWA (`internal/pwa`) with the
+current Edition, each Article's page and Settings. "No user-account system"
+stands.
+
+**The PWA sits inside the same boundary as `/r` and `/f`.** It is served on
+`agregado.felipefreitas.dev` by the same process, through the same
+homelab-edge Caddy, and is reachable only from the tailnet (and the home LAN,
+as the 2026-11-14 amendment accepts). There is no new hostname and no public
+route. The service worker needs HTTPS, which the Caddy wildcard certificate
+already gives.
+
+**Its routes, added to the Target exposure table:**
+
+| Responsibility | Network boundary | Additional authorization |
+|---|---|---|
+| Edition, Article page (records the first Open) | Tailnet | Unguessable Article Index ID for Article pages |
+| Vote from the Article page (`POST`) | Tailnet | Same-origin check |
+| Settings: Source types, PREFERENCES.md edit and restore (`POST`) | Tailnet | Same-origin check |
+| Manifest, service worker, static files | Tailnet | None |
+
+**No accounts, but a same-origin check on every PWA `POST`.** Settings
+change what every Article is scored against, so a form on another site must
+not be able to submit to them from a tailnet browser. The PWA refuses a
+`POST` whose `Sec-Fetch-Site` is not `same-origin` (or, without that header,
+whose `Origin` is not Agregado's own host). The private `/api/private/*`
+routes keep the shared secret (decision 4); the Digest's `/r` and `/f` links
+keep working for every Digest already sent.

@@ -1,7 +1,8 @@
 # Agregado
 
-A headless, single-user service that enriches and scores Articles and builds
-the daily Digest for a personal reading workflow.
+A single-user service that enriches and scores Articles, builds the daily
+Digest, and serves the PWA where each day's Edition is read, for a personal
+reading workflow.
 
 ## Overview
 
@@ -19,9 +20,15 @@ it is one component of a larger Reader workflow:
   each Article against `PREFERENCES.md`, and keeps a content-free Article
   Index. It builds immutable Digest artifacts and records Opens and explicit
   votes.
+- **The PWA** (`internal/pwa`, ADR-0013) is Agregado's reading surface: the
+  current Edition, each Article's page (which records the Open and takes
+  Votes), and Settings for Source types and the PREFERENCES.md editor
+  (ADR-0015). It is server-rendered Go with a web app manifest and a service
+  worker, so it installs on a phone and the current Edition reads offline.
 
-Agregado has no UI, no message broker, no RSS poller, no mail sending and no
-scheduler. It is reachable only inside the tailnet (ADR-0008).
+Agregado has no message broker, no RSS poller, no mail sending, no scheduler
+and no accounts. The Digest email stays the only push. Agregado, PWA
+included, is reachable only inside the tailnet (ADR-0008).
 
 ## Tech Stack
 
@@ -44,11 +51,16 @@ scheduler. It is reachable only inside the tailnet (ADR-0008).
 | `POST /api/private/digests`, `POST /api/private/digests/{date}` | n8n | `X-Enrichment-Secret` |
 | `GET /api/private/preferences/signals` | n8n | `X-Enrichment-Secret` |
 | `GET`/`PUT /api/private/preferences`, `POST /api/private/preferences/regenerate` | n8n | `X-Enrichment-Secret` |
-| `GET /r/{id}` | Digest link | records the first Open, then redirects |
+| `GET /` | PWA | the current Edition (the newest Digest) |
+| `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
+| `GET /settings`, `POST /settings/...` | PWA | Source types, PREFERENCES.md editor, versions and restore |
+| `GET /manifest.webmanifest`, `GET /sw.js`, `GET /static/*` | PWA | none |
+| `GET /r/{id}` | older Digests' links | records the first Open, then redirects |
 | `GET /f/{id}/{up\|down}` | Digest link | records or replaces the explicit vote |
 | `GET /health`, `GET /health/db` | operator | none |
 
-All of it sits behind the tailnet. See [the Article Index API](docs/article-index-api.md)
+All of it sits behind the tailnet. The PWA has no accounts; its POSTs are
+refused unless they come from its own origin. See [the Article Index API](docs/article-index-api.md)
 and [the architecture overview](docs/architecture/agregado.md).
 
 ---
@@ -79,6 +91,37 @@ make dev
 `docker compose --profile prod up -d agregado` builds and starts the app. The
 deploy workflow (`.github/workflows/deploy.yml`) does this on the home server.
 The external `edge` and `langfuse-ingest` Docker networks must already exist.
+
+### Operator steps for the PWA (#252)
+
+These need a person; nothing in the deploy does them.
+
+1. **Deploy Agregado before re-importing the n8n workflows.** Migration
+   `000028_source_types` runs with the deploy. n8n then starts sending
+   `source_id`, which Agregado already accepts.
+2. **Miniflux key.** Create an API key in Miniflux (Settings > API Keys) for
+   Agregado and save it as the `AGREGADO_MINIFLUX_API_KEY` repository secret.
+   `MINIFLUX_URL` is the variable the Newsletters app already uses. Without
+   the key, Settings lists only Sources already typed.
+3. **n8n.** Re-import `n8n/workflows/article-enrichment.json` (sends
+   `source_id`) and `n8n/workflows/preferences-sync.json` (now only
+   regenerates). Delete the Google Drive OAuth2 credential and the
+   `PREFERENCES_DOC_ID` variable.
+4. **Import the Google Doc once.** Open the Doc, copy its Markdown, paste it
+   into Settings > PREFERENCES.md and save. (If the last nightly run before
+   step 3 already stored it, Settings shows it and there is nothing to do.)
+   After that, nothing reads or writes the Doc.
+5. **Type the Sources** in Settings. Untyped Sources are judged as Voices.
+6. **Install on the phone.** Open `https://agregado.felipefreitas.dev` on a
+   tailnet device, use "Add to Home Screen", open the Edition once online,
+   then check it opens in airplane mode.
+
+Live checks that tests can't cover (ADR-0002): `migrate up` and `migrate
+down 1` for 000028; a Digest link opens the Article page and sets
+`opened_at` once; a Vote on the page updates `article_index_feedback`; a
+Source type survives a reload; saving and restoring a profile adds
+`preference_profiles` rows; a nightly regenerate run notifies with the
+change.
 
 The Go code in pull requests is checked by `.github/workflows/ci.yml` (`go build`,
 `go vet`, `go test` on a GitHub-hosted runner; `evals/` and `email-worker/` are

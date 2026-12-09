@@ -8,9 +8,11 @@
 
 ## Purpose
 
-Agregado is a single-user, headless service that enriches and scores Articles,
-keeps a content-free Article Index, records limited preference evidence, and
-builds immutable daily Digest artifacts. It is one component in a larger
+Agregado is a single-user service that enriches and scores Articles, keeps a
+content-free Article Index, records limited preference evidence, builds
+immutable daily Digest artifacts, and serves the tailnet-only PWA where each
+Edition is read and Settings are kept (ADR-0013, #252). It is no longer
+headless; the Digest email stays the only push. It is one component in a larger
 Reader workflow; it is not the Source manager, Article content store,
 orchestrator, email sender, or Bookmarker.
 
@@ -141,11 +143,13 @@ flowchart TB
 
 | Component | Owns | Must not own |
 |---|---|---|
-| HTTP boundary | Small private orchestration API and tailnet-only Digest actions | General UI, Source CRUD, public administration |
+| HTTP boundary | Small private orchestration API and tailnet-only Digest actions | Source CRUD, public administration, accounts |
+| PWA (`internal/pwa`) | Edition and Article pages over stored Digests, Opens and Votes from the page, Source types, the PREFERENCES.md editor with versions and restore, manifest and service worker (ADR-0013, ADR-0015) | Subscribing or removing Sources (Miniflux, the Newsletters app), any model call at page view |
+| Source types (`internal/sources`) | Each Source's type (Outlet, Voice, Roundup) keyed by Miniflux feed id; untyped is a Voice | The Source list itself, which Miniflux owns |
 | Enrichment pipeline | Fetching, readable extraction, summary, tags, Score, failure classification | Persistent Article bodies, Source subscriptions |
 | Article Index | Canonical identity, optional Miniflux provenance, Enrichment, status, first Open, current vote | Article content, duplicate preference events |
 | Digest builder | Candidate selection, diversity, exploration picks, ordering, rendering, immutable artifact | Scheduling or email delivery |
-| Preference profile | Accepted `PREFERENCES.md` versions, validation, nightly regeneration from evidence (ADR-0010) | The authoritative Google Doc, which n8n reads and writes |
+| Preference profile | Every accepted `PREFERENCES.md` version, the only copy; validation, PWA edits and restore, nightly regeneration from evidence (ADR-0010, ADR-0015) | The schedule, which n8n owns; any Google Doc |
 | PostgreSQL | Article Index, Digest artifacts, compact behavioral history | n8n execution state, Miniflux content, Bookmarks |
 
 ## Core workflows
@@ -217,20 +221,23 @@ successful Digest, with a bounded fallback lookback. It is not a UTC
 
 ```mermaid
 flowchart LR
-    CLICK[Digest article click] --> OPEN[Record first Open]
-    FEEDBACK[Thumbs up or down] --> VOTE[Store one current vote]
+    CLICK[Article page opened from a Digest or the Edition] --> OPEN[Record first Open]
+    FEEDBACK[Vote on the Article page or a Digest link] --> VOTE[Store one current vote]
     OPEN --> INDEX[(Article Index)]
     VOTE --> INDEX
-    INDEX --> REGEN[Nightly regeneration in Agregado]
-    DOC[Google Doc PREFERENCES] -->|n8n PUT| REGEN
-    REGEN -->|n8n writes back| DOC
+    INDEX --> REGEN[Nightly regeneration in Agregado, n8n schedules]
+    EDIT[PWA editor: manual version or restore] --> PROFILE[(preference_profiles)]
+    REGEN --> PROFILE
+    PROFILE --> REGEN
 
     SILENCE[Silence] -. excluded .-> REGEN
     REPEAT[Repeated Opens] -. excluded .-> REGEN
     SAVE[Karakeep Save] -. excluded in v1 .-> REGEN
 ```
 
-An Open is weak evidence; an explicit vote is strong evidence. Silence,
+An Open is weak evidence; an explicit vote is strong evidence. The service
+worker's pre-cache of an Edition's Article pages is not an Open: those
+requests carry `X-Agregado-Prefetch`, which the Article page ignores. Silence,
 repeated Opens, Bookmarks, and Karakeep data do not teach the profile in v1.
 
 ## Target API surface
@@ -240,8 +247,9 @@ repeated Opens, Bookmarks, and Karakeep data do not teach the profile in v1.
 | Tailnet private + shared secret | Enrich or retry an Article |
 | Tailnet private + shared secret | Create or retrieve a Digest artifact |
 | Tailnet private + shared secret | Export bounded preference signals |
-| Tailnet only | Record first Open and redirect to canonical URL |
-| Tailnet only | Record or replace an explicit vote |
+| Tailnet only | Record first Open and redirect to canonical URL (older Digests' `/r/{id}`) |
+| Tailnet only | Record or replace an explicit vote (`/f/{id}/{vote}`) |
+| Tailnet only | PWA: Edition, Article page (records the first Open, takes Votes), Settings, manifest and service worker; POSTs only from its own origin |
 | Tailnet only | Health and readiness |
 
 The precise route names may evolve. The responsibility set is the architectural
@@ -270,8 +278,9 @@ uses current compact evidence, not an unbounded raw click log.
 | Failure recovery | Failed canonical URL cannot be retried | Explicit retry transition; n8n owns schedule | New implementation slice |
 | Digest | Artifact builder; n8n schedules and sends (internal cron and SMTP removed, #239) | Artifact builder only | Done |
 | Candidate window | Since previous persisted Digest, by `enriched_at`, 72h fallback lookback | Since previous successful Digest | Done |
-| Preference profile | Stored in Postgres via the private API; regeneration endpoint built (ADR-0010) | Doc-authoritative, nightly n8n sync and regeneration | #191 live verification |
-| Reader/admin UI | Removed (#238) | Removed | Done |
+| Preference profile | Stored in Postgres, edited in the PWA, nightly regeneration scheduled by n8n (ADR-0015, #252) | Same | One-time Doc import and n8n re-import are operator steps |
+| Reader/admin UI | Legacy UI removed (#238); PWA reading surface added (#252) | Tailnet-only PWA (ADR-0013) | Live install and offline check |
+| Source identity | `article_index.source_id` = Miniflux feed id, sent by n8n from #252; earlier rows have none | Same | No backfill of older rows |
 | Bookmarks | Bookmark UI removed (#238); Karakeep outside Agregado | Karakeep, completely outside Agregado | Done |
 | Ingress | Agregado is tailnet-only behind the homelab-edge Caddy; the tunnel carries only the Resend webhook to n8n, from a connector outside this repo | Agregado tailnet-only; Cloudflare keeps only the Bridge route to n8n | Done (ADR-0008 amendments) |
 | Model selection | One configured model | Task-tiered routing; stronger daily frontier call | Deferred bake-off #86 |

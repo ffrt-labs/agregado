@@ -59,6 +59,20 @@ type Articles interface {
 	Article(ctx context.Context, id string) (Article, error)
 }
 
+// Vote is a thumbs up or down on a Story or an Article (CONTEXT.md: Vote).
+type Vote string
+
+const (
+	VoteUp   Vote = "up"
+	VoteDown Vote = "down"
+)
+
+// parseVote reads a Vote from a form or a link: "up" or "down" only.
+func parseVote(s string) (Vote, bool) {
+	v := Vote(s)
+	return v, v == VoteUp || v == VoteDown
+}
+
 // Votes keeps an Article's one current Vote and returns the first Vote's
 // time, as the /f links do.
 type Votes interface {

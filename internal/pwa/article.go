@@ -79,17 +79,17 @@ func (a *App) vote(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w)
 		return
 	}
-	vote := r.PostFormValue("vote")
-	if vote != "up" && vote != "down" {
+	vote, ok := parseVote(r.PostFormValue("vote"))
+	if !ok {
 		http.Error(w, "vote must be up or down", http.StatusBadRequest)
 		return
 	}
-	firstVotedAt, err := a.Votes.SetCurrent(r.Context(), id, vote)
+	firstVotedAt, err := a.Votes.SetCurrent(r.Context(), id, string(vote))
 	if err != nil {
 		a.fail(w, "record the Vote", err)
 		return
 	}
-	telemetry.EmitScore(r.Context(), a.Scores, telemetry.CategoricalScore(telemetry.ArticleIndexKey(id), telemetry.UserVoteScore, vote, firstVotedAt))
+	telemetry.EmitScore(r.Context(), a.Scores, telemetry.CategoricalScore(telemetry.ArticleIndexKey(id), telemetry.UserVoteScore, string(vote), firstVotedAt))
 	http.Redirect(w, r, "/articles/"+id, http.StatusSeeOther)
 }
 

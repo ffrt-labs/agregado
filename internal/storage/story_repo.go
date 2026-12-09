@@ -233,7 +233,7 @@ type querier interface {
 func (r *StoryRepo) Story(ctx context.Context, id string) (pwa.Story, error) {
 	story := pwa.Story{ID: id}
 	err := r.db.pool.QueryRow(ctx, `
-		SELECT COALESCE(f.vote, '') FROM stories s LEFT JOIN story_feedback f ON f.story_id = s.id WHERE s.id = $1`, id).Scan(&story.Vote)
+		SELECT COALESCE(f.vote, '') FROM stories s LEFT JOIN story_votes f ON f.story_id = s.id WHERE s.id = $1`, id).Scan(&story.Vote)
 	if err == pgx.ErrNoRows {
 		return pwa.Story{}, preferenceexport.ErrNotFound
 	}
@@ -258,11 +258,11 @@ func (r *StoryRepo) OpenStory(ctx context.Context, id string) error {
 // an Article's.
 func (r *StoryRepo) VoteStory(ctx context.Context, id, vote string) error {
 	tag, err := r.db.pool.Exec(ctx, `
-		INSERT INTO story_feedback (story_id, vote)
+		INSERT INTO story_votes (story_id, vote)
 		SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM stories WHERE id = $1)
 		ON CONFLICT (story_id) DO UPDATE
 		SET vote = EXCLUDED.vote,
-		    updated_at = CASE WHEN story_feedback.vote IS DISTINCT FROM EXCLUDED.vote THEN NOW() ELSE story_feedback.updated_at END`, id, vote)
+		    updated_at = CASE WHEN story_votes.vote IS DISTINCT FROM EXCLUDED.vote THEN NOW() ELSE story_votes.updated_at END`, id, vote)
 	if err == nil && tag.RowsAffected() == 0 {
 		return preferenceexport.ErrNotFound
 	}
@@ -288,7 +288,7 @@ func (r *StoryRepo) Signals(ctx context.Context) ([]preferenceexport.Signal, err
 		                 FROM digest_artifacts d CROSS JOIN LATERAL jsonb_array_elements(d.selection) e
 		                 WHERE e->>'ID' = s.id::text
 		                 ORDER BY d.digest_date DESC LIMIT 1), '')
-		FROM stories s LEFT JOIN story_feedback f ON f.story_id = s.id
+		FROM stories s LEFT JOIN story_votes f ON f.story_id = s.id
 		WHERE s.opened_at IS NOT NULL OR f.vote IS NOT NULL
 		ORDER BY s.opened_at NULLS LAST, f.updated_at NULLS LAST, s.id`)
 	if err != nil {

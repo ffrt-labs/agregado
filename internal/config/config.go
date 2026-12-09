@@ -139,6 +139,17 @@ type Stories struct {
 	Neighbours int `env:"STORY_NEIGHBOURS" envDefault:"5"`
 }
 
+// Threads tunes finding the earlier Story a new Story continues (#257,
+// internal/threads). Each candidate costs one continuation call, once per
+// pair.
+type Threads struct {
+	// MaxDistance is the cosine distance beyond which an earlier Story is
+	// not worth a continuation call.
+	MaxDistance float64 `env:"THREAD_MAX_DISTANCE" envDefault:"0.45"`
+	// Candidates caps the continuation calls per new Story.
+	Candidates int `env:"THREAD_CANDIDATES" envDefault:"3"`
+}
+
 // WriteUps bounds writing an Edition's Write-ups at Digest time (#256,
 // internal/writeups). The Digest request waits for them, so Budget plus
 // the select call must stay inside n8n's "Get digest" timeout.
@@ -157,6 +168,7 @@ type WriteUps struct {
 type Config struct {
 	WriteUps WriteUps
 	Stories  Stories
+	Threads  Threads
 	Langfuse
 	Database
 	Http

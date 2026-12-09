@@ -61,6 +61,9 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       STORY_MAX_DISTANCE: ${STORY_MAX_DISTANCE}
       STORY_NEIGHBOURS: ${STORY_NEIGHBOURS}
+      # Threads (#257): which earlier Stories get a continuation call.
+      THREAD_MAX_DISTANCE: ${THREAD_MAX_DISTANCE}
+      THREAD_CANDIDATES: ${THREAD_CANDIDATES}
       # Write-ups (#256): bounds of the Digest-time build, and the Bridge's
       # origin to recognise email-only permalinks.
       WRITEUP_CONCURRENCY: ${WRITEUP_CONCURRENCY}

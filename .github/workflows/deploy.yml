@@ -30,6 +30,9 @@ env:
   OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
   STORY_MAX_DISTANCE: ${{ vars.STORY_MAX_DISTANCE }}
   STORY_NEIGHBOURS: ${{ vars.STORY_NEIGHBOURS }}
+  # Threads (agregado#257).
+  THREAD_MAX_DISTANCE: ${{ vars.THREAD_MAX_DISTANCE }}
+  THREAD_CANDIDATES: ${{ vars.THREAD_CANDIDATES }}
   # Write-ups (agregado#256). BRIDGE_ORIGIN below is read by Agregado too.
   WRITEUP_CONCURRENCY: ${{ vars.WRITEUP_CONCURRENCY }}
   WRITEUP_BUDGET: ${{ vars.WRITEUP_BUDGET }}

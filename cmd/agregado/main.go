@@ -23,6 +23,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/sources"
 	"github.com/felipeafreitas/agregado/internal/storage"
 	"github.com/felipeafreitas/agregado/internal/stories"
+	"github.com/felipeafreitas/agregado/internal/threads"
 	"github.com/felipeafreitas/agregado/internal/writeups"
 	"github.com/joho/godotenv"
 )
@@ -135,8 +136,15 @@ func main() {
 		reader.Entries = minifluxClient
 	}
 	writeUpRepo := storage.NewWriteUpRepo(db)
+	// Threads (#257): a Story first written for an Edition is matched to the
+	// Stories of the last 14 days of Editions, and a continuation is written
+	// from the previous Write-up.
+	threadRepo := storage.NewThreadRepo(db)
+	threadService := threads.NewService(threadRepo, threadJudge{provider},
+		threads.Config{MaxDistance: cfg.Threads.MaxDistance, Candidates: cfg.Threads.Candidates})
 	writeUpBuilder := writeups.NewBuilder(provider, reader, writeUpRepo,
-		writeups.Config{Concurrency: cfg.WriteUps.Concurrency, Budget: cfg.WriteUps.Budget})
+		writeups.Config{Concurrency: cfg.WriteUps.Concurrency, Budget: cfg.WriteUps.Budget},
+		writeups.WithThreads(threadService))
 	digestArtifactHandler := digestartifact.NewHandler(cfg.Enrichment.Secret, digestartifact.NewService(
 		storage.NewDigestArtifactRepo(db), provider, cfg.Digest.BaseURL, cfg.Digest.MinRelevanceScore, 10,
 		digestartifact.WithTracerProvider(tracerProvider),
@@ -169,6 +177,7 @@ func main() {
 		StorySettings: storage.NewSettingsRepo(db),
 		WriteUps:      writeUpRepo,
 		Sections:      storage.NewSettingsRepo(db),
+		Threads:       threadRepo,
 	})
 	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil)
 

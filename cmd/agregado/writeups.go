@@ -4,7 +4,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/felipeafreitas/agregado/internal/ai"
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/threads"
 	"github.com/felipeafreitas/agregado/internal/writeups"
 )
 
@@ -27,6 +29,14 @@ func (e editionWriter) WriteUps(ctx context.Context, day time.Time, list []diges
 		out[id] = digestartifact.Written{Lede: w.Lede(), UpdateTo: updateTo(w.UpdateTo)}
 	}
 	return out, nil
+}
+
+// threadJudge adapts the routed continuation call to the threads package's
+// Judge seam; like storyModel, it keeps threads from importing ai.
+type threadJudge struct{ provider *ai.CloudflareProvider }
+
+func (j threadJudge) Continues(ctx context.Context, earlier, newer threads.Report) (bool, error) {
+	return j.provider.Continues(ctx, ai.ThreadReport(earlier), ai.ThreadReport(newer))
 }
 
 // updateTo is the earlier Story a Write-up continues (#257), nil for none

@@ -106,14 +106,18 @@ func main() {
 	signals := preferenceexport.Merge(articleIndexRepo, storyRepo)
 	preferenceService := preferences.NewService(storage.NewPreferenceProfileRepo(db), signals, provider)
 	preferencesHandler := preferences.NewHandler(cfg.Enrichment.Secret, preferenceService)
+	articleModel := articleindex.NewCloudflareModel(provider)
 	articleIndexHandler := articleindex.NewHandler(cfg.Enrichment.Secret, articleindex.NewService(
 		articleIndexRepo,
 		fetch.New(cfg.Fetch.Timeout, cfg.Fetch.MaxBytes, cfg.Fetch.MinContentChars, cfg.Fetch.UserAgent),
-		articleindex.NewCloudflareModel(provider),
+		articleModel,
 		preferenceService,
 		articleindex.WithTracerProvider(tracerProvider),
 		articleindex.WithScoreSink(scores),
 		articleindex.WithCompleted(storyMatcher{storyService}),
+		// Roundups (#254): an issue of a Source typed Roundup is split into
+		// item Articles with one roundup_split call.
+		articleindex.WithRoundups(storyRepo, articleModel),
 	))
 	digestArtifactHandler := digestartifact.NewHandler(cfg.Enrichment.Secret, digestartifact.NewService(
 		storage.NewDigestArtifactRepo(db), provider, cfg.Digest.BaseURL, cfg.Digest.MinRelevanceScore, 10,

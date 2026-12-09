@@ -91,7 +91,7 @@ func TestTheDigestPutsWidelyCoveredStoriesInHeadlinesAndTheRestInForYou(t *testi
 	if artifact.Items[0].ID != "summit" || artifact.SelectedCount != len(artifact.Items) {
 		t.Errorf("items = %v, selected %d; want Headlines first and every item counted", append(headlines, forYou...), artifact.SelectedCount)
 	}
-	if got := artifact.Items[0].ReadURL; got != "https://agregado.example/stories/summit" {
+	if got := artifact.Items[0].ReadURL; got != "https://agregado.example/e/2026-12-09/s/summit" {
 		t.Errorf("Headline links to %s, want its Story page", got)
 	}
 }

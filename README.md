@@ -504,8 +504,11 @@ the two rankings are fused (reciprocal rank fusion, 20 results):
    adds the GIN indexes and the two immutable functions they use.
 
 Without an embedding route, or when the query cannot be embedded (quota
-spent), search is keyword only and the page says so. Results link to the
-Story's page in its Edition (`/e/{date}/s/{id}`) or the Article's page.
+spent), search is keyword only and the page says so. Results link to their
+Edition pages: a Story to its page in its newest Edition
+(`/e/{date}/s/{id}`), an Article to its item on the Edition page
+(`/e/{date}#item-{id}`). Only an Article in no Edition links to
+`/articles/{id}`.
 
 **Read state** carries across Editions: an item opened from any Edition's
 page (`article_index.opened_at`, `stories.opened_at`) is shown dimmed on

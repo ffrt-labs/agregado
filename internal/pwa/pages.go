@@ -41,6 +41,9 @@ type itemView struct {
 	UpdateHref string
 	// Read marks an item opened on any Edition's page (#258).
 	Read bool
+	// Anchor is the item's element id in the All tab, where search links
+	// to it (#258); "" in a tag tab, so each anchor is on the page once.
+	Anchor string
 }
 
 type editionView struct {
@@ -81,7 +84,9 @@ func tagTabs(items []itemView) []tagTab {
 				index[slug] = i
 				tabs = append(tabs, tagTab{Name: tag, Slug: slug})
 			}
-			tabs[i].Items = append(tabs[i].Items, item)
+			inTab := item
+			inTab.Anchor = ""
+			tabs[i].Items = append(tabs[i].Items, inTab)
 		}
 	}
 	sort.SliceStable(tabs, func(i, j int) bool {
@@ -173,7 +178,7 @@ func (a *App) showEdition(w http.ResponseWriter, r *http.Request, artifact diges
 				Tags: item.Topics, Score: item.Score, Exploration: item.Exploration,
 				Claims:  digestartifact.Claims(item.Summary),
 				IsStory: item.IsStory(), Coverage: item.Coverage, MatchesInterests: item.MatchesInterests,
-				Read: read[item.ID],
+				Read: read[item.ID], Anchor: digestartifact.ItemAnchor(item.ID),
 			}
 			if item.IsStory() {
 				v.Href = digestartifact.EditionStoryPath(artifact.Date, item.ID)

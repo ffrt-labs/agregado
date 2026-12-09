@@ -43,13 +43,36 @@ type Record struct {
 	Score           int
 	Status          Status
 	FailureReason   string
+
+	// Kind tells an ordinary Article from a Roundup issue and its items
+	// (#254). An item is keyed by its issue's URL plus #Position, belongs to
+	// the issue (ParentID) and records the URL it links to (LinksTo, "" for
+	// none).
+	Kind     Kind
+	ParentID string
+	Position int
+	LinksTo  string
 }
+
+// Kind is what a Record stands for.
+type Kind string
+
+const (
+	KindArticle Kind = "article"
+	// KindRoundupIssue is a Roundup issue: the claim its split is made
+	// under, never an Article itself (no Score, no Digest, no Story).
+	KindRoundupIssue Kind = "roundup_issue"
+	// KindRoundupItem is one item of a Roundup issue, an Article like any.
+	KindRoundupItem Kind = "roundup_item"
+)
 
 type Store interface {
 	// Create atomically claims a canonical URL. created false returns the
 	// existing record and is the idempotency boundary before any model call.
 	Create(ctx context.Context, record Record) (stored Record, created bool, err error)
 	Complete(ctx context.Context, record Record) error
+	// CompleteIssue marks a Roundup issue split; it has no Summary or Score.
+	CompleteIssue(ctx context.Context, id string) error
 	Fail(ctx context.Context, id, reason string) error
 }
 
@@ -109,6 +132,8 @@ type Service struct {
 	tracer      trace.Tracer
 	scores      telemetry.ScoreSink
 	completed   Completed
+	types       SourceTypes
+	splitter    Splitter
 }
 
 // Option configures an optional Service seam.
@@ -144,12 +169,21 @@ func (s *Service) Process(ctx context.Context, request Request) (Record, bool, e
 	if err := request.validate(); err != nil {
 		return Record{}, false, err
 	}
+	kind, err := s.kind(ctx, request.SourceID)
+	if err != nil {
+		return Record{}, false, err
+	}
 	record, created, err := s.store.Create(ctx, Record{
 		MinifluxEntryID: request.MinifluxEntryID, CanonicalURL: request.CanonicalURL,
 		SourceID: request.SourceID, Title: request.Title, Author: request.Author, PublishedAt: request.PublishedAt,
+		Kind: kind,
 	})
 	if err != nil || !created {
 		return record, created, err
+	}
+	if kind == KindRoundupIssue {
+		record, err = s.split(ctx, record, request)
+		return record, true, err
 	}
 
 	// The trace opens only past the idempotency boundary, so a duplicate
@@ -224,20 +258,25 @@ func (s *Service) enrich(ctx context.Context, record Record, request Request, ch
 	if err != nil {
 		return s.fail(ctx, record, err)
 	}
+	return s.enrichContent(ctx, record, request.Title, content, partial, checks)
+}
 
+// enrichContent summarizes, categorizes and scores an Article's content,
+// then completes it and hands it on.
+func (s *Service) enrichContent(ctx context.Context, record Record, title, content string, partial bool, checks codeChecks) (Record, error) {
 	preferences, err := s.preferences.Read(ctx)
 	if err != nil {
 		return s.fail(ctx, record, err)
 	}
-	summary, valid := s.summarize(ctx, request.Title, content, partial)
+	summary, valid := s.summarize(ctx, title, content, partial)
 	checks.emit(ctx, scoreSummaryValid, valid)
 	checks.emit(ctx, scoreSummaryFallback, !valid)
-	tag, allowed, err := s.model.Categorize(ctx, request.Title, content)
+	tag, allowed, err := s.model.Categorize(ctx, title, content)
 	if err != nil {
 		return s.fail(ctx, record, err)
 	}
 	checks.emit(ctx, scoreSlugAllowed, allowed)
-	score, err := s.model.Score(ctx, request.Title, content, preferences)
+	score, err := s.model.Score(ctx, title, content, preferences)
 	if err != nil {
 		return s.fail(ctx, record, err)
 	}

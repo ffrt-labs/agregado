@@ -44,7 +44,17 @@ func (r *DigestArtifactRepo) Candidates(ctx context.Context, day time.Time, look
 		}
 		pool.Articles = append(pool.Articles, a)
 	}
-	return pool, rows.Err()
+	if err := rows.Err(); err != nil {
+		return pool, err
+	}
+	rows.Close()
+	// Stories with a member enriched in the window replace their members in
+	// For you (#253), when they reach the minimum Coverage.
+	if pool.Stories, err = NewStoryRepo(r.db).WindowStories(ctx, pool.Since, pool.Until); err != nil {
+		return pool, err
+	}
+	pool.MinCoverage, err = NewSettingsRepo(r.db).MinCoverage(ctx)
+	return pool, err
 }
 func (r *DigestArtifactRepo) Find(ctx context.Context, day time.Time) (digestartifact.Artifact, bool, error) {
 	return r.find(ctx, `WHERE digest_date = $1`, day)

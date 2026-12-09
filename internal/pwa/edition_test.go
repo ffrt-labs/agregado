@@ -106,6 +106,19 @@ func TestTheEditionHasATabPerTagOnTheSamePage(t *testing.T) {
 	}
 }
 
+// A search hit links to an Article's item on its Edition page (#258).
+func TestEachItemOfTheEditionIsAnAnchorOnce(t *testing.T) {
+	f := newFixture()
+	f.editions.past = []digestartifact.Artifact{edition()}
+	body := f.serve(get("/e/2026-12-09")).Body.String()
+	if n := strings.Count(body, `id="item-b"`); n != 1 {
+		t.Fatalf("item anchor appears %d times, want once (not again in its tag tab):\n%s", n, body)
+	}
+	if !strings.Contains(section(t, body, `id="all"`), `id="item-b"`) {
+		t.Fatal("the anchor is not in the All tab, which an anchor link shows")
+	}
+}
+
 // section is the <section> of body that opens with attr.
 func section(t *testing.T, body, attr string) string {
 	t.Helper()

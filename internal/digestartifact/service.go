@@ -582,6 +582,15 @@ func EditionStoryPath(day time.Time, storyID string) string {
 	return "/e/" + day.Format("2006-01-02") + "/s/" + storyID
 }
 
+// EditionItemPath is an item's place on the Edition page of day: its
+// anchor (#item-{id}) in the All tab.
+func EditionItemPath(day time.Time, itemID string) string {
+	return "/e/" + day.Format("2006-01-02") + "#" + ItemAnchor(itemID)
+}
+
+// ItemAnchor is an item's element id on its Edition page.
+func ItemAnchor(itemID string) string { return "item-" + itemID }
+
 func emptyReason(a Artifact) string {
 	if a.CandidateCount == 0 {
 		// The window is on the database clock (TIMESTAMP columns), so no zone

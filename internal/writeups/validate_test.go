@@ -1,6 +1,7 @@
 package writeups
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -26,6 +27,15 @@ func heatingLaw() (Story, Input) {
 	return story, input
 }
 
+// threeHighlights are the fewest a Write-up keeps.
+func threeHighlights() []DraftHighlight {
+	return []DraftHighlight{
+		{Title: "The vote", Text: "395 to 270.", Cites: []string{"A2"}},
+		{Title: "The minister", Text: "Habeck welcomed it.", Cites: []string{"A1"}},
+		{Title: "The opposition", Text: "Merz called it a bad law.", Cites: []string{"A2"}},
+	}
+}
+
 func TestValidateKeepsOnlyClaimsCitingAnArticleOfTheStory(t *testing.T) {
 	story, input := heatingLaw()
 	draft := Draft{Summary: [][]DraftClaim{
@@ -33,7 +43,7 @@ func TestValidateKeepsOnlyClaimsCitingAnArticleOfTheStory(t *testing.T) {
 			{Text: "An invented claim.", Cites: []string{"A9"}},
 			{Text: "An uncited claim."}},
 		{{Text: "The vote was 395 to 270.", Cites: []string{"A2", "A7"}}},
-	}}
+	}, Highlights: threeHighlights()}
 	w, err := Validate(story, input, draft)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +60,7 @@ func TestValidateKeepsOnlyClaimsCitingAnArticleOfTheStory(t *testing.T) {
 
 func TestValidateFailsWithoutACitedSummary(t *testing.T) {
 	story, input := heatingLaw()
-	_, err := Validate(story, input, Draft{Summary: [][]DraftClaim{{{Text: "Nothing cited."}}}})
+	_, err := Validate(story, input, Draft{Summary: [][]DraftClaim{{{Text: "Nothing cited."}}}, Highlights: threeHighlights()})
 	if err == nil {
 		t.Fatal("want an error: a Write-up always has a cited summary")
 	}
@@ -60,7 +70,7 @@ func TestValidateDropsEmptyAndUnsupportedSections(t *testing.T) {
 	story, input := heatingLaw()
 	draft := Draft{
 		Summary:    [][]DraftClaim{{{Text: "Passed.", Cites: []string{"A1"}}}},
-		Highlights: []DraftHighlight{{Title: "", Text: "No title", Cites: []string{"A1"}}, {Title: "Vote", Text: "395 to 270.", Cites: []string{"A9"}}},
+		Highlights: append(threeHighlights(), DraftHighlight{Title: "", Text: "No title", Cites: []string{"A1"}}, DraftHighlight{Title: "Vote", Text: "395 to 270.", Cites: []string{"A9"}}),
 		// A paraphrase is not a quote.
 		Quote: &DraftQuote{Text: "This is a terrible law", Speaker: "Merz", Article: "A2"},
 		// One Source alone is no disagreement.
@@ -73,8 +83,39 @@ func TestValidateDropsEmptyAndUnsupportedSections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w.Highlights != nil || w.Quote != nil || w.Perspectives != nil || w.Timeline != nil || w.Images != nil {
-		t.Fatalf("want every optional section dropped, got %+v", w)
+	if len(w.Highlights) != 3 || w.Quote != nil || w.Perspectives != nil || w.Timeline != nil || w.Images != nil {
+		t.Fatalf("want the untitled and uncited highlights and every optional section dropped, got %+v", w)
+	}
+}
+
+// #256: a Write-up always has 3 to 5 titled highlights.
+func TestValidateFailsWithFewerThanThreeHighlights(t *testing.T) {
+	story, input := heatingLaw()
+	draft := Draft{
+		Summary:    [][]DraftClaim{{{Text: "Passed.", Cites: []string{"A1"}}}},
+		Highlights: append(threeHighlights()[:2], DraftHighlight{Title: "Invented", Text: "x", Cites: []string{"A9"}}),
+	}
+	if _, err := Validate(story, input, draft); !errors.Is(err, ErrTooFewHighlights) {
+		t.Fatalf("err = %v, want ErrTooFewHighlights", err)
+	}
+}
+
+// ADR-0006 allows a short attributed quote, not a passage of the Article.
+func TestValidateDropsAQuoteLongerThanAShortOne(t *testing.T) {
+	story, input := heatingLaw()
+	long := strings.Repeat("word ", MaxQuoteWords) + "end"
+	input.Articles[1].Content += ` "` + long + `," said Merz.`
+	draft := Draft{
+		Summary:    [][]DraftClaim{{{Text: "Passed.", Cites: []string{"A1"}}}},
+		Highlights: threeHighlights(),
+		Quote:      &DraftQuote{Text: long, Speaker: "Merz", Article: "A2"},
+	}
+	w, err := Validate(story, input, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Quote != nil {
+		t.Fatalf("quote = %+v, want a long quote dropped", w.Quote)
 	}
 }
 

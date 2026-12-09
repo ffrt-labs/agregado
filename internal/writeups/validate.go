@@ -10,6 +10,9 @@ import (
 type Input struct {
 	Articles []InputArticle
 	Images   []InputImage
+	// Previous is the earlier Story this one continues in its Thread, nil
+	// for none: the Write-up then opens with what is new since it (#257).
+	Previous *Previous
 }
 
 type InputArticle struct {

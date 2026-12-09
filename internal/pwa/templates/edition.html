@@ -1,0 +1,18 @@
+{{template "head" "Edition"}}
+{{if .Found}}
+<h1>{{.Date.Format "January 2, 2006"}}</h1>
+<p class="muted">{{.SelectedCount}} picked from {{.CandidateCount}} Articles.</p>
+<ol class="edition">
+{{range .Items}}
+  <li>
+    <a class="title" href="/articles/{{.ID}}" data-article>{{.Title}}</a>
+    {{template "meta" .}}
+    {{if .Claims}}<ul class="claims">{{range .Claims}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  </li>
+{{end}}
+</ol>
+{{else}}
+<h1>No Edition yet</h1>
+<p class="muted">The first Edition appears once n8n builds the morning Digest.</p>
+{{end}}
+{{template "foot"}}

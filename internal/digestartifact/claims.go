@@ -15,6 +15,9 @@ const (
 // time so the article_summary prompt stays as the ADR defines it.
 var truncationMarkers = []string{"truncated", "stub"}
 
+// Claims is claims for the PWA, which shows the same claims as the email.
+func Claims(summary string) []string { return claims(summary) }
+
 // claims returns up to maxShownClaims reader-facing claims from a stored
 // Summary: structured JSON, or the plain-text lead extract (title line, then
 // the content's first words), either with a leading [content: partial] line.

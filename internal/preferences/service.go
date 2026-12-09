@@ -177,6 +177,7 @@ func boundSignals(signals []preferenceexport.Signal) []preferenceexport.Signal {
 
 // Evidence renders signals as one line each, labelled by strength. An Article
 // with both a vote and an Open is labelled by its vote: the Open adds nothing.
+// A Story is one line: its headline, tag, Sources, Coverage and section.
 func Evidence(signals []preferenceexport.Signal) string {
 	var b strings.Builder
 	for _, sig := range signals {
@@ -186,6 +187,21 @@ func Evidence(signals []preferenceexport.Signal) string {
 			label = "voted up (strong +)"
 		case "down":
 			label = "voted down (strong -)"
+		}
+		if sig.Kind == preferenceexport.KindStory {
+			fmt.Fprintf(&b, "- [%s] Story: %s", label, sig.Title)
+			if len(sig.Tags) > 0 {
+				fmt.Fprintf(&b, " | tag: %s", strings.Join(sig.Tags, ", "))
+			}
+			if len(sig.Sources) > 0 {
+				fmt.Fprintf(&b, " | sources: %s", strings.Join(sig.Sources, ", "))
+			}
+			fmt.Fprintf(&b, " | coverage: %d", sig.Coverage)
+			if sig.Section != "" {
+				fmt.Fprintf(&b, " | section: %s", sig.Section)
+			}
+			b.WriteString("\n")
+			continue
 		}
 		fmt.Fprintf(&b, "- [%s] %s", label, sig.Title)
 		if len(sig.Tags) > 0 {

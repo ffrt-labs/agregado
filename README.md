@@ -485,8 +485,9 @@ Edition (no recompute, no model call). Editions saved before Stories show
 only their Articles. Every page's header links to them and has a search box.
 
 **Search** (`/search?q=`) covers only what reached you: the Stories and
-Articles of persisted Editions' `selection`, each once, at its newest
-Edition. Bookmarks are never searched (CONTEXT.md: "Retrieval is preserved,
+Articles of persisted Editions' `selection`, and every Story with a
+Write-up in a persisted Edition, selected or not (its page is part of the
+Edition), each once, at its newest Edition. Bookmarks are never searched (CONTEXT.md: "Retrieval is preserved,
 not built"): nothing reads the Bookmarker. A query is matched two ways and
 the two rankings are fused (reciprocal rank fusion, 20 results):
 

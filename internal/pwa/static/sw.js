@@ -1,5 +1,5 @@
-// Agregado's service worker (#252, ADR-0013): the current Edition and the
-// Article pages it links read offline.
+// Agregado's service worker (#252, ADR-0013): the current Edition, its Story
+// pages with their Write-ups (#256) and the Article pages read offline.
 //
 // Pages are network-first, so online reading is always fresh and every visit
 // reaches the server (an Article page visit records the Open). The Edition
@@ -21,11 +21,11 @@ self.addEventListener("activate", (event) => {
 	);
 });
 
-// Only the Edition and Article pages and static files are cached. Settings,
+// Only the Edition, its Story pages, Article pages and static files are cached. Settings,
 // votes, the private API and the legacy /r and /f links always go to the
 // network.
 function cacheable(url) {
-	return url.pathname === "/" || url.pathname.startsWith("/articles/") || url.pathname.startsWith("/static/") ||
+	return url.pathname === "/" || url.pathname.startsWith("/articles/") || url.pathname.startsWith("/e/") || url.pathname.startsWith("/static/") ||
 		url.pathname === "/manifest.webmanifest";
 }
 
@@ -63,7 +63,7 @@ self.addEventListener("message", (event) => {
 			Promise.all(
 				data.urls.map((u) => {
 					const url = new URL(u, self.location.origin);
-					if (url.origin !== self.location.origin || !url.pathname.startsWith("/articles/")) return null;
+					if (url.origin !== self.location.origin || !(url.pathname.startsWith("/articles/") || url.pathname.startsWith("/e/"))) return null;
 					return fetch(url, { headers: { [PREFETCH_HEADER]: "1" } })
 						.then((response) => (response.ok ? cache.put(url, response) : null))
 						.catch(() => null);

@@ -63,7 +63,7 @@ func TestTheEditionShowsHeadlinesThenForYou(t *testing.T) {
 	artifact.Items = append([]digestartifact.Item{headline}, artifact.Items...)
 	f.editions.artifact, f.editions.found = artifact, true
 	body := f.serve(get("/")).Body.String()
-	order := []string{"Headlines", `href="/stories/summit"`, "Matches your interests", "For you", `href="/articles/` + articleID + `"`}
+	order := []string{"Headlines", `href="/e/2026-12-09/s/summit"`, "Matches your interests", "For you", `href="/articles/` + articleID + `"`}
 	at := -1
 	for _, want := range order {
 		i := strings.Index(body, want)

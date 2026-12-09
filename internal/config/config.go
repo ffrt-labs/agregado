@@ -139,8 +139,24 @@ type Stories struct {
 	Neighbours int `env:"STORY_NEIGHBOURS" envDefault:"5"`
 }
 
+// WriteUps bounds writing an Edition's Write-ups at Digest time (#256,
+// internal/writeups). The Digest request waits for them, so Budget plus
+// the select call must stay inside n8n's "Get digest" timeout.
+type WriteUps struct {
+	// Concurrency is how many Write-ups are written at once.
+	Concurrency int `env:"WRITEUP_CONCURRENCY" envDefault:"3"`
+	// Budget is how long a build keeps starting Write-ups; Stories not
+	// started by then have none in that Edition.
+	Budget time.Duration `env:"WRITEUP_BUDGET" envDefault:"8m"`
+	// BridgeOrigin recognises an email-only Article's permalink
+	// ({BRIDGE_ORIGIN}/p/...), whose content is read from Miniflux, never
+	// fetched. Shared with the Newsletters app and n8n.
+	BridgeOrigin string `env:"BRIDGE_ORIGIN"`
+}
+
 type Config struct {
-	Stories Stories
+	WriteUps WriteUps
+	Stories  Stories
 	Langfuse
 	Database
 	Http

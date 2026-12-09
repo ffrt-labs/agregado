@@ -19,6 +19,7 @@ func (p *CloudflareProvider) WriteUp(ctx context.Context, in writeups.Input) (wr
 	result, err := p.completeTemplate(ctx, OpWriteUp, map[string]string{
 		"articles": writeUpArticles(in.Articles),
 		"images":   writeUpImages(in.Images),
+		"previous": previousWriteUp(in.Previous),
 	}, writeUpOptions)
 	if err != nil {
 		return writeups.Draft{}, err

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/preferences"
 	"github.com/felipeafreitas/agregado/internal/sources"
 )
@@ -39,6 +40,8 @@ type settingsView struct {
 	Versions     []versionRow
 	// MinCoverage is how many distinct Outlets or Roundups a Story needs.
 	MinCoverage int
+	// Headlines are the rules that pick the Digest's Headlines.
+	Headlines digestartifact.HeadlineRules
 }
 
 var notices = map[string]string{
@@ -47,6 +50,7 @@ var notices = map[string]string{
 	"unchanged": "PREFERENCES.md is unchanged; no version added.",
 	"restored":  "Version restored; it is now current.",
 	"stories":   "Story settings saved.",
+	"headlines": "Headlines settings saved.",
 }
 
 func (a *App) settings(w http.ResponseWriter, r *http.Request) {
@@ -74,6 +78,7 @@ func (a *App) settingsView(r *http.Request, edit string) (settingsView, error) {
 	}
 	view.Counts = countLine(sources.Count(list))
 	view.MinCoverage = a.minCoverage(ctx)
+	view.Headlines = a.headlineRules(ctx)
 
 	view.Profile = edit
 	if edit == "" {

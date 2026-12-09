@@ -31,11 +31,20 @@ type Stories interface {
 	VoteStory(ctx context.Context, id, vote string) error
 }
 
-// StorySettings keeps the minimum Coverage for a Story.
+// StorySettings keeps the minimum Coverage for a Story and the rules that
+// pick Headlines (#255).
 type StorySettings interface {
 	MinCoverage(ctx context.Context) (int, error)
 	SetMinCoverage(ctx context.Context, n int) error
+	HeadlineRules(ctx context.Context) (digestartifact.HeadlineRules, error)
+	SetHeadlineRules(ctx context.Context, rules digestartifact.HeadlineRules) error
 }
+
+// Bounds of the Headlines settings.
+const (
+	MaxHeadlinesSize   = 10
+	MaxHeadlinesPerTag = 10
+)
 
 // MaxMinCoverage bounds the setting: above it hardly anything is a Story.
 const MaxMinCoverage = 20
@@ -169,4 +178,34 @@ func (a *App) saveStorySettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/settings?done=stories#stories", http.StatusSeeOther)
+}
+
+// headlineRules is the stored setting, or the defaults when it cannot be read.
+func (a *App) headlineRules(ctx context.Context) digestartifact.HeadlineRules {
+	if a.StorySettings != nil {
+		if rules, err := a.StorySettings.HeadlineRules(ctx); err == nil {
+			return rules.OrDefaults()
+		}
+	}
+	return digestartifact.DefaultHeadlineRules
+}
+
+func (a *App) saveHeadlineSettings(w http.ResponseWriter, r *http.Request) {
+	field := func(name string, min, max int) (int, bool) {
+		n, err := strconv.Atoi(r.PostFormValue(name))
+		return n, err == nil && n >= min && n <= max
+	}
+	minCoverage, ok1 := field("headlines_min_coverage", stories.DefaultMinCoverage, MaxMinCoverage)
+	size, ok2 := field("headlines_size", 1, MaxHeadlinesSize)
+	perTag, ok3 := field("headlines_per_tag", 1, MaxHeadlinesPerTag)
+	if !ok1 || !ok2 || !ok3 {
+		http.Error(w, "Headlines need a minimum Coverage from 2 to 20, a size from 1 to 10 and a per-tag cap from 1 to 10", http.StatusBadRequest)
+		return
+	}
+	rules := digestartifact.HeadlineRules{MinCoverage: minCoverage, Size: size, PerTag: perTag}
+	if err := a.StorySettings.SetHeadlineRules(r.Context(), rules); err != nil {
+		a.fail(w, "save the Headlines settings", err)
+		return
+	}
+	http.Redirect(w, r, "/settings?done=headlines#headlines", http.StatusSeeOther)
 }

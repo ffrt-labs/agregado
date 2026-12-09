@@ -26,13 +26,17 @@ type itemView struct {
 	// IsStory items link to their Story page and show their Coverage.
 	IsStory  bool
 	Coverage int
+	// MatchesInterests marks a Headline that also qualified for For you.
+	MatchesInterests bool
 }
 
 type editionView struct {
 	Found                         bool
 	Date                          time.Time
 	SelectedCount, CandidateCount int
-	Items                         []itemView
+	// Headlines and ForYou are the Digest's sections (#255); an Edition
+	// saved before Headlines has only For you.
+	Headlines, ForYou []itemView
 }
 
 // edition shows the newest Digest as stored: no recompute, no model call.
@@ -47,12 +51,17 @@ func (a *App) edition(w http.ResponseWriter, r *http.Request) {
 	if found {
 		view.Date, view.SelectedCount, view.CandidateCount = artifact.Date, artifact.SelectedCount, artifact.CandidateCount
 		for _, item := range artifact.Items {
-			view.Items = append(view.Items, itemView{
+			v := itemView{
 				ID: item.ID, Title: item.Title, Host: digestartifact.Host(item.CanonicalURL, item.Author),
 				Tags: item.Topics, Score: item.Score, Exploration: item.Exploration,
 				Claims:  digestartifact.Claims(item.Summary),
-				IsStory: item.IsStory(), Coverage: item.Coverage,
-			})
+				IsStory: item.IsStory(), Coverage: item.Coverage, MatchesInterests: item.MatchesInterests,
+			}
+			if item.InHeadlines() {
+				view.Headlines = append(view.Headlines, v)
+			} else {
+				view.ForYou = append(view.ForYou, v)
+			}
 		}
 	}
 	a.render(w, http.StatusOK, "edition.html", view)

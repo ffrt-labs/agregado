@@ -95,6 +95,31 @@ func (r *StoryRepo) Neighbours(ctx context.Context, articleID string, v stories.
 	return out, rows.Err()
 }
 
+// Linked finds the Article a Roundup item links to (#254): complete, not a
+// Roundup issue, from an Outlet or a Roundup, its canonical URL one of links.
+func (r *StoryRepo) Linked(ctx context.Context, articleID string, links []string) (stories.Member, bool, error) {
+	rows, err := r.db.pool.Query(ctx, `
+		SELECT `+memberColumns+`
+		FROM article_index a
+		JOIN source_types st ON st.source_id = a.source_id AND st.type IN ('outlet', 'roundup')
+		WHERE a.canonical_url = ANY($2::text[]) AND a.id <> $1
+		  AND a.processing_status = 'complete' AND a.kind <> 'roundup_issue'
+		ORDER BY a.enriched_at
+		LIMIT 1`, articleID, links)
+	if err != nil {
+		return stories.Member{}, false, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return stories.Member{}, false, rows.Err()
+	}
+	var m stories.Member
+	if err := scanMember(rows, &m); err != nil {
+		return stories.Member{}, false, err
+	}
+	return m, true, nil
+}
+
 func (r *StoryRepo) Verdict(ctx context.Context, a, b string) (bool, bool, error) {
 	var same bool
 	err := r.db.pool.QueryRow(ctx, `SELECT same FROM same_event_verdicts WHERE article_a = $1 AND article_b = $2`, a, b).Scan(&same)

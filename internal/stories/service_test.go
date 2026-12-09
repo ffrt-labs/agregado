@@ -43,6 +43,9 @@ func (m *memoryStore) Neighbours(_ context.Context, articleID string, v Vector, 
 	}
 	return out, nil
 }
+func (m *memoryStore) Linked(context.Context, string, []string) (Member, bool, error) {
+	return Member{}, false, nil
+}
 func (m *memoryStore) Verdict(_ context.Context, a, b string) (bool, bool, error) {
 	v, ok := m.verdicts[[2]string{a, b}]
 	return v, ok, nil

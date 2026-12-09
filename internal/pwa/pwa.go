@@ -93,6 +93,8 @@ type Deps struct {
 	Threads Threads
 	// ReadState may be nil: no item then shows as read.
 	ReadState ReadState
+	// Search may be nil: the search page then says search is off.
+	Search Searcher
 }
 
 // ReadState says which of ids, Article or Story ids, have been opened, on
@@ -123,6 +125,7 @@ func (a *App) Register(r chi.Router) {
 		// Past Editions (#258), as frozen as the day they were sent.
 		r.Get("/editions", a.editions)
 		r.Get("/e/{date}", a.pastEdition)
+		r.Get("/search", a.search)
 		r.Get("/articles/{id}", a.article)
 		r.Post("/articles/{id}/vote", a.vote)
 		r.Get("/stories/{id}", a.story)

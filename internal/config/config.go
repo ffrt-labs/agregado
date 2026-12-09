@@ -152,7 +152,8 @@ type Threads struct {
 
 // WriteUps bounds writing an Edition's Write-ups at Digest time (#256,
 // internal/writeups). The Digest request waits for them, so Budget plus
-// the select call must stay inside n8n's "Get digest" timeout.
+// two AI_REQUEST_TIMEOUTs (a started Write-up finishes, retry included)
+// and the select call must stay inside n8n's "Get digest" timeout.
 type WriteUps struct {
 	// Concurrency is how many Write-ups are written at once.
 	Concurrency int `env:"WRITEUP_CONCURRENCY" envDefault:"3"`

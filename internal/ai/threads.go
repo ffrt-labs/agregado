@@ -26,13 +26,7 @@ func (p *CloudflareProvider) Continues(ctx context.Context, earlier, newer Threa
 	if err != nil {
 		return false, err
 	}
-	switch strings.ToLower(strings.Trim(strings.TrimSpace(result), ".!\"'")) {
-	case "yes":
-		return true, nil
-	case "no":
-		return false, nil
-	}
-	return false, fmt.Errorf("continuation: answer %q is neither yes nor no", result)
+	return yesNo(OpContinuation, result)
 }
 
 // previousWriteUp is the {{previous}} variable of write_up: the earlier

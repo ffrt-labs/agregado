@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
 )
 
@@ -52,6 +54,45 @@ func (a *App) edition(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "load Edition", err)
 		return
 	}
+	a.showEdition(w, r, artifact, found)
+}
+
+// pastEdition is the Edition of one date, rendered from its stored
+// selection like today's (#258). Editions saved before Stories have only
+// Articles, and show them.
+func (a *App) pastEdition(w http.ResponseWriter, r *http.Request) {
+	day, err := time.Parse("2006-01-02", chi.URLParam(r, "date"))
+	if err != nil {
+		a.notFound(w)
+		return
+	}
+	artifact, found, err := a.Editions.Find(r.Context(), day)
+	if err != nil {
+		a.fail(w, "load the Edition", err)
+		return
+	}
+	if !found {
+		a.notFound(w)
+		return
+	}
+	a.showEdition(w, r, artifact, true)
+}
+
+type editionsView struct {
+	Editions []EditionEntry
+}
+
+// editions lists every persisted Edition, newest first.
+func (a *App) editions(w http.ResponseWriter, r *http.Request) {
+	list, err := a.Editions.List(r.Context())
+	if err != nil {
+		a.fail(w, "list the Editions", err)
+		return
+	}
+	a.render(w, http.StatusOK, "editions.html", editionsView{Editions: list})
+}
+
+func (a *App) showEdition(w http.ResponseWriter, r *http.Request, artifact digestartifact.Artifact, found bool) {
 	view := editionView{Found: found}
 	if found {
 		view.Date, view.SelectedCount, view.CandidateCount = artifact.Date, artifact.SelectedCount, artifact.CandidateCount

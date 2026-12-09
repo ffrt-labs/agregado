@@ -66,6 +66,10 @@ func (a *App) render(w http.ResponseWriter, status int, name string, data any) {
 	w.Write(buf.Bytes())
 }
 
+func logWarn(what, id string, err error) {
+	slog.Warn("pwa: "+what+" failed", "component", "pwa", "article_id", id, "err", err)
+}
+
 func (a *App) fail(w http.ResponseWriter, what string, err error) {
 	slog.Error("pwa: "+what+" failed", "component", "pwa", "err", err)
 	a.render(w, http.StatusInternalServerError, "error.html", "Could not "+what+".")

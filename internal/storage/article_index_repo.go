@@ -8,6 +8,7 @@ import (
 
 	"github.com/felipeafreitas/agregado/internal/articleindex"
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
+	"github.com/felipeafreitas/agregado/internal/pwa"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -85,6 +86,31 @@ func (r *ArticleIndexRepo) Open(ctx context.Context, id string) (string, time.Ti
 		return "", time.Time{}, err
 	}
 	return canonicalURL, openedAt, nil
+}
+
+// Article is one record for the PWA's Article page, with its current Vote.
+// Reading it records nothing; the page records the Open through Open.
+func (r *ArticleIndexRepo) Article(ctx context.Context, id string) (pwa.Article, error) {
+	var a pwa.Article
+	var tags []byte
+	err := r.db.pool.QueryRow(ctx, `
+		SELECT a.id, a.title, a.canonical_url, COALESCE(a.author, ''), COALESCE(a.source_id, ''),
+		       COALESCE(a.summary, ''), a.tags, COALESCE(a.score, 0), COALESCE(f.vote, '')
+		FROM article_index a
+		LEFT JOIN article_index_feedback f ON f.article_index_id = a.id
+		WHERE a.id = $1`, id).Scan(&a.ID, &a.Title, &a.CanonicalURL, &a.Author, &a.SourceID, &a.Summary, &tags, &a.Score, &a.Vote)
+	if err == pgx.ErrNoRows {
+		return pwa.Article{}, preferenceexport.ErrNotFound
+	}
+	if err != nil {
+		return pwa.Article{}, err
+	}
+	if len(tags) > 0 {
+		if err := json.Unmarshal(tags, &a.Tags); err != nil {
+			return pwa.Article{}, fmt.Errorf("decode article index tags: %w", err)
+		}
+	}
+	return a, nil
 }
 
 // Signals returns each Article at most once, with its first Open and its one

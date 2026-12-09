@@ -31,7 +31,7 @@ var voteConfirmationFS embed.FS
 var voteConfirmation = template.Must(template.ParseFS(voteConfirmationFS, "templates/vote_confirmation.html"))
 
 // UserVoteScore is the Langfuse score a Digest vote becomes.
-const UserVoteScore = "user_vote"
+const UserVoteScore = telemetry.UserVoteScore
 
 // ExplicitFeedbackHandler serves the public feedback links in a Digest. The
 // confirmation intentionally offers no reading surface.

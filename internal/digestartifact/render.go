@@ -93,6 +93,10 @@ func newDigestView(a Artifact) digestView {
 			IsStory: item.IsStory(), Coverage: item.Coverage, Tag: firstTopic(item.Topics),
 			MatchesInterests: item.MatchesInterests,
 		}
+		if item.Lede != "" {
+			// A Story's line is its Write-up's first sentence (#256).
+			v.Claims = []string{item.Lede}
+		}
 		if item.InHeadlines() {
 			view.Headlines = append(view.Headlines, v)
 		} else {

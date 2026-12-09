@@ -63,6 +63,9 @@ type Item struct {
 	Section string `json:",omitempty"`
 	// MatchesInterests marks a Headline that also qualified for For you.
 	MatchesInterests bool `json:",omitempty"`
+	// Lede is a Story's line in the email: the first sentence of its
+	// Write-up for this Edition (#256), "" when it has none.
+	Lede string `json:",omitempty"`
 }
 
 // The Digest's two sections (CONTEXT.md: Digest). An item is in one only.
@@ -124,9 +127,26 @@ type Store interface {
 type Frontier interface {
 	Select(context.Context, []Candidate) ([]Choice, error)
 }
+
+// Writer writes the Write-ups of an Edition (internal/writeups): every
+// Story given, in order, and returns each written Story's lede by Story id.
+// A Story it could not write is absent; an error means none can be trusted
+// and the Edition is not saved.
+type Writer interface {
+	WriteUps(ctx context.Context, day time.Time, stories []StoryCluster) (map[string]string, error)
+}
+
+// WithWriter gives every Story in the window a Write-up when the Digest is
+// built (#256). Without it Stories have none and show their headline
+// Article's claims.
+func WithWriter(w Writer) Option {
+	return func(s *Service) { s.writer = w }
+}
+
 type Service struct {
 	store      Store
 	frontier   Frontier
+	writer     Writer
 	baseURL    string
 	floor, max int
 	tracer     trace.Tracer
@@ -240,7 +260,7 @@ func (s *Service) compute(ctx context.Context, span trace.Span, day time.Time) (
 		"unique", candidates.total, "floor_pass", candidates.floorPass, "selected", len(candidates.items))
 	artifact := Artifact{ID: day.Format("20060102"), Date: day, CandidateCount: candidates.total + len(headlines), FloorPassCount: candidates.floorPass, Subject: "Your Daily Digest - " + day.Format("January 2, 2006"), WindowStart: pool.Since, WindowEnd: pool.Until}
 	for _, h := range headlines {
-		item := s.item(Candidate{Article: h})
+		item := s.item(day, Candidate{Article: h})
 		// "Qualifies for For you" is the Score floor: the select call never
 		// judged a Headline, so the floor is the only taste test it had.
 		item.Section, item.MatchesInterests = SectionHeadlines, h.Score >= s.floor
@@ -261,7 +281,7 @@ func (s *Service) compute(ctx context.Context, span trace.Span, day time.Time) (
 		}
 		for _, candidate := range candidates.items {
 			if _, ok := byID[candidate.ID]; ok {
-				item := s.item(candidate)
+				item := s.item(day, candidate)
 				item.Section = SectionForYou
 				artifact.Items = append(artifact.Items, item)
 			}
@@ -278,12 +298,74 @@ func (s *Service) compute(ctx context.Context, span trace.Span, day time.Time) (
 		slog.Warn("digest: empty, not persisted", "component", "digestartifact", "date", dateStr, "reason", artifact.EmptyReason)
 		return artifact, false, nil
 	}
+	if err := s.writeUps(ctx, span, day, pool, artifact.Items); err != nil {
+		return Artifact{}, false, err
+	}
 	artifact.HTML, artifact.Text = Render(artifact)
 	saved, created, err := s.store.Save(ctx, artifact)
 	if err == nil && created {
 		s.scoreSelected(ctx, candidates.items, artifact)
 	}
 	return saved, created, err
+}
+
+// writeUps gives every Story in the window its Write-up, the Digest's
+// Stories first so a spent budget costs the Stories nobody was sent, and
+// sets each Digest Story's lede. Write-ups are written only for a Digest
+// that will be saved: an empty Digest is no Edition.
+func (s *Service) writeUps(ctx context.Context, span trace.Span, day time.Time, pool Pool, items []Item) error {
+	if s.writer == nil {
+		return nil
+	}
+	minCoverage := pool.MinCoverage
+	if minCoverage <= 0 {
+		minCoverage = stories.DefaultMinCoverage
+	}
+	byID := map[string]StoryCluster{}
+	var rest []StoryCluster
+	for _, c := range pool.Stories {
+		if stories.IsStory(c.Members, minCoverage) {
+			byID[c.ID] = c
+			rest = append(rest, c)
+		}
+	}
+	var ordered []StoryCluster
+	inDigest := map[string]bool{}
+	for _, item := range items {
+		if c, ok := byID[item.ID]; ok && item.IsStory() && !inDigest[item.ID] {
+			inDigest[item.ID] = true
+			ordered = append(ordered, c)
+		}
+	}
+	sort.SliceStable(rest, func(i, j int) bool {
+		a, b := stories.Score(rest[i].Members), stories.Score(rest[j].Members)
+		if a != b {
+			return a > b
+		}
+		return rest[i].ID < rest[j].ID
+	})
+	for _, c := range rest {
+		if !inDigest[c.ID] {
+			ordered = append(ordered, c)
+		}
+	}
+	if len(ordered) == 0 {
+		return nil
+	}
+	ledes, err := s.writer.WriteUps(ctx, day, ordered)
+	if err != nil {
+		return fmt.Errorf("write-ups: %w", err)
+	}
+	for i := range items {
+		if items[i].IsStory() {
+			items[i].Lede = ledes[items[i].ID]
+		}
+	}
+	span.SetAttributes(
+		telemetry.TraceMetadata("writeup_stories").Int(len(ordered)),
+		telemetry.TraceMetadata("writeup_missing").Int(len(ordered)-len(ledes)),
+	)
+	return nil
 }
 
 // scoreSelected marks every candidate's Article trace with whether the saved
@@ -453,13 +535,21 @@ func storyCandidates(clusters []StoryCluster, minCoverage int) []Article {
 // item links the Article to its PWA page, which records the Open (#252).
 // Vote links stay GET links an email can carry; old Digests' /r/{id} links
 // keep working.
-func (s *Service) item(c Candidate) Item {
+func (s *Service) item(day time.Time, c Candidate) Item {
 	if c.IsStory() {
-		page := s.baseURL + "/stories/" + c.ID
+		// The Edition's Story page, so a link opens the Write-up this
+		// Digest quoted, never a later one (#256).
+		page := s.baseURL + EditionStoryPath(day, c.ID)
 		return Item{Candidate: c, ReadURL: page, UpvoteURL: page + "/vote/up", DownvoteURL: page + "/vote/down"}
 	}
 	return Item{Candidate: c, ReadURL: s.baseURL + "/articles/" + c.ID, UpvoteURL: s.baseURL + "/f/" + c.ID + "/up", DownvoteURL: s.baseURL + "/f/" + c.ID + "/down"}
 }
+
+// EditionStoryPath is the path of a Story's page in the Edition of day.
+func EditionStoryPath(day time.Time, storyID string) string {
+	return "/e/" + day.Format("2006-01-02") + "/s/" + storyID
+}
+
 func emptyReason(a Artifact) string {
 	if a.CandidateCount == 0 {
 		// The window is on the database clock (TIMESTAMP columns), so no zone

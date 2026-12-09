@@ -18,9 +18,9 @@
 {{template "foot"}}
 {{define "editionItem"}}
   <li>
-    {{if .IsStory}}<a class="title" href="{{.Href}}" data-article>{{.Title}}</a>
+    {{if .IsStory}}<a class="title{{if .Read}} read{{end}}" href="{{.Href}}" data-article>{{.Title}}</a>
     <p class="meta"><span>Covered by {{.Coverage}} Sources</span>{{range .Tags}}<span>{{.}}</span>{{end}}{{if .Score}}<span>{{.Score}}/5</span>{{end}}{{if .MatchesInterests}}<span>Matches your interests</span>{{end}}{{with .UpdateHref}}<span>Update to <a href="{{.}}">the earlier story</a></span>{{end}}</p>
-    {{else}}<a class="title" href="/articles/{{.ID}}" data-article>{{.Title}}</a>
+    {{else}}<a class="title{{if .Read}} read{{end}}" href="/articles/{{.ID}}" data-article>{{.Title}}</a>
     {{template "meta" .}}{{end}}
     {{if .Claims}}<ul class="claims">{{range .Claims}}<li>{{.}}</li>{{end}}</ul>{{end}}
   </li>

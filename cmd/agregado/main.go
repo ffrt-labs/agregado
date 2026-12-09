@@ -163,6 +163,7 @@ func main() {
 		feeds = sources.MinifluxFeeds{Client: minifluxClient}
 	}
 	explicitFeedbackRepo := storage.NewExplicitFeedbackRepo(db)
+	searchRepo := storage.NewSearchRepo(db)
 	web := pwa.New(pwa.Deps{
 		Editions:    storage.NewDigestArtifactRepo(db),
 		Articles:    articleIndexRepo,
@@ -178,6 +179,7 @@ func main() {
 		WriteUps:      writeUpRepo,
 		Sections:      storage.NewSettingsRepo(db),
 		Threads:       threadRepo,
+		ReadState:     searchRepo,
 	})
 	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil)
 

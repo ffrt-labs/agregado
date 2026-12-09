@@ -91,6 +91,15 @@ type Deps struct {
 	Sections WriteUpSections
 	// Threads may be nil: Story pages then show no Thread.
 	Threads Threads
+	// ReadState may be nil: no item then shows as read.
+	ReadState ReadState
+}
+
+// ReadState says which of ids, Article or Story ids, have been opened, on
+// any Edition's page (#258): an Open belongs to the item, so read state
+// carries across Editions.
+type ReadState interface {
+	Read(ctx context.Context, ids []string) (map[string]bool, error)
 }
 
 type App struct{ Deps }

@@ -54,6 +54,14 @@ test("Get digest sends the shared enrichment secret as X-Enrichment-Secret, reus
 	assert.equal(header.value, "={{ $env.ENRICHMENT_SECRET }}");
 });
 
+test("Get digest waits for the Write-ups and retries, which resumes rather than rewrites them (agregado#256)", () => {
+	const node = workflow.nodes.find((n) => n.name === "Get digest");
+	// Agregado's WRITEUP_BUDGET defaults to 8 min, plus the select call.
+	assert.ok(node.parameters.options.timeout >= 12 * 60 * 1000, `timeout ${node.parameters.options.timeout}`);
+	assert.equal(node.retryOnFail, true);
+	assert.ok(node.maxTries >= 2);
+});
+
 test("Send digest email forwards the fetched artifact's Subject/HTML/Text verbatim, with no selection or rendering logic", () => {
 	const node = workflow.nodes.find((n) => n.name === "Send digest email");
 	assert.equal(node.type, "n8n-nodes-base.emailSend");

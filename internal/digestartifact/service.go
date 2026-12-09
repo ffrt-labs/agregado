@@ -66,6 +66,9 @@ type Item struct {
 	// Lede is a Story's line in the email: the first sentence of its
 	// Write-up for this Edition (#256), "" when it has none.
 	Lede string `json:",omitempty"`
+	// UpdateURL is, for a Story that continues an earlier one in its
+	// Thread, the earlier Story's page in its Edition (#257); "" otherwise.
+	UpdateURL string `json:",omitempty"`
 }
 
 // The Digest's two sections (CONTEXT.md: Digest). An item is in one only.
@@ -129,11 +132,25 @@ type Frontier interface {
 }
 
 // Writer writes the Write-ups of an Edition (internal/writeups): every
-// Story given, in order, and returns each written Story's lede by Story id.
-// A Story it could not write is absent; an error means none can be trusted
-// and the Edition is not saved.
+// Story given, in order, and returns what the email shows of each written
+// Story by Story id. A Story it could not write is absent; an error means
+// none can be trusted and the Edition is not saved.
 type Writer interface {
-	WriteUps(ctx context.Context, day time.Time, stories []StoryCluster) (map[string]string, error)
+	WriteUps(ctx context.Context, day time.Time, stories []StoryCluster) (map[string]Written, error)
+}
+
+// Written is what the email shows of a Story's Write-up: its lede, and the
+// earlier Story it continues in its Thread (#257), nil for none.
+type Written struct {
+	Lede     string
+	UpdateTo *Thread
+}
+
+// Thread names the earlier Story a Story continues and the Edition whose
+// page shows it.
+type Thread struct {
+	StoryID string
+	Date    time.Time
 }
 
 // WithWriter gives every Story in the window a Write-up when the Digest is
@@ -352,18 +369,23 @@ func (s *Service) writeUps(ctx context.Context, span trace.Span, day time.Time, 
 	if len(ordered) == 0 {
 		return nil
 	}
-	ledes, err := s.writer.WriteUps(ctx, day, ordered)
+	written, err := s.writer.WriteUps(ctx, day, ordered)
 	if err != nil {
 		return fmt.Errorf("write-ups: %w", err)
 	}
 	for i := range items {
-		if items[i].IsStory() {
-			items[i].Lede = ledes[items[i].ID]
+		if !items[i].IsStory() {
+			continue
+		}
+		w := written[items[i].ID]
+		items[i].Lede = w.Lede
+		if u := w.UpdateTo; u != nil {
+			items[i].UpdateURL = s.baseURL + EditionStoryPath(u.Date, u.StoryID)
 		}
 	}
 	span.SetAttributes(
 		telemetry.TraceMetadata("writeup_stories").Int(len(ordered)),
-		telemetry.TraceMetadata("writeup_missing").Int(len(ordered)-len(ledes)),
+		telemetry.TraceMetadata("writeup_missing").Int(len(ordered)-len(written)),
 	)
 	return nil
 }

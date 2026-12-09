@@ -92,6 +92,10 @@ func fixture(empty bool) digestartifact.Artifact {
 			page := baseURL + digestartifact.EditionStoryPath(a.Date, c.ID)
 			item.Lede = ledes[c.ID]
 			item.ReadURL, item.UpvoteURL, item.DownvoteURL = page, page+"/vote/up", page+"/vote/down"
+			if c.ID == "story-1" {
+				// A continuation in a Thread links to the Story it updates (#257).
+				item.UpdateURL = baseURL + digestartifact.EditionStoryPath(a.Date.AddDate(0, 0, -1), "story-0")
+			}
 			if c.Coverage >= digestartifact.DefaultHeadlineRules.MinCoverage {
 				item.Section, item.MatchesInterests = digestartifact.SectionHeadlines, c.Score >= 3
 			}

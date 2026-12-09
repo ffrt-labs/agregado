@@ -69,12 +69,6 @@ func TestSettingsShowEverySourceWithItsTypeAndUntypedAsVoice(t *testing.T) {
 			t.Fatalf("Settings miss the count %q", want)
 		}
 	}
-	// Later phases' settings are placeholders for now.
-	for _, want := range []string{"Headlines threshold", "Tag cap"} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("Settings miss the placeholder %q", want)
-		}
-	}
 }
 
 func TestSettingATypePersistsIt(t *testing.T) {

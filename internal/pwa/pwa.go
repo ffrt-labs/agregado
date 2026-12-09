@@ -101,6 +101,7 @@ func (a *App) Register(r chi.Router) {
 		r.Post("/stories/{id}/vote", a.voteStory)
 		r.Get("/stories/{id}/vote/{vote}", a.voteStoryLink)
 		r.Post("/settings/stories", a.saveStorySettings)
+		r.Post("/settings/headlines", a.saveHeadlineSettings)
 		r.Get("/settings", a.settings)
 		r.Post("/settings/sources/{id}/type", a.setSourceType)
 		r.Post("/settings/preferences", a.saveProfile)

@@ -46,11 +46,11 @@ func (f *fakeStories) OpenStory(_ context.Context, id string) error {
 	f.opened[id] = true
 	return nil
 }
-func (f *fakeStories) VoteStory(_ context.Context, id, vote string) (time.Time, error) {
+func (f *fakeStories) VoteStory(_ context.Context, id string, vote Vote) (time.Time, error) {
 	if _, ok := f.stories[id]; !ok {
 		return time.Time{}, preferenceexport.ErrNotFound
 	}
-	f.votes[id] = vote
+	f.votes[id] = string(vote)
 	if _, ok := f.firstVoted[id]; !ok {
 		f.firstVoted[id] = time.Date(2026, 12, 9, 8, len(f.firstVoted), 0, 0, time.UTC)
 	}

@@ -3,6 +3,7 @@ package pwa
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -33,7 +34,7 @@ type Stories interface {
 	OpenStory(ctx context.Context, id string) error
 	// VoteStory returns when the Story was first voted on, so a changed
 	// Vote replaces its Langfuse score.
-	VoteStory(ctx context.Context, id, vote string) (time.Time, error)
+	VoteStory(ctx context.Context, id string, vote Vote) (time.Time, error)
 }
 
 // StorySettings keeps the minimum Coverage for a Story and the rules that
@@ -165,13 +166,14 @@ func (a *App) voteStoryLink(w http.ResponseWriter, r *http.Request) {
 	a.recordStoryVote(w, r, vote, "/stories/"+chi.URLParam(r, "id")+"?voted="+vote)
 }
 
-func (a *App) recordStoryVote(w http.ResponseWriter, r *http.Request, vote, next string) {
+func (a *App) recordStoryVote(w http.ResponseWriter, r *http.Request, form, next string) {
 	id := chi.URLParam(r, "id")
 	if !uuidPattern.MatchString(id) {
 		a.notFound(w)
 		return
 	}
-	if vote != "up" && vote != "down" {
+	vote, ok := parseVote(form)
+	if !ok {
 		http.Error(w, "vote must be up or down", http.StatusBadRequest)
 		return
 	}
@@ -184,7 +186,7 @@ func (a *App) recordStoryVote(w http.ResponseWriter, r *http.Request, vote, next
 		a.fail(w, "record the Vote", err)
 		return
 	}
-	telemetry.EmitScore(r.Context(), a.Scores, telemetry.CategoricalScore(telemetry.StoryKey(id), telemetry.UserVoteScore, vote, firstVotedAt))
+	telemetry.EmitScore(r.Context(), a.Scores, telemetry.CategoricalScore(telemetry.StoryKey(id), telemetry.UserVoteScore, string(vote), firstVotedAt))
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
@@ -205,7 +207,7 @@ func (a *App) saveStorySettings(w http.ResponseWriter, r *http.Request) {
 	}
 	n, err := strconv.Atoi(r.PostFormValue("min_coverage"))
 	if err != nil || n < stories.DefaultMinCoverage || n > MaxMinCoverage {
-		http.Error(w, "minimum Coverage must be a whole number from 2 to 20", http.StatusBadRequest)
+		http.Error(w, fmt.Sprintf("minimum Coverage must be a whole number from %d to %d", stories.DefaultMinCoverage, MaxMinCoverage), http.StatusBadRequest)
 		return
 	}
 	if err := a.StorySettings.SetMinCoverage(r.Context(), n); err != nil {
@@ -238,7 +240,8 @@ func (a *App) saveHeadlineSettings(w http.ResponseWriter, r *http.Request) {
 	size, ok2 := field("headlines_size", 1, MaxHeadlinesSize)
 	perTag, ok3 := field("headlines_per_tag", 1, MaxHeadlinesPerTag)
 	if !ok1 || !ok2 || !ok3 {
-		http.Error(w, "Headlines need a minimum Coverage from 2 to 20, a size from 1 to 10 and a per-tag cap from 1 to 10", http.StatusBadRequest)
+		http.Error(w, fmt.Sprintf("Headlines need a minimum Coverage from %d to %d, a size from 1 to %d and a per-tag cap from 1 to %d",
+			stories.DefaultMinCoverage, MaxMinCoverage, MaxHeadlinesSize, MaxHeadlinesPerTag), http.StatusBadRequest)
 		return
 	}
 	rules := digestartifact.HeadlineRules{MinCoverage: minCoverage, Size: size, PerTag: perTag}

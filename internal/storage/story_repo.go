@@ -258,7 +258,7 @@ func (r *StoryRepo) OpenStory(ctx context.Context, id string) error {
 // VoteStory keeps the Story's one current Vote, as ExplicitFeedbackRepo does
 // an Article's.
 // It returns when the Story was first voted on.
-func (r *StoryRepo) VoteStory(ctx context.Context, id, vote string) (time.Time, error) {
+func (r *StoryRepo) VoteStory(ctx context.Context, id string, vote pwa.Vote) (time.Time, error) {
 	var createdAt time.Time
 	err := r.db.pool.QueryRow(ctx, `
 		INSERT INTO story_votes (story_id, vote)
@@ -266,7 +266,7 @@ func (r *StoryRepo) VoteStory(ctx context.Context, id, vote string) (time.Time, 
 		ON CONFLICT (story_id) DO UPDATE
 		SET vote = EXCLUDED.vote,
 		    updated_at = CASE WHEN story_votes.vote IS DISTINCT FROM EXCLUDED.vote THEN NOW() ELSE story_votes.updated_at END
-		RETURNING created_at`, id, vote).Scan(&createdAt)
+		RETURNING created_at`, id, string(vote)).Scan(&createdAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return time.Time{}, preferenceexport.ErrNotFound
 	}

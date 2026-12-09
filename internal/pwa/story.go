@@ -12,6 +12,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 	"github.com/felipeafreitas/agregado/internal/stories"
+	"github.com/felipeafreitas/agregado/internal/telemetry"
 	"github.com/felipeafreitas/agregado/internal/writeups"
 )
 
@@ -30,7 +31,9 @@ type Story struct {
 type Stories interface {
 	Story(ctx context.Context, id string) (Story, error)
 	OpenStory(ctx context.Context, id string) error
-	VoteStory(ctx context.Context, id, vote string) error
+	// VoteStory returns when the Story was first voted on, so a changed
+	// Vote replaces its Langfuse score.
+	VoteStory(ctx context.Context, id, vote string) (time.Time, error)
 }
 
 // StorySettings keeps the minimum Coverage for a Story and the rules that
@@ -172,7 +175,7 @@ func (a *App) recordStoryVote(w http.ResponseWriter, r *http.Request, vote, next
 		http.Error(w, "vote must be up or down", http.StatusBadRequest)
 		return
 	}
-	err := a.Stories.VoteStory(r.Context(), id, vote)
+	firstVotedAt, err := a.Stories.VoteStory(r.Context(), id, vote)
 	if errors.Is(err, preferenceexport.ErrNotFound) {
 		a.notFound(w)
 		return
@@ -181,6 +184,7 @@ func (a *App) recordStoryVote(w http.ResponseWriter, r *http.Request, vote, next
 		a.fail(w, "record the Vote", err)
 		return
 	}
+	telemetry.EmitScore(r.Context(), a.Scores, telemetry.CategoricalScore(telemetry.StoryKey(id), telemetry.UserVoteScore, vote, firstVotedAt))
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
@@ -195,6 +199,10 @@ func (a *App) minCoverage(ctx context.Context) int {
 }
 
 func (a *App) saveStorySettings(w http.ResponseWriter, r *http.Request) {
+	if a.StorySettings == nil {
+		http.Error(w, "Story settings are not available", http.StatusServiceUnavailable)
+		return
+	}
 	n, err := strconv.Atoi(r.PostFormValue("min_coverage"))
 	if err != nil || n < stories.DefaultMinCoverage || n > MaxMinCoverage {
 		http.Error(w, "minimum Coverage must be a whole number from 2 to 20", http.StatusBadRequest)
@@ -218,6 +226,10 @@ func (a *App) headlineRules(ctx context.Context) digestartifact.HeadlineRules {
 }
 
 func (a *App) saveHeadlineSettings(w http.ResponseWriter, r *http.Request) {
+	if a.StorySettings == nil {
+		http.Error(w, "Headlines settings are not available", http.StatusServiceUnavailable)
+		return
+	}
 	field := func(name string, min, max int) (int, bool) {
 		n, err := strconv.Atoi(r.PostFormValue(name))
 		return n, err == nil && n >= min && n <= max

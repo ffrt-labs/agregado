@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 
@@ -18,7 +19,7 @@ const writeUpSectionsKey = "writeup_sections"
 func (r *SettingsRepo) WriteUpSections(ctx context.Context) ([]string, error) {
 	var raw []byte
 	err := r.db.pool.QueryRow(ctx, `SELECT value FROM settings WHERE key = $1`, writeUpSectionsKey).Scan(&raw)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return writeups.DefaultSections, nil
 	}
 	if err != nil {

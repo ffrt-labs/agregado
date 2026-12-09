@@ -12,6 +12,11 @@ import (
 // ArticleIndexKey is the trace key of an Article's enrichment trace.
 func ArticleIndexKey(recordID string) string { return "article-index:" + recordID }
 
+// StoryKey is the trace key a Story's scores attach to. A Story has no
+// trace of its own: its Vote is one piece of evidence (CONTEXT.md: Vote),
+// never one per Article.
+func StoryKey(storyID string) string { return "story:" + storyID }
+
 // DigestKey is the trace key of a Digest trace. Use the date ID
 // ("20261030"), not the UUID the store returns after Save.
 func DigestKey(artifactID string) string { return "digest:" + artifactID }

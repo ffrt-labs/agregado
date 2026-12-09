@@ -12,6 +12,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 	"github.com/felipeafreitas/agregado/internal/sources"
 	"github.com/felipeafreitas/agregado/internal/stories"
+	"github.com/felipeafreitas/agregado/internal/telemetry"
 )
 
 const storyID = "9a1b2c3d-0a4d-4c8e-9a51-2b7f0e6d9c10"
@@ -20,6 +21,8 @@ type fakeStories struct {
 	stories map[string]Story
 	opened  map[string]bool
 	votes   map[string]string
+	// firstVoted is when each Story was first voted on.
+	firstVoted map[string]time.Time
 }
 
 func newFakeStories() *fakeStories {
@@ -28,7 +31,7 @@ func newFakeStories() *fakeStories {
 		{ArticleID: "a2", SourceID: "2", SourceTitle: "The New York Times", SourceType: sources.Outlet, Title: "German parliament passes heating law", CanonicalURL: "https://www.nytimes.com/b", Score: 4, Tags: []string{"politics"},
 			Summary: `{"kind":"news","claims":["The Bundestag passed the law."],"entities":[]}`},
 		{ArticleID: "a3", SourceID: "1", SourceTitle: "Deutsche Welle", SourceType: sources.Outlet, Title: "Was das Gesetz bedeutet", CanonicalURL: "https://www.dw.com/c", Score: 2, Tags: []string{"economy"}},
-	}}}, opened: map[string]bool{}, votes: map[string]string{}}
+	}}}, opened: map[string]bool{}, votes: map[string]string{}, firstVoted: map[string]time.Time{}}
 }
 
 func (f *fakeStories) Story(_ context.Context, id string) (Story, error) {
@@ -43,12 +46,15 @@ func (f *fakeStories) OpenStory(_ context.Context, id string) error {
 	f.opened[id] = true
 	return nil
 }
-func (f *fakeStories) VoteStory(_ context.Context, id, vote string) error {
+func (f *fakeStories) VoteStory(_ context.Context, id, vote string) (time.Time, error) {
 	if _, ok := f.stories[id]; !ok {
-		return preferenceexport.ErrNotFound
+		return time.Time{}, preferenceexport.ErrNotFound
 	}
 	f.votes[id] = vote
-	return nil
+	if _, ok := f.firstVoted[id]; !ok {
+		f.firstVoted[id] = time.Date(2026, 12, 9, 8, len(f.firstVoted), 0, 0, time.UTC)
+	}
+	return f.firstVoted[id], nil
 }
 
 type fakeStorySettings struct {
@@ -127,6 +133,38 @@ func TestVotingOnAStoryIsOneVoteNotOnePerArticle(t *testing.T) {
 	}
 	if body := f.serve(get("/stories/" + storyID)).Body.String(); !strings.Contains(body, `class="chosen" name="vote" value="up"`) {
 		t.Error("the Story page does not show the current Vote")
+	}
+}
+
+// A Story's Vote reaches Langfuse as an Article's does, once per Story,
+// on the Story's own trace key.
+func TestAStoryVoteIsSentAsAUserVoteScore(t *testing.T) {
+	f := newFixture()
+	f.serve(post("/stories/"+storyID+"/vote", url.Values{"vote": {"up"}}))
+	f.serve(get("/stories/" + storyID + "/vote/down"))
+	if len(f.scores.events) != 2 {
+		t.Fatalf("scores = %+v, want one per Vote", f.scores.events)
+	}
+	first, second := f.scores.events[0], f.scores.events[1]
+	if first.Name != telemetry.UserVoteScore || first.TraceKey != telemetry.StoryKey(storyID) || first.StringValue != "up" || second.StringValue != "down" {
+		t.Fatalf("scores = %+v", f.scores.events)
+	}
+	// The first Vote's time lets the second replace the first in Langfuse.
+	if !first.Timestamp.Equal(second.Timestamp) {
+		t.Fatalf("a changed Vote moved the score's time: %v then %v", first.Timestamp, second.Timestamp)
+	}
+}
+
+func TestStorySettingsAreUnavailableWithoutAStore(t *testing.T) {
+	f := newFixture()
+	f.storySettings = nil
+	for path, form := range map[string]url.Values{
+		"/settings/stories":   {"min_coverage": {"3"}},
+		"/settings/headlines": {"headlines_min_coverage": {"3"}, "headlines_size": {"5"}, "headlines_per_tag": {"2"}},
+	} {
+		if w := f.serve(post(path, form)); w.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s: status %d, want 503", path, w.Code)
+		}
 	}
 }
 

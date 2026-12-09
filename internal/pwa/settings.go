@@ -37,6 +37,8 @@ type settingsView struct {
 	Profile      string
 	ProfileError string
 	Versions     []versionRow
+	// MinCoverage is how many distinct Outlets or Roundups a Story needs.
+	MinCoverage int
 }
 
 var notices = map[string]string{
@@ -44,6 +46,7 @@ var notices = map[string]string{
 	"saved":     "PREFERENCES.md saved as a new version.",
 	"unchanged": "PREFERENCES.md is unchanged; no version added.",
 	"restored":  "Version restored; it is now current.",
+	"stories":   "Story settings saved.",
 }
 
 func (a *App) settings(w http.ResponseWriter, r *http.Request) {
@@ -70,6 +73,7 @@ func (a *App) settingsView(r *http.Request, edit string) (settingsView, error) {
 		view.Sources = append(view.Sources, sourceRow{Source: s, Types: sources.Types})
 	}
 	view.Counts = countLine(sources.Count(list))
+	view.MinCoverage = a.minCoverage(ctx)
 
 	view.Profile = edit
 	if edit == "" {

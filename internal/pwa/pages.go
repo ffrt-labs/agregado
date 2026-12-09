@@ -23,6 +23,9 @@ type itemView struct {
 	Score           int
 	Exploration     bool
 	Claims          []string
+	// IsStory items link to their Story page and show their Coverage.
+	IsStory  bool
+	Coverage int
 }
 
 type editionView struct {
@@ -47,7 +50,8 @@ func (a *App) edition(w http.ResponseWriter, r *http.Request) {
 			view.Items = append(view.Items, itemView{
 				ID: item.ID, Title: item.Title, Host: digestartifact.Host(item.CanonicalURL, item.Author),
 				Tags: item.Topics, Score: item.Score, Exploration: item.Exploration,
-				Claims: digestartifact.Claims(item.Summary),
+				Claims:  digestartifact.Claims(item.Summary),
+				IsStory: item.IsStory(), Coverage: item.Coverage,
 			})
 		}
 	}

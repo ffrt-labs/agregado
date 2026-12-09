@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -24,10 +25,30 @@ const articleID = "3f2b8c1e-0a4d-4c8e-9a51-2b7f0e6d9c10"
 type fakeEditions struct {
 	artifact digestartifact.Artifact
 	found    bool
+	// past are persisted Editions, in any order.
+	past []digestartifact.Artifact
 }
 
 func (f *fakeEditions) Latest(context.Context) (digestartifact.Artifact, bool, error) {
 	return f.artifact, f.found, nil
+}
+
+func (f *fakeEditions) Find(_ context.Context, day time.Time) (digestartifact.Artifact, bool, error) {
+	for _, a := range f.past {
+		if a.Date.Equal(day) {
+			return a, true, nil
+		}
+	}
+	return digestartifact.Artifact{}, false, nil
+}
+
+func (f *fakeEditions) List(context.Context) ([]EditionEntry, error) {
+	var out []EditionEntry
+	for _, a := range f.past {
+		out = append(out, EditionEntry{Date: a.Date, Subject: a.Subject, SelectedCount: a.SelectedCount})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Date.After(out[j].Date) })
+	return out, nil
 }
 
 type fakeArticles map[string]Article
@@ -131,6 +152,8 @@ type fixture struct {
 	writeUps      fakeWriteUps
 	sections      *fakeSections
 	threads       fakeThreads
+	read          fakeReadState
+	search        *fakeSearch
 }
 
 func newFixture() *fixture {
@@ -156,6 +179,10 @@ func newFixture() *fixture {
 }
 
 func (f *fixture) serve(r *http.Request) *httptest.ResponseRecorder {
+	var searcher Searcher
+	if f.search != nil {
+		searcher = f.search
+	}
 	var feeds Feeds
 	if f.feeds != nil {
 		feeds = f.feeds
@@ -175,6 +202,8 @@ func (f *fixture) serve(r *http.Request) *httptest.ResponseRecorder {
 		WriteUps:      f.writeUps,
 		Sections:      f.sections,
 		Threads:       f.threads,
+		ReadState:     f.read,
+		Search:        searcher,
 	})
 	router := chi.NewRouter()
 	app.Register(router)

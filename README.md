@@ -21,7 +21,7 @@ it is one component of a larger Reader workflow:
   Index. It builds immutable Digest artifacts and records Opens and explicit
   votes.
 - **The PWA** (`internal/pwa`, ADR-0013) is Agregado's reading surface: the
-  current Edition, each Article's page (which records the Open and takes
+  current Edition and past ones with search, each Article's page (which records the Open and takes
   Votes), and Settings for Source types and the PREFERENCES.md editor
   (ADR-0015). It is server-rendered Go with a web app manifest and a service
   worker, so it installs on a phone and the current Edition reads offline.
@@ -53,6 +53,8 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET /api/private/preferences/signals` | n8n | `X-Enrichment-Secret` |
 | `GET`/`PUT /api/private/preferences`, `POST /api/private/preferences/regenerate` | n8n | `X-Enrichment-Secret` |
 | `GET /` | PWA | the current Edition (the newest Digest) |
+| `GET /editions`, `GET /e/{date}` | PWA | past Editions by date, each rendered from its stored selection like today's |
+| `GET /search?q=` | PWA | search past Editions' Stories and Articles (never Bookmarks); records no Open |
 | `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
 | `GET /e/{date}/s/{id}`, `POST /e/{date}/s/{id}/vote` | Digest link, PWA | a Story's page in one Edition: the Write-up that Edition's email quoted and its Thread up to then; records the Story's first Open; its one Vote |
 | `GET /e/{date}/s/{id}/vote/{up\|down}` | Digest link | records or replaces the Story's Vote, then shows the Edition's page |
@@ -460,6 +462,58 @@ before it; an unrelated Story on the same topic gets a `false` row in
 `continuation_verdicts` and no link; rebuilding the same date makes no new
 `continuation` generation.
 
+### Operator steps for Search and past Editions (#258)
+
+**Past Editions.** `/editions` lists every persisted Digest, newest first;
+`/e/{date}` renders one from its stored `selection`, exactly like today's
+Edition (no recompute, no model call). Editions saved before Stories show
+only their Articles. Every page's header links to them and has a search box.
+
+**Search** (`/search?q=`) covers only what reached you: the Stories and
+Articles of persisted Editions' `selection`, each once, at its newest
+Edition. Bookmarks are never searched (CONTEXT.md: "Retrieval is preserved,
+not built"): nothing reads the Bookmarker. A query is matched two ways and
+the two rankings are fused (reciprocal rank fusion, 20 results):
+
+1. **Semantic.** The query is embedded once, on the same embedding route as
+   Articles (`AI_EMBEDDING_MODEL`, with its fallback), and compared only with
+   `article_embeddings`/`story_embeddings` of the model that served the
+   query. A Story is as near as its own embedding or its nearest member
+   Article's, so Stories from before `story_embeddings` are found too. One
+   embedding call per search: a few neurons on Workers AI. If the route
+   served the query from its fallback model, only vectors of that model are
+   compared, which are usually none: the page then relies on keywords.
+2. **Keyword.** Postgres full text: Article titles and claims, and the
+   Edition's own headlines and ledes, with the `simple` configuration
+   (content is multilingual); Write-ups with `english`. Migration `000034`
+   adds the GIN indexes and the two immutable functions they use.
+
+Without an embedding route, or when the query cannot be embedded (quota
+spent), search is keyword only and the page says so. Results link to the
+Story's page in its Edition (`/e/{date}/s/{id}`) or the Article's page.
+
+**Read state** carries across Editions: an item opened from any Edition's
+page (`article_index.opened_at`, `stories.opened_at`) is shown dimmed on
+every Edition page and in search results.
+
+**Offline.** The service worker (cache `agregado-v2`, bumped because every
+page's header changed) keeps `/editions` and each visited `/e/{date}` page,
+and a visited past Edition pre-caches its own Story and Article pages, so it
+reads offline once visited. Search always needs the server.
+
+Nothing to configure. After deploying, reload the PWA once so the new
+worker takes over.
+
+Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
+for 000034; `EXPLAIN` a keyword search and see `article_index_search_idx`
+used once `article_index` is large enough to prefer it; search a paraphrase
+of a week-old Story (other words than its headline, e.g. "the port workers'
+walkout" for "Dockers strike in Rotterdam") and find it in the top results,
+linking to its Edition's page; a word only in a Write-up finds its Story;
+open a past Edition, go offline (airplane mode), reload it and open one of
+its Stories; an Article opened from today's Edition shows dimmed on the past
+Edition that also had it.
+
 The Go code in pull requests is checked by `.github/workflows/ci.yml` (`go build`,
 `go vet`, `go test` on a GitHub-hosted runner; `evals/` and `email-worker/` are
 not covered); its job, **Go build, vet and test**, is
@@ -518,6 +572,7 @@ agregado/
 │   ├── stories/           # Stories: embedding, same-event matching, Coverage rules
 │   ├── threads/           # Threads: the earlier Story a new Story continues
 │   ├── writeups/          # Write-ups: each Story's cited summary per Edition
+│   ├── search/            # Search over past Editions: semantic + keyword, fused
 │   ├── preferences/       # Stored PREFERENCES.md versions and regeneration
 │   ├── preferenceexport/  # Preference signal export and Open recording
 │   ├── ingestion/fetch/   # Article fetcher + readable-text extraction

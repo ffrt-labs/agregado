@@ -20,6 +20,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 	"github.com/felipeafreitas/agregado/internal/preferences"
 	"github.com/felipeafreitas/agregado/internal/pwa"
+	"github.com/felipeafreitas/agregado/internal/search"
 	"github.com/felipeafreitas/agregado/internal/sources"
 	"github.com/felipeafreitas/agregado/internal/storage"
 	"github.com/felipeafreitas/agregado/internal/stories"
@@ -163,6 +164,15 @@ func main() {
 		feeds = sources.MinifluxFeeds{Client: minifluxClient}
 	}
 	explicitFeedbackRepo := storage.NewExplicitFeedbackRepo(db)
+	// Search over past Editions (#258): the query is embedded on the same
+	// embedding route as Articles, and compared only with vectors of the
+	// model that served it. Without an embedding route it is keyword only.
+	searchRepo := storage.NewSearchRepo(db)
+	var queryEmbedder search.Embedder
+	if router.Embeds() {
+		queryEmbedder = storyModel{provider}
+	}
+	searchService := search.NewService(searchRepo, queryEmbedder, search.Config{})
 	web := pwa.New(pwa.Deps{
 		Editions:    storage.NewDigestArtifactRepo(db),
 		Articles:    articleIndexRepo,
@@ -178,8 +188,10 @@ func main() {
 		WriteUps:      writeUpRepo,
 		Sections:      storage.NewSettingsRepo(db),
 		Threads:       threadRepo,
+		ReadState:     searchRepo,
+		Search:        searchService,
 	})
-	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil)
+	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil, "semantic_search", queryEmbedder != nil)
 
 	server := api.NewServer(db, articleIndexHandler, digestArtifactHandler, preferenceExportHandler, articleIndexOpenHandler, preferencesHandler, scores, web.Register)
 

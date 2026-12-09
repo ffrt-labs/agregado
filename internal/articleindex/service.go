@@ -108,6 +108,7 @@ type Service struct {
 	preferences Preferences
 	tracer      trace.Tracer
 	scores      telemetry.ScoreSink
+	completed   Completed
 }
 
 // Option configures an optional Service seam.
@@ -245,7 +246,33 @@ func (s *Service) enrich(ctx context.Context, record Record, request Request, ch
 	}
 
 	record.Summary, record.Tags, record.Score, record.Status = summary, []string{tag}, score, Complete
-	return record, s.store.Complete(ctx, record)
+	if err := s.store.Complete(ctx, record); err != nil {
+		return record, err
+	}
+	s.handOn(ctx, record)
+	return record, nil
+}
+
+// Completed is told about each newly completed Article: Stories embed and
+// match it (#253). It runs after the Article is saved, so its failure only
+// leaves the Article out of a Story; it never fails the Article.
+type Completed interface {
+	Completed(ctx context.Context, record Record) error
+}
+
+// WithCompleted hands every newly completed Article to c.
+func WithCompleted(c Completed) Option {
+	return func(s *Service) { s.completed = c }
+}
+
+func (s *Service) handOn(ctx context.Context, record Record) {
+	if s.completed == nil {
+		return
+	}
+	if err := s.completed.Completed(ctx, record); err != nil {
+		slog.Warn("articleindex: Story matching failed; the Article stays complete", "component", "articleindex",
+			"article_id", record.ID, "err", err)
+	}
 }
 
 // summarize never fails the Article: a model error or unusable JSON degrades to

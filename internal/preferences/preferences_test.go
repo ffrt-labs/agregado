@@ -2,6 +2,7 @@ package preferences
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -142,6 +143,28 @@ func TestRegenerateStoresValidOutput(t *testing.T) {
 	}
 	if store.sources[len(store.sources)-1] != SourceRegenerated || !strings.Contains(result.Profile, "Homelab networking") {
 		t.Fatalf("stored %q from %q", result.Profile, store.sources)
+	}
+}
+
+// n8n describes a nightly change from the result alone (#252): it no longer
+// holds the profile it had before.
+func TestRegenerateReturnsThePreviousProfileSoAChangeCanBeDescribed(t *testing.T) {
+	store := &fakeStore{versions: []string{Normalize(seed)}}
+	rewriter := &fakeRewriter{output: strings.Replace(seed, "- Go and Postgres internals", "- Rust", 1)}
+	h := NewHandler("secret", NewService(store, fakeSignals{{Title: "x", Vote: "up"}}, rewriter))
+	r := httptest.NewRequest(http.MethodPost, "/api/private/preferences/regenerate", nil)
+	r.Header.Set("X-Enrichment-Secret", "secret")
+	w := httptest.NewRecorder()
+	h.Regenerate(w, r)
+	var body struct {
+		Profile, Previous string
+		Changed           bool
+	}
+	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if !body.Changed || body.Previous != Normalize(seed) || !strings.Contains(body.Profile, "- Rust") {
+		t.Fatalf("body = %+v", body)
 	}
 }
 

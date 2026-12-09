@@ -9,8 +9,8 @@ import (
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 )
 
-// Source records who wrote a stored version: the reader through the Doc, or
-// the nightly regeneration.
+// Source records who wrote a stored version: the reader in the PWA (or a
+// scripted PUT), or the nightly regeneration.
 const (
 	SourceManual      = "manual"
 	SourceRegenerated = "regenerated"
@@ -77,10 +77,13 @@ func (s *Service) Replace(ctx context.Context, text string) (string, bool, error
 	return valid, changed, err
 }
 
+// Result is a regeneration's outcome. Previous is the profile it started
+// from, so n8n can describe a change without holding the profile itself.
 type Result struct {
-	Profile string `json:"profile"`
-	Changed bool   `json:"changed"`
-	Signals int    `json:"signals"`
+	Profile  string `json:"profile"`
+	Previous string `json:"previous"`
+	Changed  bool   `json:"changed"`
+	Signals  int    `json:"signals"`
 }
 
 // Regenerate rewrites the accepted profile from the Reader's evidence. With no
@@ -97,7 +100,7 @@ func (s *Service) Regenerate(ctx context.Context) (Result, error) {
 		return Result{}, fmt.Errorf("load signals: %w", err)
 	}
 	if len(signals) == 0 {
-		return Result{Profile: current}, nil
+		return Result{Profile: current, Previous: current}, nil
 	}
 
 	signals = boundSignals(signals)
@@ -113,7 +116,7 @@ func (s *Service) Regenerate(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Profile: valid, Changed: changed, Signals: len(signals)}, nil
+	return Result{Profile: valid, Previous: current, Changed: changed, Signals: len(signals)}, nil
 }
 
 // boundSignals keeps every vote before any Open, then the newest Opens, up to

@@ -89,7 +89,12 @@ func (a *App) Register(r chi.Router) {
 	r.Get("/static/icon-192.png", serveFile(static, "icon-192.png", "image/png", "public, max-age=86400"))
 	r.Get("/static/icon-512.png", serveFile(static, "icon-512.png", "image/png", "public, max-age=86400"))
 
-	r.Get("/", a.edition)
+	r.Group(func(r chi.Router) {
+		r.Use(sameOrigin)
+		r.Get("/", a.edition)
+		r.Get("/articles/{id}", a.article)
+		r.Post("/articles/{id}/vote", a.vote)
+	})
 }
 
 func serveFile(fsys fs.FS, name, contentType, cacheControl string) http.HandlerFunc {

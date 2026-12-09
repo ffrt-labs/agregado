@@ -65,8 +65,8 @@ func TestHandlerRendersTheDigestEmailFromStoredArticles(t *testing.T) {
 		}
 	}
 	for _, link := range []string{
-		`href="https://agregado.example/r/a1"`, `href="https://agregado.example/f/a1/up"`, `href="https://agregado.example/f/a1/down"`,
-		`href="https://agregado.example/r/c3"`, `href="https://agregado.example/f/c3/up"`, `href="https://agregado.example/f/c3/down"`,
+		`href="https://agregado.example/articles/a1"`, `href="https://agregado.example/f/a1/up"`, `href="https://agregado.example/f/a1/down"`,
+		`href="https://agregado.example/articles/c3"`, `href="https://agregado.example/f/c3/up"`, `href="https://agregado.example/f/c3/down"`,
 	} {
 		if !strings.Contains(artifact.HTML, link) {
 			t.Errorf("html lacks %s", link)
@@ -74,7 +74,7 @@ func TestHandlerRendersTheDigestEmailFromStoredArticles(t *testing.T) {
 	}
 	for _, want := range []string{
 		"2 of 4 stories cleared the bar",
-		"01 [AI · data · analysis · 5/5 · alpha.example]\nAlpha <rises>\n- Alpha claim one.\n- Alpha claim two.\nRead: https://agregado.example/r/a1\n▲ https://agregado.example/f/a1/up\n▼ https://agregado.example/f/a1/down",
+		"01 [AI · data · analysis · 5/5 · alpha.example]\nAlpha <rises>\n- Alpha claim one.\n- Alpha claim two.\nRead: https://agregado.example/articles/a1\n▲ https://agregado.example/f/a1/up\n▼ https://agregado.example/f/a1/down",
 		"02 EXPLORATION [1/5 · gamma.example]\nGamma\n- Gamma lead sentence.",
 	} {
 		if !strings.Contains(artifact.Text, want) {

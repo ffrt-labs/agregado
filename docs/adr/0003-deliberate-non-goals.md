@@ -208,7 +208,11 @@ Settled in the Kite-inspired roadmap grilling (see
 A Source typed **Roundup** (see `CONTEXT.md`) has each item in an issue become
 its own Article, so a roundup's mentions can be grouped by event with Outlets'
 reporting. A newsletter that is one author's essay is typed **Voice** and still
-arrives as one Article per issue. This is now planned work, not yet built.
+arrives as one Article per issue. Built in #254: Enrichment splits a Roundup's
+issue with one model call (`roundup_split`), each item is an Article keyed
+`<issue URL>#<n>` that records the URL it links to, and the issue row stays
+only as the split's claim. The Bridge still serves one entry per issue
+(ADR-0007).
 
 ## Consequences
 

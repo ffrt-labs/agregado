@@ -2,6 +2,7 @@ package articleindex
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,13 +13,16 @@ import (
 
 type fakeStore struct {
 	records map[string]Record
+	// issues are the Roundup issues completed with CompleteIssue, by id.
+	issues []string
+	failed map[string]string
 }
 
 func (s *fakeStore) Create(ctx context.Context, record Record) (Record, bool, error) {
 	if existing, ok := s.records[record.CanonicalURL]; ok {
 		return existing, false, nil
 	}
-	record.ID = "index-1"
+	record.ID = fmt.Sprintf("index-%d", len(s.records)+1)
 	record.Status = Processing
 	s.records[record.CanonicalURL] = record
 	return record, true, nil
@@ -29,7 +33,18 @@ func (s *fakeStore) Complete(ctx context.Context, record Record) error {
 	return nil
 }
 
-func (s *fakeStore) Fail(ctx context.Context, id string, reason string) error { return nil }
+func (s *fakeStore) CompleteIssue(ctx context.Context, id string) error {
+	s.issues = append(s.issues, id)
+	return nil
+}
+
+func (s *fakeStore) Fail(ctx context.Context, id string, reason string) error {
+	if s.failed == nil {
+		s.failed = map[string]string{}
+	}
+	s.failed[id] = reason
+	return nil
+}
 
 type fakeFetcher struct {
 	calls int

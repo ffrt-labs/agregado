@@ -1,7 +1,7 @@
 // Package preferences owns PREFERENCES.md: the preference profile a Score is
-// judged against. The accepted profile lives in Agregado's own database; n8n
-// hands it over from the authoritative Google Doc through a private endpoint
-// (ADR-0009), so no file or bind mount is involved.
+// judged against. Every accepted version lives in Agregado's own database,
+// the only copy; it is edited in the PWA's Settings (ADR-0015), so no file or
+// bind mount is involved.
 package preferences
 
 import (
@@ -15,8 +15,9 @@ import (
 const MaxBytes = 8 * 1024
 
 // Sections are the H2 headings a profile must contain, each exactly once and
-// holding only bullet points. Headings and bullets are what survives the
-// Google Docs Markdown round-trip; anything richer is rejected.
+// holding only bullet points. The shape dates from the Google Docs Markdown
+// round-trip (ADR-0010) and stays so every stored version keeps validating;
+// anything richer is rejected.
 var Sections = []string{"Topics I want", "Topics I skip", "Sources I trust", "Kinds of articles I skip"}
 
 const title = "# PREFERENCES"
@@ -25,9 +26,9 @@ const title = "# PREFERENCES"
 // document as guidance but never reach a model.
 const examplePrefix = "(example:"
 
-// Normalize canonicalizes line endings and drops the trailing spaces Google
-// Docs appends to list items, so an unchanged Doc normalizes identically on
-// every export.
+// Normalize canonicalizes line endings and drops trailing spaces (Google
+// Docs appended them to list items; a phone keyboard can too), so an
+// unchanged profile normalizes identically on every save.
 func Normalize(text string) string {
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	for i, line := range lines {

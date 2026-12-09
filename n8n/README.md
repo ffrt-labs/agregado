@@ -6,9 +6,8 @@ Four workflows live here, all in this repo per
 Worker's D1/R2 stores; Article enrichment (#144), which reacts to Miniflux's
 `new_entries` webhook and calls Agregado's enrichment API; and Daily digest
 (#145), which on a schedule fetches Agregado's persisted Digest artifact and
-sends it as email; and Preferences sync (#191, ADR-0010), which every night
-hands the PREFERENCES Google Doc to Agregado, has Agregado regenerate it from
-the reader's votes and Opens, and writes the result back to the Doc. Bridge spec:
+sends it as email; and Preferences sync (#191, ADR-0015), which every night
+has Agregado regenerate PREFERENCES.md from the reader's votes and Opens. Bridge spec:
 [`docs/newsletter-ingestion-resend-n8n-plan.md`](../docs/newsletter-ingestion-resend-n8n-plan.md).
 
 - `src/` — all three workflows' logic as plain CommonJS modules (Svix/Miniflux
@@ -134,37 +133,29 @@ workflow for that date after fixing the cause regenerates it instead of
 re-sending the empty one. The alert claim is keyed on the date, so an empty
 Digest and a send failure on the same day notify once between them.
 
-## Preferences sync: flow (#191)
+## Preferences sync: flow (#191, reduced in #252)
 
 ```
 Schedule (30 6 * * * Europe/Berlin) → Build requests
-  → Export Doc (Drive export as text/markdown)
-  → Store profile (PUT /api/private/preferences)
   → Regenerate (POST /api/private/preferences/regenerate)
   → Describe change → [ends here when nothing changed]
-  → Write Doc (Drive media upload of text/markdown into the same Doc)
   → Notify change (BRIDGE_ALERT_URL: the bullets added and removed)
-any HTTP node's error output → Describe failure → Notify failure → Fail execution
+Regenerate's error output → Describe failure → Notify failure → Fail execution
 ```
 
-The Google Doc is the authoritative copy and the only place the profile is
-edited (ADR-0010). Agregado stores each accepted version in its own database
-and never talks to Google. No file and no host path are involved.
+PREFERENCES.md is edited in Agregado's PWA (Settings) and lives only in
+Agregado's database (ADR-0015). This workflow is only the nightly schedule:
+it neither reads nor writes Google, and Agregado still schedules nothing.
 
-- `Store profile` runs before `Regenerate`, so a hand edit made on the phone
-  takes effect even when the regeneration fails. If the Doc is malformed
-  (wrong headings, a table, prose inside a section, over 8 KiB), Agregado
-  answers `400` with the reason and the alert says to fix the Doc. Scoring
-  keeps the last accepted version.
 - `Regenerate` makes no model call when there is no evidence. Output that
   fails Agregado's validation is rejected (`502`), and the accepted profile
   stays in place.
-- A changed profile replaces the Doc's content automatically, with no review
-  step. `Notify change` lists the bullets added and removed, and the Doc's
-  version history is the rollback. An unchanged profile writes nothing, so
-  the Doc gains no revision.
-- The run is daily and starts at 06:30, so a hand edit takes effect by the
-  next morning's Articles. To apply one sooner, run the workflow manually.
+- A changed profile becomes current with no review step. Agregado returns the
+  profile it replaced (`previous`), so `Notify change` lists the bullets added
+  and removed; restoring an earlier version in the PWA's Settings is the
+  rollback.
+- A hand edit in the PWA takes effect at once; it needs no run of this
+  workflow.
 
 ## Configuration (n8n)
 
@@ -241,18 +232,10 @@ n8n owns the digest's schedule: the schedule node's cron expression
 schedules or sends a digest (#85); change the cron in
 `scripts/build-daily-digest.js` and run `npm run build`.
 
-Environment on the n8n container, preferences sync (#191) — shares
-`AGREGADO_BASE_URL`, `ENRICHMENT_SECRET` and `BRIDGE_ALERT_URL` with the
-workflows above:
-
-| Variable | Purpose |
-|---|---|
-| `PREFERENCES_DOC_ID` | the PREFERENCES Google Doc's file ID (the part of its URL after `/d/`) |
-
-Credentials to select after import: a **Google Drive OAuth2** credential on
-`Export Doc` and `Write Doc`, with the default full Drive scope. `drive.file`
-only reaches files n8n itself created. Publish the Google Cloud OAuth app to
-"In production"; in "Testing" Google expires its refresh token after 7 days.
+Environment on the n8n container, preferences sync (#191): it uses only
+`AGREGADO_BASE_URL`, `ENRICHMENT_SECRET` and `BRIDGE_ALERT_URL`, shared with
+the workflows above. Since #252 it has no Google credential and no
+`PREFERENCES_DOC_ID`.
 No Cloudflare credential: this workflow does not use the D1 alert claim, because
 it runs once a day.
 

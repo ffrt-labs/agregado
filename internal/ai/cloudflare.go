@@ -444,19 +444,52 @@ func (p *CloudflareProvider) Score(ctx context.Context, title, content string, t
 	return parseScore(result)
 }
 
+// PreferenceScore is an Article's Score and whether it matches a topic the
+// reader skips (Skipped, #255). A low Score means "not for me"; Skipped means
+// "keep it away from me".
+type PreferenceScore struct {
+	Score   int  `json:"score"`
+	Skipped bool `json:"skipped"`
+}
+
 // ScoreWithPreferences scores a Reader Article against the accepted
 // PREFERENCES.md verbatim. It is separate from the legacy topic-weight scorer
 // because preference scoring belongs to Agregado, not shared enrichment code.
-func (p *CloudflareProvider) ScoreWithPreferences(ctx context.Context, title, content, preferences string) (int, error) {
+func (p *CloudflareProvider) ScoreWithPreferences(ctx context.Context, title, content, preferences string) (PreferenceScore, error) {
 	result, err := p.completeTemplate(ctx, OpPreferenceScore, map[string]string{
 		"preferences": preferences,
 		"title":       title,
 		"content":     textutil.Clean(content, p.maxContentChars),
 	}, shortAnswerOptions)
 	if err != nil {
-		return 0, err
+		return PreferenceScore{}, err
 	}
-	return parseScore(result)
+	return parsePreferenceScore(result)
+}
+
+// parsePreferenceScore reads {"score":n,"skipped":bool}. The prompt lives in
+// Langfuse (ADR-0011), so until its JSON version is promoted the old version's
+// bare digit still arrives; it reads as not skipped.
+func parsePreferenceScore(result string) (PreferenceScore, error) {
+	body := extractJSON(result)
+	if !strings.HasPrefix(body, "{") {
+		score, err := parseScore(body)
+		return PreferenceScore{Score: score}, err
+	}
+	var answer struct {
+		Score   *int `json:"score"`
+		Skipped bool `json:"skipped"`
+	}
+	if err := json.Unmarshal([]byte(body), &answer); err != nil {
+		return PreferenceScore{}, fmt.Errorf("decode preference score: %w", err)
+	}
+	if answer.Score == nil {
+		return PreferenceScore{}, fmt.Errorf("preference score has no score")
+	}
+	if *answer.Score < 1 || *answer.Score > 5 {
+		return PreferenceScore{}, fmt.Errorf("score out of range: %d", *answer.Score)
+	}
+	return PreferenceScore{Score: *answer.Score, Skipped: answer.Skipped}, nil
 }
 
 // preferenceRegenOptions leave room for the whole profile (preferences.MaxBytes

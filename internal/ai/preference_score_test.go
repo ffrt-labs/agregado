@@ -85,8 +85,42 @@ func (r scoreRun) score(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScoreWithPreferences() error = %v", err)
 	}
-	if got != 4 {
-		t.Fatalf("ScoreWithPreferences() = %d, want 4", got)
+	if got != (PreferenceScore{Score: 4}) {
+		t.Fatalf("ScoreWithPreferences() = %+v, want 4, not skipped", got)
+	}
+}
+
+func TestScoreReadsTheSkippedFlagFromAJSONAnswer(t *testing.T) {
+	for _, tc := range []struct {
+		name, answer string
+		want         PreferenceScore
+	}{
+		{"skipped", `{"score":1,"skipped":true}`, PreferenceScore{Score: 1, Skipped: true}},
+		{"not skipped", `{"score":5,"skipped":false}`, PreferenceScore{Score: 5}},
+		{"fenced", "```json\n{\"score\":2,\"skipped\":true}\n```", PreferenceScore{Score: 2, Skipped: true}},
+		{"no skipped field", `{"score":3}`, PreferenceScore{Score: 3}},
+		// The prompt lives in Langfuse: until the new version is promoted the
+		// old one still answers a bare digit, which means not skipped.
+		{"old bare digit", "3", PreferenceScore{Score: 3}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := newRun(t, nil)
+			run.stub.answer = tc.answer
+			got, err := run.provider.ScoreWithPreferences(context.Background(), "t", "c", "p")
+			if err != nil || got != tc.want {
+				t.Fatalf("ScoreWithPreferences(%q) = %+v, %v, want %+v", tc.answer, got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestScoreRejectsAnUnusableAnswer(t *testing.T) {
+	for _, answer := range []string{`{"score":7,"skipped":false}`, `{"skipped":true}`, "maybe", "0"} {
+		run := newRun(t, nil)
+		run.stub.answer = answer
+		if got, err := run.provider.ScoreWithPreferences(context.Background(), "t", "c", "p"); err == nil {
+			t.Fatalf("ScoreWithPreferences(%q) = %+v, want an error", answer, got)
+		}
 	}
 }
 

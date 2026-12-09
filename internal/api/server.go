@@ -22,7 +22,7 @@ type Server struct {
 	httpServer *http.Server
 }
 
-func NewServer(db *storage.DB, articleIndexHandler *articleindex.Handler, digestArtifactHandler *digestartifact.Handler, preferenceExportHandler *preferenceexport.Handler, articleIndexOpenHandler *preferenceexport.OpenHandler, preferencesHandler *preferences.Handler, scores telemetry.ScoreSink) *Server {
+func NewServer(db *storage.DB, articleIndexHandler *articleindex.Handler, digestArtifactHandler *digestartifact.Handler, preferenceExportHandler *preferenceexport.Handler, articleIndexOpenHandler *preferenceexport.OpenHandler, preferencesHandler *preferences.Handler, scores telemetry.ScoreSink, web func(chi.Router)) *Server {
 	r := chi.NewRouter()
 	r.Use(
 		middleware.RequestID,
@@ -68,6 +68,12 @@ func NewServer(db *storage.DB, articleIndexHandler *articleindex.Handler, digest
 		r.Get("/r/{id}", articlesHandler.Open)
 	}
 	r.Get("/f/{id}/{vote}", explicitFeedbackHandler.Handle)
+
+	// The PWA (#252): Edition, Article pages, Settings, manifest and service
+	// worker. Tailnet-only like /r and /f (ADR-0008).
+	if web != nil {
+		web(r)
+	}
 
 	return s
 }

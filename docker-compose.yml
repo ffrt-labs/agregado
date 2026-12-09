@@ -1,6 +1,8 @@
 services:
   db:
-    image: postgres:16-alpine
+    # pgvector for Stories (#253). Swapping from postgres:16-alpine needs the
+    # supervised steps in README "Stories and pgvector" (backup, REINDEX).
+    image: pgvector/pgvector:pg16
     container_name: agregado-db
     restart: always
     shm_size: 128mb
@@ -51,6 +53,14 @@ services:
       CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN}
       AI_MODEL: ${AI_MODEL}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL}
+      AI_OPERATION_MODELS: ${AI_OPERATION_MODELS}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      STORY_MAX_DISTANCE: ${STORY_MAX_DISTANCE}
+      STORY_NEIGHBOURS: ${STORY_NEIGHBOURS}
 
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY}

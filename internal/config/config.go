@@ -53,11 +53,30 @@ type Karakeep struct {
 	Timeout time.Duration `env:"KARAKEEP_TIMEOUT" envDefault:"30s"`
 }
 
+// AI is the provider-agnostic model layer (#253, internal/ai.Router). Each
+// route is "provider:model", optionally "|provider:model" for a fallback used
+// when the primary is rate-limited or out of quota; a bare model id is
+// Workers AI's. Providers: cloudflare, openrouter, anthropic (chat only), and
+// openai (any OpenAI-compatible endpoint at OPENAI_BASE_URL). A provider is
+// usable once its credentials are set; boot fails if a route names one that
+// is not.
 type AI struct {
 	Provider            string `env:"AI_PROVIDER" envDefault:"cloudflare"`
 	CloudflareAccountID string `env:"CLOUDFLARE_ACCOUNT_ID"`
 	CloudflareAPIToken  string `env:"CLOUDFLARE_API_TOKEN"`
-	Model               string `env:"AI_MODEL" envDefault:"@cf/google/gemma-4-26b-a4b-it"`
+	// Model is the default route of every chat operation.
+	Model string `env:"AI_MODEL" envDefault:"@cf/google/gemma-4-26b-a4b-it"`
+	// EmbeddingModel is the embedding route for Stories. Vectors of
+	// different models are never compared, so changing it starts a fresh
+	// embedding space (README: "Stories and pgvector").
+	EmbeddingModel string `env:"AI_EMBEDDING_MODEL" envDefault:"@cf/baai/bge-m3"`
+	// OperationModels overrides the route per operation:
+	// "same_event=openrouter:x|cloudflare:y;digest_select=anthropic:z".
+	OperationModels  string `env:"AI_OPERATION_MODELS"`
+	OpenRouterAPIKey string `env:"OPENROUTER_API_KEY"`
+	AnthropicAPIKey  string `env:"ANTHROPIC_API_KEY"`
+	OpenAIBaseURL    string `env:"OPENAI_BASE_URL"`
+	OpenAIAPIKey     string `env:"OPENAI_API_KEY"`
 	// RequestTimeout bounds a single AI call. Digest compute makes several
 	// calls back to back under one overall budget, so this caps how much of
 	// that budget one slow call can consume. 90s, not 30s: agregado#145's
@@ -110,7 +129,18 @@ type Miniflux struct {
 	APIKey string `env:"AGREGADO_MINIFLUX_API_KEY"`
 }
 
+// Stories tunes same-event matching (#253, internal/stories). The minimum
+// Coverage for a Story is a reader setting in the PWA, not configuration.
+type Stories struct {
+	// MaxDistance is the cosine distance beyond which a neighbour is not
+	// worth a same-event call.
+	MaxDistance float64 `env:"STORY_MAX_DISTANCE" envDefault:"0.45"`
+	// Neighbours caps the same-event calls per Article.
+	Neighbours int `env:"STORY_NEIGHBOURS" envDefault:"5"`
+}
+
 type Config struct {
+	Stories Stories
 	Langfuse
 	Database
 	Http

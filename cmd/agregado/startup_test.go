@@ -16,12 +16,15 @@ import (
 // bad rename away from being one, so the test treats "not on this list" as
 // "must not appear in the log".
 var safeFields = map[string]bool{
-	"Http.Port":      true,
-	"AI.Model":       true,
-	"Logging.Level":  true,
-	"Logging.Format": true,
-	"Database.Host":  true,
-	"Database.Port":  true,
+	"Http.Port": true,
+	"AI.Model":  true,
+	// Routes name providers and models, never keys.
+	"AI.EmbeddingModel":  true,
+	"AI.OperationModels": true,
+	"Logging.Level":      true,
+	"Logging.Format":     true,
+	"Database.Host":      true,
+	"Database.Port":      true,
 }
 
 // bootLines is every log line boot emits from config, keyed by message. Adding

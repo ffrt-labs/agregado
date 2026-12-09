@@ -166,14 +166,13 @@ func (s *Service) earlier(ctx context.Context, storyID string, day time.Time) (*
 // continues answers from the verdict cache, else asks the judge and caches
 // the answer. A failed call is not cached.
 func (s *Service) continues(ctx context.Context, storyID string, newer Report, c Earlier) (bool, error) {
-	if yes, found, err := s.store.Verdict(ctx, storyID, c.StoryID); err != nil || found {
-		return yes, err
-	}
-	yes, err := s.judge.Continues(ctx, EarlierReport(c), newer)
-	if err != nil {
-		return false, fmt.Errorf("continuation: %w", err)
-	}
-	return yes, s.store.SaveVerdict(ctx, storyID, c.StoryID, yes)
+	return stories.Judged(ctx, s.store, storyID, c.StoryID, func(ctx context.Context) (bool, error) {
+		yes, err := s.judge.Continues(ctx, EarlierReport(c), newer)
+		if err != nil {
+			return false, fmt.Errorf("continuation: %w", err)
+		}
+		return yes, nil
+	})
 }
 
 // NewerReport is the new Story as its headline Article tells it.

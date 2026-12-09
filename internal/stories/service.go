@@ -199,14 +199,13 @@ func (s *Service) sameEvent(ctx context.Context, id string, report Report, c Can
 	if b < a {
 		a, b = b, a
 	}
-	if same, found, err := s.store.Verdict(ctx, a, b); err != nil || found {
-		return same, err
-	}
-	same, err := s.judge.SameEvent(ctx, report, Report{Title: c.Title, Summary: c.Summary, Published: published(c.PublishedAt)})
-	if err != nil {
-		return false, fmt.Errorf("same event: %w", err)
-	}
-	return same, s.store.SaveVerdict(ctx, a, b, same)
+	return Judged(ctx, s.store, a, b, func(ctx context.Context) (bool, error) {
+		same, err := s.judge.SameEvent(ctx, report, Report{Title: c.Title, Summary: c.Summary, Published: published(c.PublishedAt)})
+		if err != nil {
+			return false, fmt.Errorf("same event: %w", err)
+		}
+		return same, nil
+	})
 }
 
 func published(t *time.Time) string {

@@ -57,12 +57,17 @@ func (p *CloudflareProvider) SameEvent(ctx context.Context, a, b EventReport) (b
 	if err != nil {
 		return false, err
 	}
-	answer := strings.ToLower(strings.Trim(strings.TrimSpace(result), ".!\"'"))
-	switch answer {
+	return yesNo(OpSameEvent, result)
+}
+
+// yesNo reads a judge's one-word answer (same_event, continuation), loose
+// about case, spaces and a trailing full stop. Anything else is an error.
+func yesNo(op, answer string) (bool, error) {
+	switch strings.ToLower(strings.Trim(strings.TrimSpace(answer), ".!\"'")) {
 	case "yes":
 		return true, nil
 	case "no":
 		return false, nil
 	}
-	return false, fmt.Errorf("same_event: answer %q is neither yes nor no", result)
+	return false, fmt.Errorf("%s: answer %q is neither yes nor no", op, answer)
 }

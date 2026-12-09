@@ -77,6 +77,15 @@ const (
 	SectionForYou    = "for_you"
 )
 
+// SectionLabel is a section's name as the reader sees it. An item saved
+// before Headlines, or a Story in no Digest, has no section: For you.
+func SectionLabel(section string) string {
+	if section == SectionHeadlines {
+		return "Headlines"
+	}
+	return "For you"
+}
+
 // InHeadlines reports whether the item is a Headline rather than For you.
 func (i Item) InHeadlines() bool { return i.Section == SectionHeadlines }
 

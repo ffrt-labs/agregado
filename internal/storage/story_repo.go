@@ -273,16 +273,6 @@ func (r *StoryRepo) VoteStory(ctx context.Context, id, vote string) (time.Time, 
 	return createdAt, err
 }
 
-// sectionLabel names, for the evidence line, the Digest section a Story was
-// last in (#255). A Story in no Digest, or in one saved before Headlines,
-// reads as For you.
-func sectionLabel(section string) string {
-	if section == digestartifact.SectionHeadlines {
-		return "Headlines"
-	}
-	return "For you"
-}
-
 // Signals is each opened or voted Story once: one piece of evidence with its
 // headline, tag, Sources and Coverage, never one per member Article.
 func (r *StoryRepo) Signals(ctx context.Context) ([]preferenceexport.Signal, error) {
@@ -307,7 +297,7 @@ func (r *StoryRepo) Signals(ctx context.Context) ([]preferenceexport.Signal, err
 			rows.Close()
 			return nil, err
 		}
-		s.Kind, s.Section = preferenceexport.KindStory, sectionLabel(section)
+		s.Kind, s.Section = preferenceexport.KindStory, digestartifact.SectionLabel(section)
 		signals = append(signals, s)
 		ids = append(ids, s.StoryID)
 	}
@@ -363,76 +353,4 @@ func (r *StoryRepo) WindowStories(ctx context.Context, since, until time.Time) (
 		out = append(out, digestartifact.WindowStory{ID: id, Members: members[id]})
 	}
 	return out, nil
-}
-
-// SettingsRepo keeps the reader's settings (settings, 000029).
-type SettingsRepo struct{ db *DB }
-
-func NewSettingsRepo(db *DB) *SettingsRepo { return &SettingsRepo{db: db} }
-
-const minCoverageKey = "story_min_coverage"
-
-// MinCoverage is the minimum Coverage for a Story, the default when unset.
-func (r *SettingsRepo) MinCoverage(ctx context.Context) (int, error) {
-	var n int
-	err := r.db.pool.QueryRow(ctx, `SELECT (value #>> '{}')::int FROM settings WHERE key = $1`, minCoverageKey).Scan(&n)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return stories.DefaultMinCoverage, nil
-	}
-	return n, err
-}
-
-func (r *SettingsRepo) SetMinCoverage(ctx context.Context, n int) error {
-	_, err := r.db.pool.Exec(ctx, `
-		INSERT INTO settings (key, value) VALUES ($1, to_jsonb($2::int))
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, minCoverageKey, n)
-	return err
-}
-
-// The Headlines settings (#255), each its own key; a missing key reads 0,
-// which digestartifact.HeadlineRules takes as its default.
-const (
-	headlinesMinCoverageKey = "headlines_min_coverage"
-	headlinesSizeKey        = "headlines_size"
-	headlinesPerTagKey      = "headlines_per_tag"
-)
-
-// HeadlineRules are the stored Headlines settings, defaults where unset.
-func (r *SettingsRepo) HeadlineRules(ctx context.Context) (digestartifact.HeadlineRules, error) {
-	rows, err := r.db.pool.Query(ctx, `SELECT key, (value #>> '{}')::int FROM settings WHERE key = ANY($1::text[])`,
-		[]string{headlinesMinCoverageKey, headlinesSizeKey, headlinesPerTagKey})
-	if err != nil {
-		return digestartifact.HeadlineRules{}, err
-	}
-	defer rows.Close()
-	var rules digestartifact.HeadlineRules
-	for rows.Next() {
-		var key string
-		var n int
-		if err := rows.Scan(&key, &n); err != nil {
-			return digestartifact.HeadlineRules{}, err
-		}
-		switch key {
-		case headlinesMinCoverageKey:
-			rules.MinCoverage = n
-		case headlinesSizeKey:
-			rules.Size = n
-		case headlinesPerTagKey:
-			rules.PerTag = n
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return digestartifact.HeadlineRules{}, err
-	}
-	return rules.OrDefaults(), nil
-}
-
-// SetHeadlineRules stores all three Headlines settings at once.
-func (r *SettingsRepo) SetHeadlineRules(ctx context.Context, rules digestartifact.HeadlineRules) error {
-	_, err := r.db.pool.Exec(ctx, `
-		INSERT INTO settings (key, value)
-		VALUES ($1, to_jsonb($2::int)), ($3, to_jsonb($4::int)), ($5, to_jsonb($6::int))
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-		headlinesMinCoverageKey, rules.MinCoverage, headlinesSizeKey, rules.Size, headlinesPerTagKey, rules.PerTag)
-	return err
 }

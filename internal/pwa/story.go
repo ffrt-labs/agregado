@@ -55,7 +55,10 @@ type storyView struct {
 	Score          int
 	Claims         []string
 	Groups         []storyGroup
-	Vote           string
+	// AlsoCovered are the Roundups whose items only link to a report the
+	// page already shows.
+	AlsoCovered []string
+	Vote        string
 }
 
 // story shows a Story: headline, Coverage, its Articles grouped by Source
@@ -83,21 +86,30 @@ func (a *App) story(w http.ResponseWriter, r *http.Request) {
 			logWarn("record Story Open", id, err)
 		}
 	}
-	headline := stories.Headline(story.Members)
+	reporting, echoes := stories.Echoes(story.Members)
+	headline := stories.Headline(reporting)
 	view := storyView{
 		ID: id, Title: headline.Title, Tag: stories.Tag(story.Members),
 		Coverage: stories.Coverage(story.Members), Score: stories.Score(story.Members),
 		Claims: digestartifact.Claims(headline.Summary), Vote: story.Vote,
 	}
-	for _, g := range stories.BySource(story.Members) {
+	shown := map[string]bool{}
+	for _, g := range stories.BySource(reporting) {
 		group := storyGroup{Title: g.Title}
 		if group.Title == "" {
 			group.Title = "Source " + g.SourceID
 		}
+		shown[group.Title] = true
 		for _, m := range g.Articles {
 			group.Articles = append(group.Articles, storyArticle{ID: m.ArticleID, Title: m.Title, Host: digestartifact.Host(m.CanonicalURL, m.Author)})
 		}
 		view.Groups = append(view.Groups, group)
+	}
+	for _, title := range stories.SourceTitles(echoes) {
+		if !shown[title] {
+			shown[title] = true
+			view.AlsoCovered = append(view.AlsoCovered, title)
+		}
 	}
 	a.render(w, http.StatusOK, "story.html", view)
 }

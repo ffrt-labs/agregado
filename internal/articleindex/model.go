@@ -12,7 +12,7 @@ type CloudflareModel struct {
 	provider interface {
 		SummarizeArticle(context.Context, string, string) (string, error)
 		CategorizeChecked(context.Context, string, string) (string, bool, error)
-		ScoreWithPreferences(context.Context, string, string, string) (int, error)
+		ScoreWithPreferences(context.Context, string, string, string) (ai.PreferenceScore, error)
 		SplitRoundup(context.Context, string, string) ([]ai.RoundupItem, error)
 	}
 }
@@ -28,7 +28,7 @@ func (m *CloudflareModel) Summarize(ctx context.Context, title, content string) 
 func (m *CloudflareModel) Categorize(ctx context.Context, title, content string) (string, bool, error) {
 	return m.provider.CategorizeChecked(ctx, title, content)
 }
-func (m *CloudflareModel) Score(ctx context.Context, title, content, preferences string) (int, error) {
+func (m *CloudflareModel) Score(ctx context.Context, title, content, preferences string) (ai.PreferenceScore, error) {
 	return m.provider.ScoreWithPreferences(ctx, title, content, preferences)
 }
 

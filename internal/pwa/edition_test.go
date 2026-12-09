@@ -54,6 +54,34 @@ func TestTheEditionListsTheLatestDigestsItemsLinkingToTheirArticlePages(t *testi
 	}
 }
 
+func TestTheEditionShowsHeadlinesThenForYou(t *testing.T) {
+	f := newFixture()
+	artifact := edition()
+	headline := digestartifact.Item{Candidate: digestartifact.Candidate{Article: digestartifact.Article{
+		ID: "summit", Kind: digestartifact.KindStory, Title: "Leaders meet", Coverage: 4, Score: 4, Topics: []string{"politics"},
+	}}, Section: digestartifact.SectionHeadlines, MatchesInterests: true}
+	artifact.Items = append([]digestartifact.Item{headline}, artifact.Items...)
+	f.editions.artifact, f.editions.found = artifact, true
+	body := f.serve(get("/")).Body.String()
+	order := []string{"Headlines", `href="/stories/summit"`, "Matches your interests", "For you", `href="/articles/` + articleID + `"`}
+	at := -1
+	for _, want := range order {
+		i := strings.Index(body, want)
+		if i <= at {
+			t.Fatalf("Edition: want %q after the previous of %v:\n%s", want, order, body)
+		}
+		at = i
+	}
+}
+
+func TestAnEditionWithoutHeadlinesShowsNoHeadlinesHeading(t *testing.T) {
+	f := newFixture()
+	f.editions.artifact, f.editions.found = edition(), true
+	if body := f.serve(get("/")).Body.String(); strings.Contains(body, "Headlines") {
+		t.Fatalf("an Edition without Headlines shows the heading:\n%s", body)
+	}
+}
+
 func TestBeforeAnyDigestTheEditionSaysSo(t *testing.T) {
 	w := newFixture().serve(get("/"))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "No Edition yet") {

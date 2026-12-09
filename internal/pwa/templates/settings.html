@@ -60,10 +60,14 @@
   {{end}}
 </table>
 
-<h2>Headlines and tags</h2>
-<p class="muted">These arrive with Headlines in a later phase.</p>
-<table>
-  <tr><td>Headlines threshold (Coverage a Story needs)</td><td><input type="number" disabled placeholder="later"></td></tr>
-  <tr><td>Tag cap (Headlines items per tag)</td><td><input type="number" disabled placeholder="later"></td></tr>
-</table>
+<h2 id="headlines">Headlines</h2>
+<p class="muted">The Digest opens with the Stories your Sources covered most widely, picked by Coverage, not taste. Stories on topics you skip never make it. Quiet days get fewer, never padding.</p>
+<form method="post" action="/settings/headlines">
+  <table>
+    <tr><td><label for="headlines_min_coverage">Minimum Coverage for a Headline</label></td><td><input type="number" id="headlines_min_coverage" name="headlines_min_coverage" min="2" max="20" value="{{.Headlines.MinCoverage}}"></td></tr>
+    <tr><td><label for="headlines_size">Most Headlines in a Digest</label></td><td><input type="number" id="headlines_size" name="headlines_size" min="1" max="10" value="{{.Headlines.Size}}"></td></tr>
+    <tr><td><label for="headlines_per_tag">Most Headlines per tag</label></td><td><input type="number" id="headlines_per_tag" name="headlines_per_tag" min="1" max="10" value="{{.Headlines.PerTag}}"></td></tr>
+  </table>
+  <div class="actions"><button>Save</button></div>
+</form>
 {{template "foot"}}

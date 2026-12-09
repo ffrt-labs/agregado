@@ -30,6 +30,6 @@ OPERATIONS = {
         name="preference_score",
         variables=frozenset({"preferences", "title", "content"}),
         max_completion_tokens=32,
-        evaluators=(preference_score.score_parses, preference_score.score_agrees),
+        evaluators=(preference_score.score_parses, preference_score.score_agrees, preference_score.skipped_agrees),
     ),
 }

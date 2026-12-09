@@ -51,11 +51,21 @@ func (f *fakeStories) VoteStory(_ context.Context, id, vote string) error {
 	return nil
 }
 
-type fakeStorySettings struct{ min int }
+type fakeStorySettings struct {
+	min       int
+	headlines digestartifact.HeadlineRules
+}
 
 func (f *fakeStorySettings) MinCoverage(context.Context) (int, error) { return f.min, nil }
 func (f *fakeStorySettings) SetMinCoverage(_ context.Context, n int) error {
 	f.min = n
+	return nil
+}
+func (f *fakeStorySettings) HeadlineRules(context.Context) (digestartifact.HeadlineRules, error) {
+	return f.headlines.OrDefaults(), nil
+}
+func (f *fakeStorySettings) SetHeadlineRules(_ context.Context, rules digestartifact.HeadlineRules) error {
+	f.headlines = rules
 	return nil
 }
 
@@ -173,6 +183,35 @@ func TestSettingsExposeTheMinimumCoverageForAStory(t *testing.T) {
 	for _, bad := range []string{"1", "0", "x", "100"} {
 		if w := f.serve(post("/settings/stories", url.Values{"min_coverage": {bad}})); w.Code != http.StatusBadRequest {
 			t.Errorf("min_coverage %q: status %d", bad, w.Code)
+		}
+	}
+}
+
+func TestSettingsExposeTheHeadlinesRules(t *testing.T) {
+	f := newFixture()
+	body := f.serve(get("/settings")).Body.String()
+	for _, want := range []string{
+		`name="headlines_min_coverage" min="2" max="20" value="3"`,
+		`name="headlines_size" min="1" max="10" value="5"`,
+		`name="headlines_per_tag" min="1" max="10" value="2"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("Settings miss %s (the defaults):\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "disabled") {
+		t.Error("the Headlines settings are still disabled placeholders")
+	}
+	form := url.Values{"headlines_min_coverage": {"4"}, "headlines_size": {"3"}, "headlines_per_tag": {"1"}}
+	w := f.serve(post("/settings/headlines", form))
+	if want := (digestartifact.HeadlineRules{MinCoverage: 4, Size: 3, PerTag: 1}); w.Code != http.StatusSeeOther || f.storySettings.headlines != want {
+		t.Fatalf("status %d, rules %+v, want 303 and %+v", w.Code, f.storySettings.headlines, want)
+	}
+	for field, bad := range map[string]string{"headlines_min_coverage": "1", "headlines_size": "0", "headlines_per_tag": "11"} {
+		form := url.Values{"headlines_min_coverage": {"3"}, "headlines_size": {"5"}, "headlines_per_tag": {"2"}}
+		form.Set(field, bad)
+		if w := f.serve(post("/settings/headlines", form)); w.Code != http.StatusBadRequest {
+			t.Errorf("%s %q: status %d, want 400", field, bad, w.Code)
 		}
 	}
 }

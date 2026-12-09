@@ -4,7 +4,7 @@ annotation on the dataset item."""
 
 import pytest
 
-from agregado_evals.preference_score import score_agrees, score_parses
+from agregado_evals.preference_score import score_agrees, score_parses, skipped_agrees
 
 
 def output(text, finish_reason="stop"):
@@ -65,3 +65,52 @@ def test_an_unparsable_answer_disagrees_with_the_annotation():
 @pytest.mark.parametrize("label", [None, {}, "", "n/a", 9, True, {"summary": "x"}])
 def test_an_item_without_a_usable_annotation_gets_no_agreement_score(label):
     assert score_agrees(input={}, output=output("4"), expected_output=label) == []
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ('{"score":4,"skipped":true}', 1),
+        ('{"score": 2, "skipped": false}', 1),
+        ('```json\n{"score":5,"skipped":false}\n```', 1),
+        ('{"score":3}', 1),
+        ('{"score":9,"skipped":false}', 0),
+        ('{"skipped":true}', 0),
+        ('{"score":"4","skipped":true}', 0),
+        ('{"score":4,', 0),
+    ],
+)
+def test_score_parses_accepts_the_json_answer_with_the_skipped_flag(text, expected):
+    # #255: preference_score answers {"score":n,"skipped":bool}; the bare
+    # digit of the previous prompt version still parses (as not skipped).
+    assert score_parses(input={}, output=output(text), expected_output=None).value == expected
+
+
+def test_score_agrees_reads_the_score_out_of_a_json_answer():
+    evaluation = score_agrees(input={}, output=output('{"score":4,"skipped":false}'), expected_output=4)
+
+    assert evaluation.value == 1
+
+
+@pytest.mark.parametrize(
+    "text, label, expected",
+    [
+        ('{"score":1,"skipped":true}', {"score": 1, "skipped": True}, 1),
+        ('{"score":1,"skipped":false}', {"score": 1, "skipped": True}, 0),
+        ('{"score":1,"skipped":false}', {"skipped": False}, 1),
+        ("1", {"score": 1, "skipped": False}, 1),  # bare digit means not skipped
+        ("1", {"score": 1, "skipped": True}, 0),
+        ("nope", {"skipped": True}, 0),
+    ],
+)
+def test_skipped_agrees_compares_the_flag_with_the_annotation(text, label, expected):
+    evaluation = skipped_agrees(input={}, output=output(text), expected_output=label)
+
+    assert evaluation.name == "skipped_agrees"
+    assert evaluation.data_type == "BOOLEAN"
+    assert evaluation.value == expected
+
+
+@pytest.mark.parametrize("label", [None, 4, {"score": 4}, {"skipped": "yes"}])
+def test_an_item_without_a_skipped_label_gets_no_skipped_agreement(label):
+    assert skipped_agrees(input={}, output=output('{"score":4,"skipped":true}'), expected_output=label) == []

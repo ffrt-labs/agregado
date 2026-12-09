@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -44,7 +45,7 @@ func (r *StoryRepo) SourceType(ctx context.Context, sourceID string) (sources.Ty
 	}
 	var typ string
 	err := r.db.pool.QueryRow(ctx, `SELECT type FROM source_types WHERE source_id = $1`, sourceID).Scan(&typ)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
 	return sources.Type(typ), err
@@ -123,7 +124,7 @@ func (r *StoryRepo) Linked(ctx context.Context, articleID string, links []string
 func (r *StoryRepo) Verdict(ctx context.Context, a, b string) (bool, bool, error) {
 	var same bool
 	err := r.db.pool.QueryRow(ctx, `SELECT same FROM same_event_verdicts WHERE article_a = $1 AND article_b = $2`, a, b).Scan(&same)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return false, false, nil
 	}
 	return same, err == nil, err
@@ -151,7 +152,7 @@ func (r *StoryRepo) Join(ctx context.Context, articleID, neighbourID string) (st
 	err = tx.QueryRow(ctx, `
 		SELECT story_id FROM story_articles WHERE article_index_id IN ($1, $2)
 		ORDER BY (article_index_id = $1) DESC LIMIT 1`, neighbourID, articleID).Scan(&storyID)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		err = tx.QueryRow(ctx, `INSERT INTO stories DEFAULT VALUES RETURNING id`).Scan(&storyID)
 	}
 	if err != nil {
@@ -234,7 +235,7 @@ func (r *StoryRepo) Story(ctx context.Context, id string) (pwa.Story, error) {
 	story := pwa.Story{ID: id}
 	err := r.db.pool.QueryRow(ctx, `
 		SELECT COALESCE(f.vote, '') FROM stories s LEFT JOIN story_votes f ON f.story_id = s.id WHERE s.id = $1`, id).Scan(&story.Vote)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return pwa.Story{}, preferenceexport.ErrNotFound
 	}
 	if err != nil {
@@ -256,17 +257,20 @@ func (r *StoryRepo) OpenStory(ctx context.Context, id string) error {
 
 // VoteStory keeps the Story's one current Vote, as ExplicitFeedbackRepo does
 // an Article's.
-func (r *StoryRepo) VoteStory(ctx context.Context, id, vote string) error {
-	tag, err := r.db.pool.Exec(ctx, `
+// It returns when the Story was first voted on.
+func (r *StoryRepo) VoteStory(ctx context.Context, id, vote string) (time.Time, error) {
+	var createdAt time.Time
+	err := r.db.pool.QueryRow(ctx, `
 		INSERT INTO story_votes (story_id, vote)
 		SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM stories WHERE id = $1)
 		ON CONFLICT (story_id) DO UPDATE
 		SET vote = EXCLUDED.vote,
-		    updated_at = CASE WHEN story_votes.vote IS DISTINCT FROM EXCLUDED.vote THEN NOW() ELSE story_votes.updated_at END`, id, vote)
-	if err == nil && tag.RowsAffected() == 0 {
-		return preferenceexport.ErrNotFound
+		    updated_at = CASE WHEN story_votes.vote IS DISTINCT FROM EXCLUDED.vote THEN NOW() ELSE story_votes.updated_at END
+		RETURNING created_at`, id, vote).Scan(&createdAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, preferenceexport.ErrNotFound
 	}
-	return err
+	return createdAt, err
 }
 
 // sectionLabel names, for the evidence line, the Digest section a Story was
@@ -372,7 +376,7 @@ const minCoverageKey = "story_min_coverage"
 func (r *SettingsRepo) MinCoverage(ctx context.Context) (int, error) {
 	var n int
 	err := r.db.pool.QueryRow(ctx, `SELECT (value #>> '{}')::int FROM settings WHERE key = $1`, minCoverageKey).Scan(&n)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return stories.DefaultMinCoverage, nil
 	}
 	return n, err

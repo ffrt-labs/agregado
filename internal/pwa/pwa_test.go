@@ -187,6 +187,10 @@ func (f *fixture) serve(r *http.Request) *httptest.ResponseRecorder {
 	if f.feeds != nil {
 		feeds = f.feeds
 	}
+	var storySettings StorySettings
+	if f.storySettings != nil {
+		storySettings = f.storySettings
+	}
 	app := New(Deps{
 		Editions:    f.editions,
 		Articles:    f.articles,
@@ -198,7 +202,7 @@ func (f *fixture) serve(r *http.Request) *httptest.ResponseRecorder {
 		Scores:      f.scores,
 
 		Stories:       f.stories,
-		StorySettings: f.storySettings,
+		StorySettings: storySettings,
 		WriteUps:      f.writeUps,
 		Sections:      f.sections,
 		Threads:       f.threads,

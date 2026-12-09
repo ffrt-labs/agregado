@@ -15,14 +15,32 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 
+	"github.com/felipeafreitas/agregado/internal/stories"
 	"github.com/felipeafreitas/agregado/internal/telemetry"
 )
 
+// Article is a For you candidate: an Article, or a Story (Kind "story")
+// standing in for its member Articles. It is persisted as JSON in
+// digest_artifacts.selection, so the Story fields are omitted when empty and
+// an Article saved before Stories reads back unchanged.
 type Article struct {
 	ID, CanonicalURL, Title, Summary, Source, Author string
 	Score                                            int
 	Topics                                           []string
+	// Kind is KindStory for a Story; "" for an Article.
+	Kind string `json:",omitempty"`
+	// Coverage is how many distinct Sources reported a Story.
+	Coverage int `json:",omitempty"`
+	// Sources are a Story's Source titles, headline's first.
+	Sources []string `json:",omitempty"`
 }
+
+// KindStory marks a Story candidate.
+const KindStory = "story"
+
+// IsStory reports whether a is a Story rather than an Article.
+func (a Article) IsStory() bool { return a.Kind == KindStory }
+
 type Candidate struct {
 	Article
 	Exploration bool
@@ -53,9 +71,21 @@ type Artifact struct {
 
 // Pool is the Articles whose Enrichment completed in [Since, Until): Since is
 // the previous persisted Digest's WindowEnd, bounded by the fallback lookback.
+//
+// Stories are the event clusters with a member enriched in the window, each
+// with all its members. Those with at least MinCoverage Sources (0 means
+// stories.DefaultMinCoverage) are Stories: they replace their members.
 type Pool struct {
 	Since, Until time.Time
 	Articles     []Article
+	Stories      []StoryCluster
+	MinCoverage  int
+}
+
+// StoryCluster is Articles found to report one event (internal/stories).
+type StoryCluster struct {
+	ID      string
+	Members []stories.Member
 }
 
 // FallbackLookback bounds the candidate window when there is no previous
@@ -167,7 +197,7 @@ func (s *Service) compute(ctx context.Context, span trace.Span, day time.Time) (
 	if err != nil {
 		return Artifact{}, false, err
 	}
-	candidates := uniqueAndDiverse(pool.Articles, s.floor, s.max)
+	candidates := uniqueAndDiverse(withStories(pool), s.floor, s.max)
 	candidateIDs := make([]string, len(candidates.items))
 	for i, c := range candidates.items {
 		candidateIDs[i] = c.ID
@@ -230,6 +260,9 @@ func (s *Service) scoreSelected(ctx context.Context, candidates []Candidate, dig
 		chosen[item.ID] = true
 	}
 	for _, c := range candidates {
+		if c.IsStory() {
+			continue // a Story has no trace of its own
+		}
 		score := telemetry.BooleanScore(telemetry.ArticleIndexKey(c.ID), SelectedScore, chosen[c.ID], digest.Date)
 		telemetry.EmitScore(ctx, s.scores, score)
 	}
@@ -249,8 +282,12 @@ func uniqueAndDiverse(articles []Article, floor, max int) prepared {
 	seen := map[string]bool{}
 	unique := make([]Article, 0, len(articles))
 	for _, a := range articles {
-		if a.CanonicalURL != "" && !seen[a.CanonicalURL] {
-			seen[a.CanonicalURL] = true
+		key := a.CanonicalURL
+		if a.IsStory() {
+			key = "story:" + a.ID
+		}
+		if key != "" && !seen[key] {
+			seen[key] = true
 			unique = append(unique, a)
 		}
 	}
@@ -304,10 +341,62 @@ func diverse(articles []Article, limit int) []Candidate {
 	return out
 }
 
+// withStories is the For you pool: each Story as one candidate, ahead of
+// the Articles that are not in one (#232's dedupe). A cluster short of the
+// minimum Coverage is no Story, and its Articles stay candidates alone.
+func withStories(pool Pool) []Article {
+	minCoverage := pool.MinCoverage
+	if minCoverage <= 0 {
+		minCoverage = stories.DefaultMinCoverage
+	}
+	candidates := storyCandidates(pool.Stories, minCoverage)
+	inStory := map[string]bool{}
+	for _, c := range pool.Stories {
+		if stories.IsStory(c.Members, minCoverage) {
+			for _, m := range c.Members {
+				inStory[m.ArticleID] = true
+			}
+		}
+	}
+	for _, a := range pool.Articles {
+		if !inStory[a.ID] {
+			candidates = append(candidates, a)
+		}
+	}
+	return candidates
+}
+
+// storyCandidates turns the clusters that are Stories into candidates. The
+// headline Article lends its title and Summary until Write-ups exist. Each
+// Story is its own diversity key, so Stories never penalise each other.
+func storyCandidates(clusters []StoryCluster, minCoverage int) []Article {
+	var out []Article
+	for _, c := range clusters {
+		if !stories.IsStory(c.Members, minCoverage) {
+			continue
+		}
+		headline := stories.Headline(c.Members)
+		var topics []string
+		if tag := stories.Tag(c.Members); tag != "" {
+			topics = []string{tag}
+		}
+		out = append(out, Article{
+			ID: c.ID, Kind: KindStory, Title: headline.Title, Summary: headline.Summary, Author: headline.Author,
+			Source: "story:" + c.ID, Score: stories.Score(c.Members), Topics: topics,
+			Coverage: stories.Coverage(c.Members), Sources: stories.SourceTitles(c.Members),
+		})
+	}
+	return out
+}
+
 // item links the Article to its PWA page, which records the Open (#252).
 // Vote links stay GET links an email can carry; old Digests' /r/{id} links
 // keep working.
 func (s *Service) item(c Candidate) Item {
+	if c.IsStory() {
+		page := s.baseURL + "/stories/" + c.ID
+		return Item{Candidate: c, ReadURL: page, UpvoteURL: page + "/vote/up", DownvoteURL: page + "/vote/down"}
+	}
 	return Item{Candidate: c, ReadURL: s.baseURL + "/articles/" + c.ID, UpvoteURL: s.baseURL + "/f/" + c.ID + "/up", DownvoteURL: s.baseURL + "/f/" + c.ID + "/down"}
 }
 func emptyReason(a Artifact) string {

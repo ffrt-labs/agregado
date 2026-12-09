@@ -12,6 +12,8 @@ import (
 
 type memoryStore struct {
 	articles     []Article
+	stories      []StoryCluster
+	minCoverage  int
 	artifacts    map[string]Artifact
 	since, until time.Time
 	lookback     time.Duration
@@ -19,7 +21,7 @@ type memoryStore struct {
 
 func (s *memoryStore) Candidates(_ context.Context, _ time.Time, lookback time.Duration) (Pool, error) {
 	s.lookback = lookback
-	return Pool{Since: s.since, Until: s.until, Articles: s.articles}, nil
+	return Pool{Since: s.since, Until: s.until, Articles: s.articles, Stories: s.stories, MinCoverage: s.minCoverage}, nil
 }
 func (s *memoryStore) Find(_ context.Context, day time.Time) (Artifact, bool, error) {
 	a, ok := s.artifacts[day.Format("2006-01-02")]

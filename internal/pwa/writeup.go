@@ -98,7 +98,7 @@ func (a *App) editionStory(w http.ResponseWriter, r *http.Request) {
 			writeUp = &saved
 		}
 	}
-	a.showStory(w, r, id, writeUp, digestartifact.EditionStoryPath(day, id))
+	a.showStory(w, r, id, writeUp, digestartifact.EditionStoryPath(day, id), day)
 }
 
 func editionStoryParams(r *http.Request) (time.Time, string, bool) {
@@ -126,19 +126,20 @@ func (a *App) voteEditionStoryLink(w http.ResponseWriter, r *http.Request) {
 	a.recordStoryVote(w, r, vote, digestartifact.EditionStoryPath(day, id)+"?voted="+vote)
 }
 
-// latestWriteUp is the Story's newest Write-up, for its undated page.
-func (a *App) latestWriteUp(ctx context.Context, id string) *writeups.WriteUp {
+// latestWriteUp is the Story's newest Write-up and its Edition's date, for
+// its undated page; nil and the zero date for none.
+func (a *App) latestWriteUp(ctx context.Context, id string) (*writeups.WriteUp, time.Time) {
 	if a.WriteUps == nil {
-		return nil
+		return nil, time.Time{}
 	}
-	w, _, found, err := a.WriteUps.LatestWriteUp(ctx, id)
+	w, day, found, err := a.WriteUps.LatestWriteUp(ctx, id)
 	if err != nil {
 		slog.Warn("pwa: load the latest Write-up failed", "component", "pwa", "story_id", id, "err", err)
 	}
 	if err != nil || !found {
-		return nil
+		return nil, time.Time{}
 	}
-	return &w
+	return &w, day
 }
 
 // sections are the reader's chosen sections, every one when unset.

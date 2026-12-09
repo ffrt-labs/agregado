@@ -47,22 +47,43 @@ const (
 	maxInputChars   = 48000
 )
 
-// Builder writes the Write-ups of one Edition.
-type Builder struct {
-	model  Model
-	reader ContentReader
-	store  Store
-	cfg    Config
+// Threads finds the earlier Story a Story continues (internal/threads),
+// nil for none.
+type Threads interface {
+	Previous(ctx context.Context, day time.Time, s Story) (*Previous, error)
 }
 
-func NewBuilder(model Model, reader ContentReader, store Store, cfg Config) *Builder {
+// Option configures an optional Builder seam.
+type Option func(*Builder)
+
+// WithThreads writes a Story that continues an earlier one from that
+// Story's Write-up too, so it tells what is new (#257). Without it no
+// Story is in a Thread.
+func WithThreads(t Threads) Option {
+	return func(b *Builder) { b.threads = t }
+}
+
+// Builder writes the Write-ups of one Edition.
+type Builder struct {
+	model   Model
+	reader  ContentReader
+	store   Store
+	threads Threads
+	cfg     Config
+}
+
+func NewBuilder(model Model, reader ContentReader, store Store, cfg Config, opts ...Option) *Builder {
 	if cfg.Concurrency <= 0 {
 		cfg.Concurrency = DefaultConcurrency
 	}
 	if cfg.Budget <= 0 {
 		cfg.Budget = DefaultBudget
 	}
-	return &Builder{model: model, reader: reader, store: store, cfg: cfg}
+	b := &Builder{model: model, reader: reader, store: store, cfg: cfg}
+	for _, opt := range opts {
+		opt(b)
+	}
+	return b
 }
 
 // Build gives every Story a Write-up for day, in the order given (the
@@ -122,6 +143,7 @@ func (b *Builder) Build(ctx context.Context, day time.Time, list []Story) (map[s
 
 func (b *Builder) write(ctx context.Context, day time.Time, s Story) (WriteUp, error) {
 	in := b.input(ctx, s)
+	in.Previous = b.previous(ctx, day, s)
 	draft, err := b.model.WriteUp(ctx, in)
 	if err != nil {
 		return WriteUp{}, err
@@ -130,7 +152,25 @@ func (b *Builder) write(ctx context.Context, day time.Time, s Story) (WriteUp, e
 	if err != nil {
 		return WriteUp{}, err
 	}
+	if p := in.Previous; p != nil {
+		w.UpdateTo = &ThreadLink{StoryID: p.StoryID, Date: p.Date.Format("2006-01-02")}
+	}
 	return b.store.SaveWriteUp(ctx, day, w)
+}
+
+// previous is the earlier Story s continues. A failed lookup costs only the
+// Thread: the Write-up is written as a Story of its own.
+func (b *Builder) previous(ctx context.Context, day time.Time, s Story) *Previous {
+	if b.threads == nil {
+		return nil
+	}
+	p, err := b.threads.Previous(ctx, day, s)
+	if err != nil {
+		slog.Warn("writeups: Thread lookup failed, writing without it", "component", "writeups",
+			"date", day.Format("2006-01-02"), "story_id", s.ID, "err", err)
+		return nil
+	}
+	return p
 }
 
 // input reads each member's content under a ref, and its images.

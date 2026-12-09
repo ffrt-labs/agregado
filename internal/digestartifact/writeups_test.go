@@ -12,24 +12,54 @@ import (
 	"github.com/felipeafreitas/agregado/internal/stories"
 )
 
-// fakeWriter writes a lede for every Story it is given and records the order.
+// fakeWriter writes a lede for every Story it is given and records the
+// order. A Story in updates continues the earlier Story given.
 type fakeWriter struct {
-	calls int
-	got   []string
-	fail  error
+	calls   int
+	got     []string
+	fail    error
+	updates map[string]Thread
 }
 
-func (w *fakeWriter) WriteUps(_ context.Context, _ time.Time, list []StoryCluster) (map[string]string, error) {
+func (w *fakeWriter) WriteUps(_ context.Context, _ time.Time, list []StoryCluster) (map[string]Written, error) {
 	w.calls++
 	if w.fail != nil {
 		return nil, w.fail
 	}
-	out := map[string]string{}
+	out := map[string]Written{}
 	for _, s := range list {
 		w.got = append(w.got, s.ID)
-		out[s.ID] = "Lede of " + s.ID + "."
+		written := Written{Lede: "Lede of " + s.ID + "."}
+		if u, ok := w.updates[s.ID]; ok {
+			written.UpdateTo = &u
+		}
+		out[s.ID] = written
 	}
 	return out, nil
+}
+
+func TestAContinuationIsMarkedInTheEmailWithALinkToThePreviousEdition(t *testing.T) {
+	store := &memoryStore{articles: storyPool(), stories: []StoryCluster{heatingLaw()}, artifacts: map[string]Artifact{}}
+	writer := &fakeWriter{updates: map[string]Thread{"story-1": {StoryID: "story-0", Date: editionDay.AddDate(0, 0, -1)}}}
+	artifact, _, err := NewService(store, &recordingFrontier{}, "https://agregado.example", 3, 10, WithWriter(writer)).
+		ForDate(context.Background(), editionDay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	story := artifact.Items[0]
+	previous := "https://agregado.example/e/2026-12-08/s/story-0"
+	if story.UpdateURL != previous {
+		t.Fatalf("update url = %q, want the previous Story's Edition page", story.UpdateURL)
+	}
+	if !strings.Contains(artifact.Text, "Update to: "+previous) {
+		t.Errorf("text part lacks the Update to marker:\n%s", artifact.Text)
+	}
+	if !strings.Contains(visible(artifact.HTML), "Update to") || !strings.Contains(artifact.HTML, `href="`+previous+`"`) {
+		t.Errorf("html part lacks the Update to marker")
+	}
+	if blog := artifact.Items[1]; blog.UpdateURL != "" {
+		t.Errorf("an Article was marked as an update")
+	}
 }
 
 // quietStory is a Story the select call will not choose: none of its

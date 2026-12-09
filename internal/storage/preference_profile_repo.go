@@ -23,8 +23,37 @@ func (r *PreferenceProfileRepo) Current(ctx context.Context) (string, error) {
 	return content, err
 }
 
-// Save inserts text unless it equals the newest version, so a nightly sync of
-// an unedited Doc adds no row.
+// Versions returns up to limit versions, newest first.
+func (r *PreferenceProfileRepo) Versions(ctx context.Context, limit int) ([]preferences.Version, error) {
+	rows, err := r.db.pool.Query(ctx, `SELECT id, content, source, created_at FROM preference_profiles ORDER BY id DESC LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []preferences.Version
+	for rows.Next() {
+		var v preferences.Version
+		if err := rows.Scan(&v.ID, &v.Content, &v.Source, &v.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// Version returns one version, or preferences.ErrNoVersion.
+func (r *PreferenceProfileRepo) Version(ctx context.Context, id int64) (preferences.Version, error) {
+	var v preferences.Version
+	err := r.db.pool.QueryRow(ctx, `SELECT id, content, source, created_at FROM preference_profiles WHERE id = $1`, id).
+		Scan(&v.ID, &v.Content, &v.Source, &v.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return preferences.Version{}, preferences.ErrNoVersion
+	}
+	return v, err
+}
+
+// Save inserts text unless it equals the newest version, so saving an
+// unchanged profile (or restoring the current one) adds no row.
 func (r *PreferenceProfileRepo) Save(ctx context.Context, text, source string) (bool, error) {
 	tag, err := r.db.pool.Exec(ctx, `
 		INSERT INTO preference_profiles (content, source)

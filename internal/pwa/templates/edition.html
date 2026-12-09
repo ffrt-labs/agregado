@@ -5,8 +5,10 @@
 <ol class="edition">
 {{range .Items}}
   <li>
-    <a class="title" href="/articles/{{.ID}}" data-article>{{.Title}}</a>
-    {{template "meta" .}}
+    {{if .IsStory}}<a class="title" href="/stories/{{.ID}}">{{.Title}}</a>
+    <p class="meta"><span>Covered by {{.Coverage}} Sources</span>{{range .Tags}}<span>{{.}}</span>{{end}}{{if .Score}}<span>{{.Score}}/5</span>{{end}}</p>
+    {{else}}<a class="title" href="/articles/{{.ID}}" data-article>{{.Title}}</a>
+    {{template "meta" .}}{{end}}
     {{if .Claims}}<ul class="claims">{{range .Claims}}<li>{{.}}</li>{{end}}</ul>{{end}}
   </li>
 {{end}}

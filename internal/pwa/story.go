@@ -1,0 +1,160 @@
+package pwa
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/preferenceexport"
+	"github.com/felipeafreitas/agregado/internal/stories"
+)
+
+// Story is what a Story page shows: its member Articles, each with its
+// Source, and the Story's current Vote. It holds no content (ADR-0006).
+type Story struct {
+	ID      string
+	Members []stories.Member
+	// Vote is the Story's current Vote, "up", "down" or "".
+	Vote string
+}
+
+// Stories reads a Story and keeps its one Open and one current Vote, apart
+// from its Articles' (CONTEXT.md: Open, Vote). Unknown ids are
+// preferenceexport.ErrNotFound.
+type Stories interface {
+	Story(ctx context.Context, id string) (Story, error)
+	OpenStory(ctx context.Context, id string) error
+	VoteStory(ctx context.Context, id, vote string) error
+}
+
+// StorySettings keeps the minimum Coverage for a Story.
+type StorySettings interface {
+	MinCoverage(ctx context.Context) (int, error)
+	SetMinCoverage(ctx context.Context, n int) error
+}
+
+// MaxMinCoverage bounds the setting: above it hardly anything is a Story.
+const MaxMinCoverage = 20
+
+type storyArticle struct {
+	ID, Title, Host string
+}
+
+type storyGroup struct {
+	Title    string
+	Articles []storyArticle
+}
+
+type storyView struct {
+	ID, Title, Tag string
+	Coverage       int
+	Score          int
+	Claims         []string
+	Groups         []storyGroup
+	Vote           string
+}
+
+// story shows a Story: headline, Coverage, its Articles grouped by Source
+// and vote buttons. Viewing it is the Story's Open, unless it is a prefetch
+// or the landing after an email vote. Each Article links to its own page,
+// so opening one records an Open on that Article and shows which Sources
+// the reader chooses.
+func (a *App) story(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !uuidPattern.MatchString(id) {
+		a.notFound(w)
+		return
+	}
+	story, err := a.Stories.Story(r.Context(), id)
+	if errors.Is(err, preferenceexport.ErrNotFound) {
+		a.notFound(w)
+		return
+	}
+	if err != nil {
+		a.fail(w, "load the Story", err)
+		return
+	}
+	if !prefetch(r) && r.URL.Query().Get("voted") == "" {
+		if err := a.Stories.OpenStory(r.Context(), id); err != nil {
+			logWarn("record Story Open", id, err)
+		}
+	}
+	headline := stories.Headline(story.Members)
+	view := storyView{
+		ID: id, Title: headline.Title, Tag: stories.Tag(story.Members),
+		Coverage: stories.Coverage(story.Members), Score: stories.Score(story.Members),
+		Claims: digestartifact.Claims(headline.Summary), Vote: story.Vote,
+	}
+	for _, g := range stories.BySource(story.Members) {
+		group := storyGroup{Title: g.Title}
+		if group.Title == "" {
+			group.Title = "Source " + g.SourceID
+		}
+		for _, m := range g.Articles {
+			group.Articles = append(group.Articles, storyArticle{ID: m.ArticleID, Title: m.Title, Host: digestartifact.Host(m.CanonicalURL, m.Author)})
+		}
+		view.Groups = append(view.Groups, group)
+	}
+	a.render(w, http.StatusOK, "story.html", view)
+}
+
+// voteStory stores the Story's Vote from its page's buttons.
+func (a *App) voteStory(w http.ResponseWriter, r *http.Request) {
+	a.recordStoryVote(w, r, r.PostFormValue("vote"), "/stories/"+chi.URLParam(r, "id"))
+}
+
+// voteStoryLink is the email's GET vote link for a Story item, as /f/{id}
+// is an Article's. It lands on the Story page without counting an Open.
+func (a *App) voteStoryLink(w http.ResponseWriter, r *http.Request) {
+	vote := chi.URLParam(r, "vote")
+	a.recordStoryVote(w, r, vote, "/stories/"+chi.URLParam(r, "id")+"?voted="+vote)
+}
+
+func (a *App) recordStoryVote(w http.ResponseWriter, r *http.Request, vote, next string) {
+	id := chi.URLParam(r, "id")
+	if !uuidPattern.MatchString(id) {
+		a.notFound(w)
+		return
+	}
+	if vote != "up" && vote != "down" {
+		http.Error(w, "vote must be up or down", http.StatusBadRequest)
+		return
+	}
+	err := a.Stories.VoteStory(r.Context(), id, vote)
+	if errors.Is(err, preferenceexport.ErrNotFound) {
+		a.notFound(w)
+		return
+	}
+	if err != nil {
+		a.fail(w, "record the Vote", err)
+		return
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+// minCoverage is the stored setting, or the default when it cannot be read.
+func (a *App) minCoverage(ctx context.Context) int {
+	if a.StorySettings != nil {
+		if n, err := a.StorySettings.MinCoverage(ctx); err == nil && n >= stories.DefaultMinCoverage {
+			return n
+		}
+	}
+	return stories.DefaultMinCoverage
+}
+
+func (a *App) saveStorySettings(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.Atoi(r.PostFormValue("min_coverage"))
+	if err != nil || n < stories.DefaultMinCoverage || n > MaxMinCoverage {
+		http.Error(w, "minimum Coverage must be a whole number from 2 to 20", http.StatusBadRequest)
+		return
+	}
+	if err := a.StorySettings.SetMinCoverage(r.Context(), n); err != nil {
+		a.fail(w, "save the Story settings", err)
+		return
+	}
+	http.Redirect(w, r, "/settings?done=stories#stories", http.StatusSeeOther)
+}

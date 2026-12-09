@@ -72,6 +72,9 @@ type Deps struct {
 	Feeds       Feeds
 	Preferences *preferences.Service
 	Scores      telemetry.ScoreSink
+
+	Stories       Stories
+	StorySettings StorySettings
 }
 
 type App struct{ Deps }
@@ -94,6 +97,10 @@ func (a *App) Register(r chi.Router) {
 		r.Get("/", a.edition)
 		r.Get("/articles/{id}", a.article)
 		r.Post("/articles/{id}/vote", a.vote)
+		r.Get("/stories/{id}", a.story)
+		r.Post("/stories/{id}/vote", a.voteStory)
+		r.Get("/stories/{id}/vote/{vote}", a.voteStoryLink)
+		r.Post("/settings/stories", a.saveStorySettings)
 		r.Get("/settings", a.settings)
 		r.Post("/settings/sources/{id}/type", a.setSourceType)
 		r.Post("/settings/preferences", a.saveProfile)

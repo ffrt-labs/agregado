@@ -125,6 +125,9 @@ type fixture struct {
 	types    *fakeSourceStore
 	profiles *fakeProfiles
 	feeds    fakeFeeds
+
+	stories       *fakeStories
+	storySettings *fakeStorySettings
 }
 
 func newFixture() *fixture {
@@ -140,6 +143,9 @@ func newFixture() *fixture {
 		scores:   &fakeScores{},
 		types:    &fakeSourceStore{},
 		profiles: &fakeProfiles{},
+
+		stories:       newFakeStories(),
+		storySettings: &fakeStorySettings{min: 2},
 	}
 }
 
@@ -157,6 +163,9 @@ func (f *fixture) serve(r *http.Request) *httptest.ResponseRecorder {
 		Feeds:       feeds,
 		Preferences: preferences.NewService(f.profiles, nil, nil),
 		Scores:      f.scores,
+
+		Stories:       f.stories,
+		StorySettings: f.storySettings,
 	})
 	router := chi.NewRouter()
 	app.Register(router)

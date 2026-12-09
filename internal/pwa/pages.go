@@ -26,6 +26,9 @@ type itemView struct {
 	// IsStory items link to their Story page and show their Coverage.
 	IsStory  bool
 	Coverage int
+	// Href is a Story's page in this Edition, showing the Write-up the
+	// email quoted (#256).
+	Href string
 	// MatchesInterests marks a Headline that also qualified for For you.
 	MatchesInterests bool
 }
@@ -56,6 +59,13 @@ func (a *App) edition(w http.ResponseWriter, r *http.Request) {
 				Tags: item.Topics, Score: item.Score, Exploration: item.Exploration,
 				Claims:  digestartifact.Claims(item.Summary),
 				IsStory: item.IsStory(), Coverage: item.Coverage, MatchesInterests: item.MatchesInterests,
+			}
+			if item.IsStory() {
+				v.Href = digestartifact.EditionStoryPath(artifact.Date, item.ID)
+			}
+			if item.Lede != "" {
+				// As in the email: a Story's line is its Write-up's lede.
+				v.Claims = []string{item.Lede}
 			}
 			if item.InHeadlines() {
 				view.Headlines = append(view.Headlines, v)

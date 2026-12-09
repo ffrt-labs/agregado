@@ -2,6 +2,9 @@
 <article>
   <h1>{{.Title}}</h1>
   <p class="meta"><span>Covered by {{.Coverage}} Sources</span>{{with .Tag}}<span>{{.}}</span>{{end}}{{if .Score}}<span>{{.Score}}/5</span>{{end}}</p>
+  {{if .Sections}}
+  {{range .Sections}}{{template "writeupSection" .}}{{end}}
+  {{else}}
   {{if .Claims}}<ul class="claims">{{range .Claims}}<li>{{.}}</li>{{end}}</ul>{{end}}
   {{range .Groups}}
   <h2>{{.Title}}</h2>
@@ -9,10 +12,25 @@
     {{range .Articles}}<li><a href="/articles/{{.ID}}">{{.Title}}</a>{{with .Host}} <span class="muted">{{.}}</span>{{end}}</li>{{end}}
   </ul>
   {{end}}
+  {{end}}
   {{with .AlsoCovered}}<p class="muted">Also covered by {{range $i, $t := .}}{{if $i}}, {{end}}{{$t}}{{end}}</p>{{end}}
-  <form class="actions" method="post" action="/stories/{{.ID}}/vote">
+  <form class="actions" method="post" action="{{.Page}}/vote">
     <button {{if eq .Vote "up"}}class="chosen" {{end}}name="vote" value="up">▲ More like this</button>
     <button {{if eq .Vote "down"}}class="chosen" {{end}}name="vote" value="down">▼ Less like this</button>
   </form>
 </article>
 {{template "foot"}}
+{{define "cites"}}{{range .}}<a class="cite" href="/articles/{{.ArticleID}}" title="{{.Label}}">[{{.N}}]</a>{{end}}{{end}}
+{{define "writeupSection"}}
+  <section class="writeup {{.Name}}">
+  <h2>{{.Title}}</h2>
+  {{if eq .Name "summary"}}{{range .Paragraphs}}<p>{{range $i, $c := .}}{{if $i}} {{end}}{{$c.Text}}{{template "cites" $c.Cites}}{{end}}</p>{{end}}
+  {{else if eq .Name "highlights"}}<ul class="highlights">{{range .Highlights}}<li><strong>{{.Title}}.</strong> {{.Text}}{{template "cites" .Cites}}</li>{{end}}</ul>
+  {{else if eq .Name "quote"}}{{with .Quote}}<blockquote><p>“{{.Text}}”</p><footer>— {{.Speaker}}, {{.Source}}{{template "cites" .Cites}}</footer></blockquote>{{end}}
+  {{else if eq .Name "perspectives"}}<ul class="perspectives">{{range .Perspectives}}<li>{{with .Source}}<strong>{{.}}:</strong> {{end}}{{.Text}}{{template "cites" .Cites}}</li>{{end}}</ul>
+  {{else if eq .Name "timeline"}}<ol class="timeline">{{range .Timeline}}<li><time>{{.Date}}</time> {{.Text}}{{template "cites" .Cites}}</li>{{end}}</ol>
+  {{else if eq .Name "images"}}{{range .Images}}<figure><img src="{{.URL}}" alt="{{.Alt}}" loading="lazy" referrerpolicy="no-referrer"><figcaption>{{with .Alt}}{{.}} · {{end}}Image: <a href="/articles/{{.ArticleID}}">{{.Credit}}</a></figcaption></figure>{{end}}
+  {{else if eq .Name "sources"}}<ol class="sources">{{range .Sources}}<li value="{{.N}}"><a href="/articles/{{.ArticleID}}">{{.Title}}</a> <span class="muted">{{.SourceTitle}}</span></li>{{end}}</ol>
+  {{end}}
+  </section>
+{{end}}

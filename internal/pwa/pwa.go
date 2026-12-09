@@ -75,6 +75,10 @@ type Deps struct {
 
 	Stories       Stories
 	StorySettings StorySettings
+	// WriteUps and Sections may be nil: Story pages then show their
+	// Articles, with every section's default.
+	WriteUps WriteUps
+	Sections WriteUpSections
 }
 
 type App struct{ Deps }
@@ -100,6 +104,12 @@ func (a *App) Register(r chi.Router) {
 		r.Get("/stories/{id}", a.story)
 		r.Post("/stories/{id}/vote", a.voteStory)
 		r.Get("/stories/{id}/vote/{vote}", a.voteStoryLink)
+		// A Story's page in one Edition (#256): the Write-up that Edition's
+		// email quoted.
+		r.Get("/e/{date}/s/{id}", a.editionStory)
+		r.Post("/e/{date}/s/{id}/vote", a.voteEditionStory)
+		r.Get("/e/{date}/s/{id}/vote/{vote}", a.voteEditionStoryLink)
+		r.Post("/settings/writeups", a.saveWriteUpSettings)
 		r.Post("/settings/stories", a.saveStorySettings)
 		r.Post("/settings/headlines", a.saveHeadlineSettings)
 		r.Get("/settings", a.settings)

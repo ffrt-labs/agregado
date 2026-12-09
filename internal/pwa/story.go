@@ -11,6 +11,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 	"github.com/felipeafreitas/agregado/internal/stories"
+	"github.com/felipeafreitas/agregado/internal/writeups"
 )
 
 // Story is what a Story page shows: its member Articles, each with its
@@ -68,6 +69,11 @@ type storyView struct {
 	// page already shows.
 	AlsoCovered []string
 	Vote        string
+	// Page is the page's own path, where its vote form posts.
+	Page string
+	// Sections are the Write-up's filled sections in the chosen order; none
+	// when the Story has no Write-up, and the page shows its Articles.
+	Sections []sectionView
 }
 
 // story shows a Story: headline, Coverage, its Articles grouped by Source
@@ -81,6 +87,13 @@ func (a *App) story(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w)
 		return
 	}
+	a.showStory(w, r, id, a.latestWriteUp(r.Context(), id), "/stories/"+id)
+}
+
+// showStory renders the Story's page at path page: its Write-up when it has
+// one, its Articles otherwise. With a Write-up the Story is shown as the
+// Write-up froze it: an Article that joined later is not on the page.
+func (a *App) showStory(w http.ResponseWriter, r *http.Request, id string, writeUp *writeups.WriteUp, page string) {
 	story, err := a.Stories.Story(r.Context(), id)
 	if errors.Is(err, preferenceexport.ErrNotFound) {
 		a.notFound(w)
@@ -95,12 +108,19 @@ func (a *App) story(w http.ResponseWriter, r *http.Request) {
 			logWarn("record Story Open", id, err)
 		}
 	}
-	reporting, echoes := stories.Echoes(story.Members)
+	members := story.Members
+	if writeUp != nil {
+		members = frozenMembers(members, *writeUp)
+	}
+	reporting, echoes := stories.Echoes(members)
 	headline := stories.Headline(reporting)
 	view := storyView{
-		ID: id, Title: headline.Title, Tag: stories.Tag(story.Members),
-		Coverage: stories.Coverage(story.Members), Score: stories.Score(story.Members),
-		Claims: digestartifact.Claims(headline.Summary), Vote: story.Vote,
+		ID: id, Title: headline.Title, Tag: stories.Tag(members),
+		Coverage: stories.Coverage(members), Score: stories.Score(members),
+		Claims: digestartifact.Claims(headline.Summary), Vote: story.Vote, Page: page,
+	}
+	if writeUp != nil {
+		view.Sections = writeUpSections(*writeUp, a.sections(r.Context()))
 	}
 	shown := map[string]bool{}
 	for _, g := range stories.BySource(reporting) {

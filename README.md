@@ -241,7 +241,9 @@ categorize, preference score, embedding, Stories), and records the URL it
 links to, without `utm_*` and similar tracking parameters. A link the issue
 does not contain is dropped. An item whose link is an Outlet's or Roundup's
 Article already in the Index joins that Article's Story with no same-event
-call. The issue row (`kind = 'roundup_issue'`) is only the split's claim: it
+call; when the Article arrives after the item, indexing it brings in the
+items already linking to it (those in no Story yet), the same way. The
+issue row (`kind = 'roundup_issue'`) is only the split's claim: it
 has no Score and never reaches a Digest, a Story or preference evidence.
 
 These need a person:

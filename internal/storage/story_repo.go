@@ -121,6 +121,32 @@ func (r *StoryRepo) Linked(ctx context.Context, articleID string, links []string
 	return m, true, nil
 }
 
+// LinkingItems are the completed Roundup items, other than articleID, whose
+// link is one of urls and that are in no Story yet.
+func (r *StoryRepo) LinkingItems(ctx context.Context, articleID string, urls []string) ([]stories.Member, error) {
+	rows, err := r.db.pool.Query(ctx, `
+		SELECT `+memberColumns+`
+		FROM article_index a
+		JOIN source_types st ON st.source_id = a.source_id AND st.type = 'roundup'
+		WHERE a.links_to = ANY($2::text[]) AND a.id <> $1
+		  AND a.processing_status = 'complete' AND a.kind <> 'roundup_issue'
+		  AND NOT EXISTS (SELECT 1 FROM story_articles sa WHERE sa.article_index_id = a.id)
+		ORDER BY a.enriched_at`, articleID, urls)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []stories.Member
+	for rows.Next() {
+		var m stories.Member
+		if err := scanMember(rows, &m); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
 func (r *StoryRepo) Verdict(ctx context.Context, a, b string) (bool, bool, error) {
 	var same bool
 	err := r.db.pool.QueryRow(ctx, `SELECT same FROM same_event_verdicts WHERE article_a = $1 AND article_b = $2`, a, b).Scan(&same)

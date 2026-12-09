@@ -11,3 +11,6 @@ ALTER TABLE article_index
     ADD COLUMN links_to TEXT;
 
 CREATE INDEX idx_article_index_parent ON article_index(parent_id) WHERE parent_id IS NOT NULL;
+-- An Outlet's Article indexed after the items linking to it brings them
+-- into its Story (internal/stories: joinLinking), found by their link.
+CREATE INDEX idx_article_index_links_to ON article_index(links_to) WHERE links_to IS NOT NULL;

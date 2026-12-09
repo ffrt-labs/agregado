@@ -9,10 +9,21 @@ import (
 	"time"
 )
 
-// Signal is one Article's complete usable Reader evidence. An Article has at
-// most one Open (its first) and one current explicit vote.
+// Signal is one Article's or one Story's complete usable Reader evidence. It
+// has at most one Open (its first) and one current explicit vote. A Story
+// (Kind KindStory) is one piece of evidence: its Vote is never one per
+// member Article (CONTEXT.md: Vote).
 type Signal struct {
-	ArticleID    string     `json:"article_id"`
+	// Kind is KindStory for a Story; "" for an Article.
+	Kind string `json:"kind,omitempty"`
+	// StoryID is set for a Story; ArticleID for an Article.
+	StoryID string `json:"story_id,omitempty"`
+	// Sources, Coverage and Section describe a Story: its Sources' titles,
+	// how many reported it, and the Digest section it was in.
+	Sources      []string   `json:"sources,omitempty"`
+	Coverage     int        `json:"coverage,omitempty"`
+	Section      string     `json:"section,omitempty"`
+	ArticleID    string     `json:"article_id,omitempty"`
 	CanonicalURL string     `json:"canonical_url"`
 	Title        string     `json:"title"`
 	Author       string     `json:"author,omitempty"`
@@ -23,8 +34,28 @@ type Signal struct {
 	Vote         string     `json:"vote,omitempty"`
 }
 
+// KindStory marks a Story's Signal.
+const KindStory = "story"
+
 type Store interface {
 	Signals(context.Context) ([]Signal, error)
+}
+
+// Merge reads every store's Signals, in order: Articles' and Stories'.
+func Merge(stores ...Store) Store { return merged(stores) }
+
+type merged []Store
+
+func (m merged) Signals(ctx context.Context) ([]Signal, error) {
+	var out []Signal
+	for _, s := range m {
+		signals, err := s.Signals(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, signals...)
+	}
+	return out, nil
 }
 
 type Handler struct {

@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Agregado is a headless, single-user Go service that enriches and scores Articles and builds the daily Digest; Miniflux, n8n and the Bridge do the rest.
+Agregado is a single-user Go service that enriches and scores Articles, groups them into Stories, builds the daily Digest and its Edition, and serves a tailnet-only reading PWA; Miniflux, n8n and the Bridge do the rest.
 
 ---
 

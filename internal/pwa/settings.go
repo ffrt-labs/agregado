@@ -1,0 +1,204 @@
+package pwa
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/preferences"
+	"github.com/felipeafreitas/agregado/internal/sources"
+)
+
+type sourceRow struct {
+	sources.Source
+	Types []sources.Type
+}
+
+type versionRow struct {
+	ID        int64
+	Source    string
+	CreatedAt time.Time
+	Content   string
+	Current   bool
+}
+
+type settingsView struct {
+	Sources []sourceRow
+	Counts  string
+	// SourcesNote explains a partial list: Miniflux unconfigured or failing.
+	SourcesNote string
+	Notice      string
+	// Profile is the editor's text: the current profile, or a rejected edit.
+	Profile      string
+	ProfileError string
+	Versions     []versionRow
+	// MinCoverage is how many distinct Outlets or Roundups a Story needs.
+	MinCoverage int
+	// Headlines are the rules that pick the Digest's Headlines.
+	Headlines digestartifact.HeadlineRules
+	// WriteUpSections are the Story page sections, shown ones first in order.
+	WriteUpSections []sectionRow
+}
+
+var notices = map[string]string{
+	"type":      "Source type saved.",
+	"saved":     "PREFERENCES.md saved as a new version.",
+	"unchanged": "PREFERENCES.md is unchanged; no version added.",
+	"restored":  "Version restored; it is now current.",
+	"stories":   "Story settings saved.",
+	"headlines": "Headlines settings saved.",
+	"writeups":  "Story page settings saved.",
+}
+
+func (a *App) settings(w http.ResponseWriter, r *http.Request) {
+	view, err := a.settingsView(r, "")
+	if err != nil {
+		a.fail(w, "load Settings", err)
+		return
+	}
+	view.Notice = notices[r.URL.Query().Get("done")]
+	a.render(w, http.StatusOK, "settings.html", view)
+}
+
+// settingsView builds the page. A non-empty edit replaces the current profile
+// in the editor, so a rejected edit is not lost.
+func (a *App) settingsView(r *http.Request, edit string) (settingsView, error) {
+	ctx := r.Context()
+	var view settingsView
+	list, note, err := a.sourceList(r)
+	if err != nil {
+		return view, err
+	}
+	view.SourcesNote = note
+	for _, s := range list {
+		view.Sources = append(view.Sources, sourceRow{Source: s, Types: sources.Types})
+	}
+	view.Counts = countLine(sources.Count(list))
+	view.MinCoverage = a.minCoverage(ctx)
+	view.Headlines = a.headlineRules(ctx)
+	view.WriteUpSections = sectionRows(a.sections(ctx))
+
+	view.Profile = edit
+	if edit == "" {
+		current, err := a.Preferences.Current(ctx)
+		if err != nil && !errors.Is(err, preferences.ErrNoProfile) {
+			return view, err
+		}
+		view.Profile = current
+	}
+	versions, err := a.Preferences.Versions(ctx)
+	if err != nil {
+		return view, err
+	}
+	for i, v := range versions {
+		view.Versions = append(view.Versions, versionRow{ID: v.ID, Source: v.Source, CreatedAt: v.CreatedAt, Content: v.Content, Current: i == 0})
+	}
+	return view, nil
+}
+
+// sourceList is every Source: Miniflux's feeds joined with the stored types.
+// Without Miniflux it is the typed Sources only, with a note saying so.
+func (a *App) sourceList(r *http.Request) ([]sources.Source, string, error) {
+	typed, err := a.Sources.Types(r.Context())
+	if err != nil {
+		return nil, "", err
+	}
+	if a.Feeds == nil {
+		return sources.List(nil, typed), "Miniflux is not configured, so only Sources already typed are listed.", nil
+	}
+	feeds, err := a.Feeds.Feeds(r.Context())
+	if err != nil {
+		slog.Warn("pwa: list Miniflux feeds failed", "component", "pwa", "err", err)
+		return sources.List(nil, typed), "Miniflux could not be reached, so only Sources already typed are listed.", nil
+	}
+	return sources.List(feeds, typed), "", nil
+}
+
+// countLine reports the number of Sources by type (#252); phase 4 reads it.
+func countLine(c sources.Counts) string {
+	return fmt.Sprintf("%s, %s, %s; %d untyped, judged as Voices.",
+		plural(c.Outlet, "Outlet", "Outlets"), plural(c.Voice, "Voice", "Voices"), plural(c.Roundup, "Roundup", "Roundups"), c.Untyped)
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
+func (a *App) setSourceType(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	typ, err := sources.Parse(r.PostFormValue("type"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	// The title is kept with the type so the Source keeps a name when
+	// Miniflux can't be asked.
+	title := ""
+	if list, _, err := a.sourceList(r); err == nil {
+		for _, s := range list {
+			if s.ID == id {
+				title = s.Title
+			}
+		}
+	}
+	if err := a.Sources.SetType(r.Context(), sources.Typed{ID: id, Type: typ, Title: title}); err != nil {
+		a.fail(w, "save the Source type", err)
+		return
+	}
+	if list, _, err := a.sourceList(r); err == nil {
+		slog.Info("pwa: Source typed", "component", "pwa", "source_id", id, "type", typ, "counts", countLine(sources.Count(list)))
+	}
+	http.Redirect(w, r, "/settings?done=type#source-"+id, http.StatusSeeOther)
+}
+
+func (a *App) saveProfile(w http.ResponseWriter, r *http.Request) {
+	text := r.PostFormValue("profile")
+	_, changed, err := a.Preferences.Replace(r.Context(), text)
+	var invalid *preferences.InvalidError
+	if errors.As(err, &invalid) {
+		view, verr := a.settingsView(r, text)
+		if verr != nil {
+			a.fail(w, "load Settings", verr)
+			return
+		}
+		view.ProfileError = invalid.Error()
+		a.render(w, http.StatusUnprocessableEntity, "settings.html", view)
+		return
+	}
+	if err != nil {
+		a.fail(w, "save PREFERENCES.md", err)
+		return
+	}
+	done := "unchanged"
+	if changed {
+		done = "saved"
+	}
+	http.Redirect(w, r, "/settings?done="+done+"#preferences", http.StatusSeeOther)
+}
+
+func (a *App) restoreProfile(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		a.notFound(w)
+		return
+	}
+	_, err = a.Preferences.Restore(r.Context(), id)
+	if errors.Is(err, preferences.ErrNoVersion) {
+		a.notFound(w)
+		return
+	}
+	if err != nil {
+		a.fail(w, "restore the version", err)
+		return
+	}
+	http.Redirect(w, r, "/settings?done=restored#preferences", http.StatusSeeOther)
+}

@@ -6,6 +6,9 @@
 **Amended:** 2026-11-16 — the poller, RabbitMQ layer and storage worker
 decisions 2 and 6 retire are now deleted, and decision 3 was superseded by
 ADR-0007 (#85). See "Amendment, 2026-11-16" below.
+**Amended:** 2026-12-09 — Write-ups read Article content a second time, at
+Digest time, and store none of it but one short attributed quote (#256). See "Amendment, 2026-12-09"
+below.
 
 ## Context
 
@@ -135,3 +138,34 @@ Recorded while removing the superseded system
   `article_tags` and `article_feedback` tables are kept for the ownership
   migration and the legacy `GET /r/{id}` fallback; migration 000027 lists why
   each one stays.
+
+## Amendment, 2026-12-09: Write-ups read content again at Digest time
+
+Recorded with Write-ups ([#256](https://github.com/ffrt-labs/agregado/issues/256)).
+A Write-up is drawn from its Story's Articles' content, but Agregado receives
+content only by push, during Enrichment, and decision 5 forbids keeping it.
+So building the Digest reads it again, for that build only:
+
+- **An ordinary Article is fetched** from its canonical URL with the same
+  readability extractor as Enrichment (decision 4), and read from its
+  Miniflux entry (`GET /v1/entries/{id}`) only when the fetch fails.
+- **An email-only Article is read from Miniflux**, the sole content store
+  (decision 5). Agregado has no access to the Bridge's D1, and it still never
+  fetches a Bridge permalink: it recognises one by `BRIDGE_ORIGIN`.
+- **A Roundup item, or an Article neither can read** (Miniflux pruned its
+  entry), is written from its stored Summary claims, which are derived.
+
+The content is dropped when the build ends. The Write-up is derived and is
+stored (`edition_writeups`), as CONTEXT.md allows.
+
+**One exception: a short attributed quote.** #256 asks for a quote, and a
+quote is only worth showing word for word. A Write-up may store one
+sentence copied verbatim from a member Article, under 60 words
+(`writeups.MaxQuoteWords`), with its speaker and a link to the Article it
+came from. `writeups.Validate` drops a longer one, or one not found in the
+Article. Anything longer would be the mirror decision 5 rules out. Its image URLs point at the
+Articles' own pages and are credited to their Source; the images are not
+copied. Rejected: storing each Article's content at Enrichment for later
+Write-ups (the mirror decision 5 rules out), and writing Write-ups at
+Enrichment time as Stories settle (a Story keeps growing after its first
+Articles, and a Write-up belongs to one Edition).

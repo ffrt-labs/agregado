@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/go-chi/chi/v5"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,7 +12,7 @@ import (
 // (#238), and the topic_weights table that endpoint nudged is dropped (#241).
 // Explicit feedback lives at /f/{id}/{vote} on the Article Index instead.
 func TestServerNoLongerRoutesLegacyArticleFeedback(t *testing.T) {
-	s := NewServer(nil, nil, nil, nil, nil, nil, nil)
+	s := NewServer(nil, nil, nil, nil, nil, nil, nil, nil)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/articles/abc/feedback", strings.NewReader(`{"vote":"up"}`))
 	rec := httptest.NewRecorder()
@@ -19,5 +20,24 @@ func TestServerNoLongerRoutesLegacyArticleFeedback(t *testing.T) {
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("POST /api/articles/{id}/feedback = %d, want %d", rec.Code, http.StatusNotFound)
+	}
+}
+
+// The PWA's routes (#252) are registered beside the API's; the API keeps its
+// own routes, including the /r and /f links old Digests carry.
+func TestServerRegistersTheWebRoutes(t *testing.T) {
+	web := func(r chi.Router) {
+		r.Get("/", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("edition")) })
+	}
+	s := NewServer(nil, nil, nil, nil, nil, nil, nil, web)
+	rec := httptest.NewRecorder()
+	s.httpServer.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "edition" {
+		t.Fatalf("GET / = %d %q", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	s.httpServer.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /health = %d", rec.Code)
 	}
 }

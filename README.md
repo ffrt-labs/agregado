@@ -1,7 +1,8 @@
 # Agregado
 
-A headless, single-user service that enriches and scores Articles and builds
-the daily Digest for a personal reading workflow.
+A single-user service that enriches and scores Articles, builds the daily
+Digest, and serves the PWA where each day's Edition is read, for a personal
+reading workflow.
 
 ## Overview
 
@@ -19,9 +20,15 @@ it is one component of a larger Reader workflow:
   each Article against `PREFERENCES.md`, and keeps a content-free Article
   Index. It builds immutable Digest artifacts and records Opens and explicit
   votes.
+- **The PWA** (`internal/pwa`, ADR-0013) is Agregado's reading surface: the
+  current Edition and past ones with search, each Article's page (which records the Open and takes
+  Votes), and Settings for Source types and the PREFERENCES.md editor
+  (ADR-0015). It is server-rendered Go with a web app manifest and a service
+  worker, so it installs on a phone and the current Edition reads offline.
 
-Agregado has no UI, no message broker, no RSS poller, no mail sending and no
-scheduler. It is reachable only inside the tailnet (ADR-0008).
+Agregado has no message broker, no RSS poller, no mail sending, no scheduler
+and no accounts. The Digest email stays the only push. Agregado, PWA
+included, is reachable only inside the tailnet (ADR-0008).
 
 ## Tech Stack
 
@@ -29,7 +36,8 @@ scheduler. It is reachable only inside the tailnet (ADR-0008).
 |-----------|------------|
 | Backend | Go (chi router) |
 | Database | PostgreSQL (golang-migrate migrations) |
-| AI Inference | Cloudflare Workers AI |
+| AI Inference | Workers AI by default; OpenRouter, Anthropic or any OpenAI-compatible endpoint per operation, by config |
+| Stories | pgvector embeddings plus a same-event model call (ADR-0014) |
 | Prompt management and tracing | Langfuse (optional) |
 | Orchestration | n8n (separate deployment; workflows in `n8n/`) |
 | Deployment | Docker Compose behind the homelab-edge Caddy proxy |
@@ -44,11 +52,22 @@ scheduler. It is reachable only inside the tailnet (ADR-0008).
 | `POST /api/private/digests`, `POST /api/private/digests/{date}` | n8n | `X-Enrichment-Secret` |
 | `GET /api/private/preferences/signals` | n8n | `X-Enrichment-Secret` |
 | `GET`/`PUT /api/private/preferences`, `POST /api/private/preferences/regenerate` | n8n | `X-Enrichment-Secret` |
-| `GET /r/{id}` | Digest link | records the first Open, then redirects |
+| `GET /` | PWA | the current Edition (the newest Digest) |
+| `GET /editions`, `GET /e/{date}` | PWA | past Editions by date, each rendered from its stored selection like today's |
+| `GET /search?q=` | PWA | search past Editions' Stories and Articles (never Bookmarks); records no Open |
+| `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
+| `GET /e/{date}/s/{id}`, `POST /e/{date}/s/{id}/vote` | Digest link, PWA | a Story's page in one Edition: the Write-up that Edition's email quoted and its Thread up to then; records the Story's first Open; its one Vote |
+| `GET /e/{date}/s/{id}/vote/{up\|down}` | Digest link | records or replaces the Story's Vote, then shows the Edition's page |
+| `GET /stories/{id}`, `POST /stories/{id}/vote` | older Digests' links, PWA | Story page with its newest Write-up: records the Story's first Open; its one Vote |
+| `GET /stories/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the page |
+| `GET /settings`, `POST /settings/...` | PWA | Source types, minimum Coverage for a Story, Headlines, Story page sections, PREFERENCES.md editor, versions and restore |
+| `GET /manifest.webmanifest`, `GET /sw.js`, `GET /static/*` | PWA | none |
+| `GET /r/{id}` | older Digests' links | records the first Open, then redirects |
 | `GET /f/{id}/{up\|down}` | Digest link | records or replaces the explicit vote |
 | `GET /health`, `GET /health/db` | operator | none |
 
-All of it sits behind the tailnet. See [the Article Index API](docs/article-index-api.md)
+All of it sits behind the tailnet. The PWA has no accounts; its POSTs are
+refused unless they come from its own origin. See [the Article Index API](docs/article-index-api.md)
 and [the architecture overview](docs/architecture/agregado.md).
 
 ---
@@ -79,6 +98,454 @@ make dev
 `docker compose --profile prod up -d agregado` builds and starts the app. The
 deploy workflow (`.github/workflows/deploy.yml`) does this on the home server.
 The external `edge` and `langfuse-ingest` Docker networks must already exist.
+
+### Operator steps for the PWA (#252)
+
+These need a person; nothing in the deploy does them.
+
+1. **Deploy Agregado before re-importing the n8n workflows.** Migration
+   `000028_source_types` runs with the deploy. n8n then starts sending
+   `source_id`, which Agregado already accepts.
+2. **Miniflux key.** Create an API key in Miniflux (Settings > API Keys) for
+   Agregado and save it as the `AGREGADO_MINIFLUX_API_KEY` repository secret.
+   `MINIFLUX_URL` is the variable the Newsletters app already uses. Without
+   the key, Settings lists only Sources already typed.
+3. **n8n.** Re-import `n8n/workflows/article-enrichment.json` (sends
+   `source_id`) and `n8n/workflows/preferences-sync.json` (now only
+   regenerates). Delete the Google Drive OAuth2 credential and the
+   `PREFERENCES_DOC_ID` variable.
+4. **Import the Google Doc once.** Open the Doc, copy its Markdown, paste it
+   into Settings > PREFERENCES.md and save. (If the last nightly run before
+   step 3 already stored it, Settings shows it and there is nothing to do.)
+   After that, nothing reads or writes the Doc.
+5. **Type the Sources** in Settings. Untyped Sources are judged as Voices.
+6. **Install on the phone.** Open `https://agregado.felipefreitas.dev` on a
+   tailnet device, use "Add to Home Screen", open the Edition once online,
+   then check it opens in airplane mode.
+
+Live checks that tests can't cover (ADR-0002): `migrate up` and `migrate
+down 1` for 000028; a Digest link opens the Article page and sets
+`opened_at` once; a Vote on the page updates `article_index_feedback`; a
+Source type survives a reload; saving and restoring a profile adds
+`preference_profiles` rows; a nightly regenerate run notifies with the
+change.
+
+### Model providers (#253)
+
+Every model call is routed by operation. A route is `provider:model`,
+optionally `|provider:model` for a fallback that is used only when the primary
+answers with a rate limit or a used-up quota (HTTP 429, Anthropic's 529,
+Workers AI error 4006). A bare model id is Workers AI's, so an existing
+`AI_MODEL` keeps working.
+
+| Variable | Use |
+|---|---|
+| `AI_MODEL` | default route of every chat operation |
+| `AI_EMBEDDING_MODEL` | embedding route for Stories, default `@cf/baai/bge-m3` (multilingual) |
+| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `same_event`, `roundup_split`, `write_up`, `continuation`, `embedding` |
+| `OPENROUTER_API_KEY` | enables `openrouter:` |
+| `ANTHROPIC_API_KEY` | enables `anthropic:` (chat only, no embeddings) |
+| `OPENAI_BASE_URL`, `OPENAI_API_KEY` | enables `openai:` for any OpenAI-compatible endpoint |
+
+Boot fails if a route names a provider whose key is blank. Example, keeping
+Workers AI's free tier and spilling to OpenRouter when it runs out:
+
+```env
+AI_MODEL=@cf/google/gemma-4-26b-a4b-it|openrouter:google/gemma-3-27b-it
+AI_OPERATION_MODELS=same_event=@cf/google/gemma-4-26b-a4b-it|openrouter:google/gemma-3-27b-it
+OPENROUTER_API_KEY=sk-or-...
+```
+
+Calls stay frugal where the provider allows it: answer-sized `max_tokens`,
+and reasoning off (Workers AI's chat template, OpenRouter's `reasoning`).
+The `ai: usage` log names the provider and model that served; neurons are
+estimated for Workers AI only. In production the keys are repository
+secrets and the routes repository variables (`deploy.yml`).
+
+**Embeddings and switching models.** Vectors from different models are not
+comparable, so each Article's embedding is stored with the model that made it
+(`article_embeddings.model`, e.g. `cloudflare:@cf/baai/bge-m3`), and matching
+compares only vectors of the current model. Changing `AI_EMBEDDING_MODEL`
+therefore starts a fresh space: Articles embedded before the change are no
+longer anyone's neighbours, so Stories form only among newer Articles until
+the old ones age out of the 72h window (or are re-embedded; there is no
+re-embed command yet). An embedding fallback has the same effect for the
+Articles it serves, so prefer the same model at another provider (e.g.
+`openrouter:baai/bge-m3`) or none.
+
+### Operator steps for Stories and pgvector (#253)
+
+These need a person, and the image swap must be supervised.
+
+1. **Back up before the deploy that carries this change.** Merging it makes
+   the deploy recreate the `db` container from `pgvector/pgvector:pg16`
+   (Debian, glibc) on the volume `postgres:16-alpine` (musl) initialised.
+   The data directory is compatible (same major), but text collation differs,
+   so text indexes (`article_index.canonical_url`, `digest_artifacts`, ...) may
+   be mis-ordered until rebuilt:
+
+   ```bash
+   docker exec agregado-db pg_dump -U "$DATABASE_USER" -Fc "$DATABASE_DB" > agregado-$(date +%F).dump
+   ```
+
+2. **After the deploy, rebuild indexes and check the extension:**
+
+   ```bash
+   docker exec -it agregado-db psql -U "$DATABASE_USER" "$DATABASE_DB"
+   SELECT datcollate, datctype FROM pg_database WHERE datname = current_database();
+   REINDEX DATABASE agregado;   -- your DATABASE_DB
+   SELECT extversion FROM pg_extension WHERE extname = 'vector';
+   ```
+
+   Migration `000029_stories` runs `CREATE EXTENSION IF NOT EXISTS vector`,
+   which needs a superuser or the database owner. `POSTGRES_USER` of the
+   official image is a superuser. If the deploy's migrate step fails on it,
+   run `CREATE EXTENSION vector;` as a superuser and re-run the deploy. If
+   anything is wrong, stop the stack, put `postgres:16-alpine` back and
+   restore the dump (`pg_restore --clean -d "$DATABASE_DB"`); `migrate down 1`
+   drops the Story tables and the extension.
+   Locally: `make dev-deps-down && make dev-deps` gives a fresh pgvector volume.
+3. **Seed the new prompt:** `make seed-langfuse-prompts` creates
+   `agregado/same_event` v1 in Langfuse (it only creates absent prompts).
+4. **Type Sources** as Outlets or Roundups in Settings. Every Article is
+   embedded, but only Outlets' and Roundups' Articles are matched; untyped
+   Sources are Voices, so nothing forms a Story until Sources are typed.
+   Voices are embedded anyway, for two reasons: a Source typed later is
+   found by newer Articles without a re-embed, and search over past Editions
+   matches Articles by their vectors.
+5. **Check matching live:** `make story-check` embeds and judges the
+   acceptance pairs (a German and an English report of one event; two
+   announcements by one company) with the configured routes. To check real
+   Articles, subscribe a German Outlet and look for a Story with it in the
+   PWA after the next Digest.
+6. **Budget.** Each new Article costs one embedding (bge-m3: about 1,075
+   neurons per million tokens, so a few neurons) and up to `STORY_NEIGHBOURS`
+   (5) same-event calls against recent Outlet/Roundup neighbours within
+   `STORY_MAX_DISTANCE` (0.45). Watch `ai: usage` with `operation=same_event`;
+   if Workers AI's free tier runs out, route `same_event` (or everything) to a
+   fallback as above.
+
+Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
+for 000029; an enriched Article gets an `article_embeddings` row with its
+model; two Outlets' reports of one event share a `story_articles` story; a
+Digest shows a Story item with "Covered by N Sources"; its page records
+`stories.opened_at` once and a Vote writes `story_votes`; Settings' minimum
+Coverage writes `settings`; `GET /api/private/preferences/signals` lists the
+Story once.
+
+### Operator steps for Roundups (#254)
+
+An issue from a Source typed **Roundup** is split during Enrichment into its
+items, one Article each: one `roundup_split` call reads the issue (Bridge
+content converted to Markdown so links survive, up to 60,000 characters) and
+returns each item's title, blurb and link. Each item is keyed
+`<issue URL>#<n>`, enriched from its blurb like any Article (summary,
+categorize, preference score, embedding, Stories), and records the URL it
+links to, without `utm_*` and similar tracking parameters. A link the issue
+does not contain is dropped. An item whose link is an Outlet's or Roundup's
+Article already in the Index joins that Article's Story with no same-event
+call; when the Article arrives after the item, indexing it brings in the
+items already linking to it (those in no Story yet), the same way. The
+issue row (`kind = 'roundup_issue'`) is only the split's claim: it
+has no Score and never reaches a Digest, a Story or preference evidence.
+
+These need a person:
+
+1. **Seed the new prompt:** `make seed-langfuse-prompts` creates
+   `agregado/roundup_split` v1 in Langfuse (it only creates absent prompts).
+2. **Type Roundup Sources** (TLDR, Hacker Newsletter, ...) as Roundup in the
+   PWA's Settings. Issues that arrived before stay single Articles; only
+   issues enriched after the type is set are split. A newsletter that is one
+   author's essay stays a Voice and is still one Article per issue.
+3. **Budget.** A split issue costs one `roundup_split` call (the whole issue
+   in, up to 8,192 tokens out) plus, per item, the calls of one Article:
+   `article_summary`, `categorize`, `preference_score`, one embedding and the
+   same-event calls (none for an item whose link matched). A 20-item TLDR
+   issue is about 60 chat calls. Watch `ai: usage` with
+   `operation=roundup_split`; route it, or the per-item operations, to a
+   fallback with `AI_OPERATION_MODELS` if Workers AI's free tier runs out.
+   An item whose calls fail stays `failed` and is not retried: the issue is
+   already claimed, so a re-delivery never splits it again.
+4. **Click-tracking links.** Links behind a newsletter's redirect wrapper
+   (e.g. `tracking.tldrnewsletter.com/CL0/...`) are stored as they are and
+   are not followed, so such an item never matches an Outlet's Article by its
+   link; it can still join the Story through the embedding and same-event
+   path.
+
+Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
+for 000030 (down deletes the issue rows and keeps the items as plain
+Articles); type a TLDR or Hacker Newsletter Source as Roundup and let the
+Bridge deliver an issue: `SELECT kind, position, links_to, score FROM
+article_index WHERE parent_id = '<issue id>' ORDER BY position` lists one row
+per item, the issue row is `complete` with no score, and a re-delivered entry
+(`POST /api/private/articles/enrich` again with the same `canonical_url`)
+answers `created: false` with no new rows; an item's Article page and `/r/{id}`
+lead to its link; an item linking to an Outlet's Article in a Story raises
+that Story's "Covered by N Sources" by one, and the Story page lists the
+Roundup under "Also covered by".
+
+### Operator steps for Headlines and Skipped (#255)
+
+The Digest now has two sections. **Headlines** are the Stories with Coverage
+of at least 3 that are not Skipped, highest Coverage first, at most 2 per tag
+and 5 in all, with no padding on quiet days. **For you** is picked as before,
+from everything else. A Headline whose Score meets `DIGEST_MIN_SCORE` is
+marked "matches your interests" (it would have qualified for For you; the
+`digest_select` call never sees Headlines). That mark is an approximation:
+it reads the Score floor alone, while For you is also picked for diversity
+and capped, so a Headline `digest_select` might have passed over can still
+be marked. Asking `digest_select` about Headlines too would cost a bigger
+call for a hint. The `preference_score` call also
+returns `skipped`, true when the Article is on a topic under "Topics I skip",
+stored in `article_index.skipped` (migration `000031`; older rows read
+false and are not rescored). A Story is Skipped when more than half its
+Articles are.
+
+These need a person:
+
+1. **Promote the new `preference_score` prompt in Langfuse at the deploy.**
+   The prompt lives in Langfuse (ADR-0011); `make seed-langfuse-prompts`
+   only creates absent prompts, so it does not update this one. Create a new
+   version of `agregado/preference_score` whose system prompt asks for
+   `{"score":n,"skipped":true|false}` (the in-code default,
+   `DefaultPrompts[OpPreferenceScore]` in `internal/ai/prompts.go`, is the
+   wording to copy; keep the user template and its `{{preferences}}`,
+   `{{title}}`, `{{content}}` variables) and give it the `production` label.
+   The parser accepts both the old bare digit and the new JSON, so the order
+   of deploy and promotion does not matter. Until the new version is live,
+   every Article reads not Skipped, so a widely covered Story on a skipped
+   topic can still be a Headline.
+2. **Check it with the evals harness** before promoting, if you like:
+   `make experiment` runs the dataset against a prompt version. Label some
+   `score-golden` items `{"score": n, "skipped": true|false}` to get the
+   `skipped_agrees` score; items labelled with a bare Score still get
+   `score_agrees` (`evals/README.md`).
+3. **Settings.** The PWA's Settings has a Headlines section: minimum
+   Coverage (default 3), size (default 5) and the per-tag cap (default 2).
+4. **Add Outlets** for the tags you want Headlines from, measuring before and
+   after with `make outlet-stats`: see
+   [`docs/runbooks/add-outlets.md`](docs/runbooks/add-outlets.md) (a reviewed
+   list from Kite's feeds, and a Miniflux OPML). Post the numbers on #255.
+
+Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
+for 000031; after the prompt is promoted, an Article on a skipped topic gets
+`skipped = true` and a `preference_score` generation answers JSON; a Digest
+with a Coverage-3 Story shows it under Headlines in the email and the PWA's
+Edition, and not again under For you; Settings' Headlines values write the
+`headlines_*` keys of `settings` and change the next Digest;
+`GET /api/private/preferences/signals` shows a Headline Story with
+`"section": "Headlines"`; `make outlet-stats` prints one row per Digest.
+
+### Operator steps for Write-ups (#256)
+
+Building the Digest now writes a **Write-up** for every Story in the window
+(the Digest's Stories first, then the rest by Score) with one `write_up`
+call each: a cited summary of 2–3 paragraphs, 3–5 titled highlights and the
+Sources, plus a quote, perspectives, a timeline and images only when the
+Articles support them. Every citation is checked against the Story's
+Articles and a claim citing none is dropped; a quote must appear word for
+word in its Article; images come only from the Articles' own pages. A
+Write-up is saved in `edition_writeups` (migration `000032`) as soon as it
+is written, with the Story's Articles frozen for that Edition, and never
+changed. The email's line for a Story is the first sentence of its
+Write-up, and its link opens `/e/{date}/s/{id}`, the page with that same
+Write-up. A failed `write_up` call, or a draft that fails the checks (no
+cited summary, fewer than 3 cited highlights), is tried once more. A Story
+whose Write-up still failed, or was not started within the budget, keeps
+its headline Article's claims in the email and its Articles on the page.
+
+**Known trade-off: a Story can miss its Write-up for good.** The email
+always goes out: the Digest is saved with whatever Write-ups exist when the
+build ends, and a rebuild of the same date returns that saved Digest. So a
+Story whose Write-up failed twice, or was not started within the budget,
+has none in that Edition. The alternative, holding the email until every
+Story is written, would let one slow or rate-limited provider stop the
+day's Digest. The `writeups: Edition written` log line counts the
+`missing` ones.
+
+**Where the content comes from** (ADR-0006, amended): it is read during the
+build and dropped. An ordinary Article is fetched from its canonical URL as
+Enrichment does, then read from its Miniflux entry if the fetch fails; an
+email-only Article (a `{BRIDGE_ORIGIN}/p/…` permalink) is read from its
+Miniflux entry only, never fetched; a Roundup item, or an Article neither
+can read (Miniflux pruned it), is written from its stored Summary claims.
+
+**Timing.** Write-ups run `WRITEUP_CONCURRENCY` at a time (default 3), and
+the build stops starting new ones after `WRITEUP_BUDGET` (default 8m). The
+budget only stops new Write-ups from starting: one already started finishes,
+retry included, so a build can run up to the budget plus two
+`AI_REQUEST_TIMEOUT`s (11 minutes at the defaults). The caps exist because
+the Digest is a synchronous request from n8n: they keep a day with many
+Stories, or a slow provider, inside n8n's timeout.
+n8n's "Get digest" now waits 15 minutes and retries once; a retry, or any
+rebuild of the same date, reuses the Write-ups already saved, so the
+Edition stays idempotent per date. Each call also has `AI_REQUEST_TIMEOUT`
+(default 90s).
+
+These need a person:
+
+1. **Seed the prompt.** `make seed-langfuse-prompts` creates
+   `agregado/write_up` v1 at the `production` label (it only creates absent
+   prompts). Until then the in-code default serves.
+2. **Pick the model.** A Write-up is the longest call Agregado makes (up to
+   4096 tokens out, up to ~48k characters of content in), once per Story per
+   day: the largest new cost. On the Workers AI free tier (10k neurons/day)
+   count on routing it elsewhere, e.g.
+   `AI_OPERATION_MODELS=write_up=openrouter:<model>|cloudflare:@cf/google/gemma-4-26b-a4b-it`
+   (see "Model providers"). Watch the `ai: usage` log lines for
+   `operation=write_up` after the first build.
+3. **Set `BRIDGE_ORIGIN` and the Miniflux key for Agregado.** Agregado reads
+   the Bridge's origin (already a deploy variable for the Newsletters app) to
+   recognise email-only Articles, and needs `AGREGADO_MINIFLUX_API_KEY` to
+   read their content. Without the key, email-only Articles fall back to
+   their Summary claims. The boot log's `write-ups` line shows both.
+4. **Re-import `n8n/workflows/daily-digest.json`** for the longer timeout and
+   the retry on "Get digest". Check that nothing between n8n and Agregado
+   (`AGREGADO_BASE_URL`, through the homelab-edge Caddy) cuts a request
+   short of 15 minutes; Caddy's `reverse_proxy` has no response timeout
+   unless one is set.
+5. **Read a week of Write-ups** and tune the prompt in Langfuse: wrong or
+   missing citations, invented quotes (they are dropped, check how often),
+   summaries that are not in English.
+
+Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
+for 000032; `POST /api/private/digests/{today}` writes one `edition_writeups`
+row per Story in the window and the trace shows `writeup_stories` and
+`writeup_missing`; calling it again returns the same artifact with no
+`write_up` generation; the email's Story line matches the first sentence on
+`/e/{date}/s/{id}`; a Story that gains an Article after the build still
+shows the old list on that page; Settings' Story page sections write
+`writeup_sections` and change the page; a Story page is readable offline
+after opening the Edition.
+
+### Operator steps for Threads (#257)
+
+A **Thread** is the chain of Stories, across Editions, that report one
+unfolding event (CONTEXT.md). When the Digest build first writes a Story's
+Write-up, Agregado looks for the earlier Story it continues:
+
+1. The Story's embedding is the mean of its Articles' embeddings of one
+   model, saved in `story_embeddings` (migration `000033`) with that model.
+   As with Articles, only vectors of the same model are compared: after
+   switching `AI_EMBEDDING_MODEL`, Stories embedded by the old model are not
+   found until their Articles are re-embedded.
+2. Stories with a Write-up in a sent Edition of the last 14 days, created
+   before it and nearer than `THREAD_MAX_DISTANCE` (cosine, default 0.45),
+   are candidates, nearest first, at most `THREAD_CANDIDATES` (default 3).
+   A Story already continued by another one is skipped: a Thread is
+   continued from its newest Story.
+3. One `continuation` call per candidate (32 tokens, no reasoning) asks
+   whether the new Story is a new development of that event; the same topic
+   with another event is "no". Each answer is cached in
+   `continuation_verdicts`, so a pair is asked once.
+4. The first "yes" sets `stories.continues_story_id` on the new Story only.
+   A Story continues at most one earlier Story, and a Story already sent in
+   an Edition without a Thread is never linked afterwards, so earlier
+   Stories and their Write-ups never change.
+
+The continuation's `write_up` call is given the previous Story's Write-up
+and opens with what is new since then. Its Write-up saves the link
+(`update_to`) with the Edition it was written from. The email shows
+**Update to:** with a link to the earlier Story's page in its Edition
+(`/e/{date}/s/{id}`); the Story's page shows **Update to:** and **The story
+so far**, the Thread newest first, each linking to its own Edition's page.
+A failed Thread lookup (for example the judge's provider out of quota) is
+logged and the Write-up is written without one. Continuations go into
+Headlines by Coverage like any Story.
+
+The migration fills `story_embeddings` for the Stories already in an
+Edition, so the first build after deploying can find Threads among them.
+
+These need a person:
+
+1. **Seed the new prompt and update `write_up`.** `make
+   seed-langfuse-prompts` creates `agregado/continuation` v1. It does not
+   touch `agregado/write_up`, which already exists: in Langfuse, create a
+   new `write_up` version from the in-code default (system prompt: the
+   paragraph on a previous Write-up; user prompt: the new `Previous
+   Write-up:\n{{previous}}` block) and promote it to `production`. Until
+   then the seeded v1 fails to compile with the new `previous` variable and
+   every Write-up uses the in-code default, with an `ai: managed prompt is
+   invalid` warning in the logs.
+2. **Budget.** At most `THREAD_CANDIDATES` short calls per new Story, once
+   per pair. Route them with `AI_OPERATION_MODELS=continuation=...` if
+   needed (see "Model providers").
+3. **Tune `THREAD_MAX_DISTANCE`** after a week: if the logs show no
+   `threads: Story continues an earlier Story` line for an event you know
+   ran several days, raise it; if `continuation_verdicts` fills with "no",
+   lower it.
+
+Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
+for 000033 (the backfill inserts one row per Story in `edition_writeups` and
+embedding model); follow a multi-day event: the second day's build sets
+`continues_story_id` on the new Story only, its Write-up opens with the new
+development rather than the background, the email shows "Update to:" and
+both links resolve to the earlier Edition's page; "The story so far" lists
+the Thread newest first and an older Edition's page shows only the Thread
+before it; an unrelated Story on the same topic gets a `false` row in
+`continuation_verdicts` and no link; rebuilding the same date makes no new
+`continuation` generation.
+
+### Operator steps for Search and past Editions (#258)
+
+**Past Editions.** `/editions` lists every persisted Digest, newest first;
+`/e/{date}` renders one from its stored `selection`, exactly like today's
+Edition (no recompute, no model call). Editions saved before Stories show
+only their Articles. Every page's header links to them and has a search box.
+
+**Search** (`/search?q=`) covers only what reached you: the Stories and
+Articles of persisted Editions' `selection`, and every Story with a
+Write-up in a persisted Edition, selected or not (its page is part of the
+Edition), each once, at its newest Edition. Bookmarks are never searched (CONTEXT.md: "Retrieval is preserved,
+not built"): nothing reads the Bookmarker. A query is matched two ways and
+the two rankings are fused (reciprocal rank fusion, 20 results):
+
+1. **Semantic.** The query is embedded once, on the same embedding route as
+   Articles (`AI_EMBEDDING_MODEL`, with its fallback), and compared only with
+   `article_embeddings`/`story_embeddings` of the model that served the
+   query. A Story is as near as its own embedding or its nearest member
+   Article's, so Stories from before `story_embeddings` are found too. One
+   embedding call per search: a few neurons on Workers AI. If the route
+   served the query from its fallback model, only vectors of that model are
+   compared, which are usually none: the page then relies on keywords.
+2. **Keyword.** Postgres full text: Article titles and claims, and the
+   Edition's own headlines and ledes, with the `simple` configuration
+   (content is multilingual); Write-ups with `english`. Migration `000034`
+   adds the GIN indexes and the two immutable functions they use.
+
+Without an embedding route, or when the query cannot be embedded (quota
+spent), search is keyword only and the page says so. Results link to their
+Edition pages: a Story to its page in its newest Edition
+(`/e/{date}/s/{id}`), an Article to its item on the Edition page
+(`/e/{date}#item-{id}`). Only an Article in no Edition links to
+`/articles/{id}`.
+
+**Read state** carries across Editions: an item opened from any Edition's
+page (`article_index.opened_at`, `stories.opened_at`) is shown dimmed on
+every Edition page and in search results.
+
+**Tag tabs.** Each Edition page has a tab per tag (#251), the commonest
+first, next to All (Headlines, then For you). The tabs are sections of the
+same server-rendered page, switched by their `#tag-…` fragment in CSS, so
+they need no request and work offline wherever the Edition does.
+
+**Offline.** The service worker (cache `agregado-v3`, bumped for the tag
+tabs) keeps `/editions` and each visited `/e/{date}` page,
+and a visited past Edition pre-caches its own Story and Article pages, so it
+reads offline once visited. Search always needs the server.
+
+Nothing to configure. After deploying, reload the PWA once so the new
+worker takes over.
+
+Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
+for 000034; `EXPLAIN` a keyword search and see `article_index_search_idx`
+used once `article_index` is large enough to prefer it; search a paraphrase
+of a week-old Story (other words than its headline, e.g. "the port workers'
+walkout" for "Dockers strike in Rotterdam") and find it in the top results,
+linking to its Edition's page; a word only in a Write-up finds its Story;
+open a past Edition, go offline (airplane mode), reload it and open one of
+its Stories; an Article opened from today's Edition shows dimmed on the past
+Edition that also had it.
 
 The Go code in pull requests is checked by `.github/workflows/ci.yml` (`go build`,
 `go vet`, `go test` on a GitHub-hosted runner; `evals/` and `email-worker/` are
@@ -128,12 +595,17 @@ agregado/
 │   ├── agregado/              # The HTTP service
 │   ├── digest-preview/        # Render the Digest email from fixture data
 │   ├── migrate-ownership/     # One-shot legacy-to-Article-Index migration (#83)
-│   └── seed-langfuse-prompts/ # Seed the managed prompts into Langfuse
+│   ├── seed-langfuse-prompts/ # Seed the managed prompts into Langfuse
+│   └── story-check/       # Live check of same-event matching (make story-check)
 ├── internal/
-│   ├── ai/                # AI provider interface + Cloudflare implementation
+│   ├── ai/                # Model calls, routed per operation across providers
 │   ├── api/               # Router, Open redirect, explicit votes
 │   ├── articleindex/      # Enrichment pipeline and Article Index API
 │   ├── digestartifact/    # Digest selection, rendering and storage API
+│   ├── stories/           # Stories: embedding, same-event matching, Coverage rules
+│   ├── threads/           # Threads: the earlier Story a new Story continues
+│   ├── writeups/          # Write-ups: each Story's cited summary per Edition
+│   ├── search/            # Search over past Editions: semantic + keyword, fused
 │   ├── preferences/       # Stored PREFERENCES.md versions and regeneration
 │   ├── preferenceexport/  # Preference signal export and Open recording
 │   ├── ingestion/fetch/   # Article fetcher + readable-text extraction

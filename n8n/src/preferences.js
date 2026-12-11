@@ -1,30 +1,19 @@
-// Pure helpers for the preferences-sync workflow (agregado#191, ADR-0010).
-// The Google Doc PREFERENCES is authoritative; this workflow exports it as
-// Markdown, hands it to Agregado (PUT /api/private/preferences), asks Agregado
-// to regenerate it from the Reader's votes and Opens, and writes a changed
-// result back to the Doc. No I/O here, so it is unit-testable.
-
-const DRIVE_API = "https://www.googleapis.com/drive/v3/files";
-const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
+// Pure helpers for the preferences-sync workflow (agregado#191, ADR-0015).
+// PREFERENCES.md is edited in Agregado's PWA and lives only in Agregado's
+// database; this workflow only asks Agregado to regenerate it from the
+// Reader's votes and Opens each night, and reports a change. Nothing here
+// talks to Google any more (#252). No I/O here, so it is unit-testable.
 
 function buildRequests(env) {
-	const docId = env.PREFERENCES_DOC_ID;
 	const baseUrl = env.AGREGADO_BASE_URL;
-	if (!docId) throw new Error("PREFERENCES_DOC_ID is not set");
 	if (!baseUrl) throw new Error("AGREGADO_BASE_URL is not set");
 	const base = String(baseUrl).replace(/\/+$/, "");
-	const id = encodeURIComponent(docId);
 	return {
-		// Drive exports a native Google Doc as Markdown; the upload below
-		// converts Markdown back into the same Doc, keeping its ID and history.
-		exportUrl: `${DRIVE_API}/${id}/export?mimeType=text%2Fmarkdown`,
-		uploadUrl: `${DRIVE_UPLOAD_API}/${id}?uploadType=media`,
-		storeUrl: `${base}/api/private/preferences`,
 		regenerateUrl: `${base}/api/private/preferences/regenerate`,
 	};
 }
 
-// Mirrors preferences.Normalize in Go: Docs appends two spaces to list items.
+// Mirrors preferences.Normalize in Go.
 function normalize(text) {
 	return String(text || "")
 		.replace(/\r\n/g, "\n")
@@ -51,7 +40,7 @@ function bulletsBySection(text) {
 
 // describeChange lists the bullets the regeneration added and removed, so a
 // bad rewrite is noticed from the notification alone. Capped to fit one
-// notification; the Doc's version history has the full diff.
+// notification; the PWA's version list has every full version.
 function describeChange(before, after, maxChars = 900) {
 	const a = bulletsBySection(before);
 	const b = bulletsBySection(after);
@@ -71,15 +60,11 @@ function describeChange(before, after, maxChars = 900) {
 	return out;
 }
 
-// failureMessage turns an HTTP node's error item into one line. A 400 from
-// the store step means the Doc itself is malformed, which the reader fixes.
+// failureMessage turns an HTTP node's error item into one line.
 function failureMessage(step, item) {
 	const err = (item && item.error) || item || {};
 	const detail = err.description || err.message || (typeof err === "string" ? err : "") || "unknown error";
-	const hint = step === "Store profile" && /400/.test(String(err.httpCode || err.message || ""))
-		? " Fix the PREFERENCES Doc: keep the title and the four bullet-only sections."
-		: "";
-	return `Preferences sync failed at "${step}": ${detail}.${hint}`;
+	return `Preferences regeneration failed at "${step}": ${detail}.`;
 }
 
 module.exports = { buildRequests, normalize, bulletsBySection, describeChange, failureMessage };

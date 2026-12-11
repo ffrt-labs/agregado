@@ -16,9 +16,16 @@ import (
 	"github.com/felipeafreitas/agregado/internal/ingestion/fetch"
 	"github.com/felipeafreitas/agregado/internal/langfuse"
 	"github.com/felipeafreitas/agregado/internal/logging"
+	"github.com/felipeafreitas/agregado/internal/miniflux"
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 	"github.com/felipeafreitas/agregado/internal/preferences"
+	"github.com/felipeafreitas/agregado/internal/pwa"
+	"github.com/felipeafreitas/agregado/internal/search"
+	"github.com/felipeafreitas/agregado/internal/sources"
 	"github.com/felipeafreitas/agregado/internal/storage"
+	"github.com/felipeafreitas/agregado/internal/stories"
+	"github.com/felipeafreitas/agregado/internal/threads"
+	"github.com/felipeafreitas/agregado/internal/writeups"
 	"github.com/joho/godotenv"
 )
 
@@ -78,27 +85,115 @@ func main() {
 		langfusePrompts.Warm(ai.PromptName(op))
 	}
 
+	// The provider-agnostic model layer (#253): each operation's provider,
+	// model and quota fallback come from config. A route naming a provider
+	// without credentials stops the boot here.
+	router, err := ai.NewRouter(ai.RouterConfig{
+		Chat: cfg.AI.Model, Embedding: cfg.AI.EmbeddingModel, Operations: cfg.AI.OperationModels,
+		CloudflareAccountID: cfg.CloudflareAccountID, CloudflareAPIToken: cfg.CloudflareAPIToken,
+		OpenRouterAPIKey: cfg.AI.OpenRouterAPIKey, AnthropicAPIKey: cfg.AI.AnthropicAPIKey,
+		OpenAIBaseURL: cfg.AI.OpenAIBaseURL, OpenAIAPIKey: cfg.AI.OpenAIAPIKey,
+		Timeout: cfg.AI.RequestTimeout,
+	})
+	if err != nil {
+		fatal("invalid AI model routes", err)
+	}
 	provider := ai.NewCloudflareProvider(cfg.CloudflareAccountID, cfg.CloudflareAPIToken, cfg.Model, cfg.AI.RequestTimeout, cfg.AI.MaxContentChars, tagRepo,
-		ai.WithTracerProvider(tracerProvider), ai.WithTemplates(langfusePrompts))
-	preferenceService := preferences.NewService(storage.NewPreferenceProfileRepo(db), articleIndexRepo, provider)
+		ai.WithTracerProvider(tracerProvider), ai.WithTemplates(langfusePrompts), ai.WithRouter(router))
+
+	// Stories (#253, ADR-0014): each completed Article is embedded and, for
+	// an Outlet or Roundup, matched to a Story.
+	storyRepo := storage.NewStoryRepo(db)
+	storyService := stories.NewService(storyRepo, storyModel{provider}, storyModel{provider},
+		stories.Config{MaxDistance: cfg.Stories.MaxDistance, Neighbours: cfg.Stories.Neighbours})
+	signals := preferenceexport.Merge(articleIndexRepo, storyRepo)
+	preferenceService := preferences.NewService(storage.NewPreferenceProfileRepo(db), signals, provider)
 	preferencesHandler := preferences.NewHandler(cfg.Enrichment.Secret, preferenceService)
+	articleModel := articleindex.NewCloudflareModel(provider)
 	articleIndexHandler := articleindex.NewHandler(cfg.Enrichment.Secret, articleindex.NewService(
 		articleIndexRepo,
 		fetch.New(cfg.Fetch.Timeout, cfg.Fetch.MaxBytes, cfg.Fetch.MinContentChars, cfg.Fetch.UserAgent),
-		articleindex.NewCloudflareModel(provider),
+		articleModel,
 		preferenceService,
 		articleindex.WithTracerProvider(tracerProvider),
 		articleindex.WithScoreSink(scores),
+		articleindex.WithCompleted(storyMatcher{storyService}),
+		// Roundups (#254): an issue of a Source typed Roundup is split into
+		// item Articles with one roundup_split call.
+		articleindex.WithRoundups(storyRepo, articleModel),
 	))
+	// Write-ups (#256): building the Digest writes every Story's Write-up from
+	// its Articles' content, read now and never stored (ADR-0006): fetched
+	// like Enrichment does, or from Miniflux for an email-only Article.
+	var minifluxClient *miniflux.Client
+	if cfg.Miniflux.URL != "" && cfg.Miniflux.APIKey != "" {
+		minifluxClient = miniflux.New(cfg.Miniflux.URL, cfg.Miniflux.APIKey, 10*time.Second)
+	}
+	reader := writeups.Reader{
+		Fetcher:      fetch.New(cfg.Fetch.Timeout, cfg.Fetch.MaxBytes, cfg.Fetch.MinContentChars, cfg.Fetch.UserAgent),
+		BridgeOrigin: cfg.WriteUps.BridgeOrigin,
+	}
+	if minifluxClient != nil {
+		reader.Entries = minifluxClient
+	}
+	writeUpRepo := storage.NewWriteUpRepo(db)
+	// Threads (#257): a Story first written for an Edition is matched to the
+	// Stories of the last 14 days of Editions, and a continuation is written
+	// from the previous Write-up.
+	threadRepo := storage.NewThreadRepo(db)
+	threadService := threads.NewService(threadRepo, threadJudge{provider},
+		threads.Config{MaxDistance: cfg.Threads.MaxDistance, Candidates: cfg.Threads.Candidates})
+	writeUpBuilder := writeups.NewBuilder(provider, reader, writeUpRepo,
+		writeups.Config{Concurrency: cfg.WriteUps.Concurrency, Budget: cfg.WriteUps.Budget},
+		writeups.WithThreads(threadService))
 	digestArtifactHandler := digestartifact.NewHandler(cfg.Enrichment.Secret, digestartifact.NewService(
 		storage.NewDigestArtifactRepo(db), provider, cfg.Digest.BaseURL, cfg.Digest.MinRelevanceScore, 10,
 		digestartifact.WithTracerProvider(tracerProvider),
 		digestartifact.WithScoreSink(scores),
+		digestartifact.WithWriter(editionWriter{writeUpBuilder}),
 	))
-	preferenceExportHandler := preferenceexport.NewHandler(cfg.Enrichment.Secret, articleIndexRepo)
+	slog.Info("write-ups", "component", "main", "miniflux_content", minifluxClient != nil, "bridge_origin_set", cfg.WriteUps.BridgeOrigin != "",
+		"concurrency", cfg.WriteUps.Concurrency, "budget", cfg.WriteUps.Budget.String())
+	preferenceExportHandler := preferenceexport.NewHandler(cfg.Enrichment.Secret, signals)
 	articleIndexOpenHandler := preferenceexport.NewOpenHandler(articleIndexRepo, scores)
 
-	server := api.NewServer(db, articleIndexHandler, digestArtifactHandler, preferenceExportHandler, articleIndexOpenHandler, preferencesHandler, scores)
+	// The PWA (#252, ADR-0013). Without Miniflux, Settings lists only the
+	// Sources already typed.
+	var feeds pwa.Feeds
+	if minifluxClient != nil {
+		feeds = sources.MinifluxFeeds{Client: minifluxClient}
+	}
+	explicitFeedbackRepo := storage.NewExplicitFeedbackRepo(db)
+	// Search over past Editions (#258): the query is embedded on the same
+	// embedding route as Articles, and compared only with vectors of the
+	// model that served it. Without an embedding route it is keyword only.
+	searchRepo := storage.NewSearchRepo(db)
+	var queryEmbedder search.Embedder
+	if router.Embeds() {
+		queryEmbedder = storyModel{provider}
+	}
+	searchService := search.NewService(searchRepo, queryEmbedder, search.Config{})
+	web := pwa.New(pwa.Deps{
+		Editions:    storage.NewDigestArtifactRepo(db),
+		Articles:    articleIndexRepo,
+		Opens:       articleIndexRepo,
+		Votes:       explicitFeedbackRepo,
+		Sources:     storage.NewSourceTypeRepo(db),
+		Feeds:       feeds,
+		Preferences: preferenceService,
+		Scores:      scores,
+
+		Stories:       storyRepo,
+		StorySettings: storage.NewSettingsRepo(db),
+		WriteUps:      writeUpRepo,
+		Sections:      storage.NewSettingsRepo(db),
+		Threads:       threadRepo,
+		ReadState:     searchRepo,
+		Search:        searchService,
+	})
+	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil, "semantic_search", queryEmbedder != nil)
+
+	server := api.NewServer(db, articleIndexHandler, digestArtifactHandler, preferenceExportHandler, articleIndexOpenHandler, preferencesHandler, scores, web.Register)
 
 	go server.Start(ctx, cfg.Http.Port)
 

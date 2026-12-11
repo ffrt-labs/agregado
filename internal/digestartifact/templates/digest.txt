@@ -5,14 +5,28 @@ Agregado · Daily Digest
 {{ with .EmptyReason }}
 {{ . }}
 {{ end }}
-{{- range .Items }}
+{{- with .Headlines }}
+— Headlines · the stories your Sources covered most widely
+{{ range . }}{{ template "item" . }}{{ end }}
+{{- end }}
+{{- with .ForYou }}
+— For you · picked for your taste
+{{ range . }}{{ template "item" . }}{{ end }}
+{{- end }}
+Your votes retune tomorrow’s digest.
+Exploration picks sit outside your usual pattern, so the digest doesn’t narrow over time.
+{{- define "item" }}
 {{ pad2 .Position }}{{ if .Exploration }} EXPLORATION{{ end }} [
 {{- $sep := "" }}
-{{- range .Topics }}{{ $sep }}{{ . }}{{ $sep = " · " }}{{ end }}
+{{- if .IsStory }}Covered by {{ .Coverage }} Sources{{ with .Tag }} · {{ . }}{{ end }}{{ $sep = " · " }}
+{{- else }}{{ range .Topics }}{{ $sep }}{{ . }}{{ $sep = " · " }}{{ end }}{{ end }}
 {{- with .Kind }}{{ $sep }}{{ . }}{{ $sep = " · " }}{{ end }}
 {{- if dots .Score }}{{ $sep }}{{ .Score }}/5{{ $sep = " · " }}{{ end }}
-{{- with .Host }}{{ $sep }}{{ . }}{{ end -}}
-]
+{{- if not .IsStory }}{{ with .Host }}{{ $sep }}{{ . }}{{ end }}{{ end -}}
+]{{ if .MatchesInterests }} · matches your interests{{ end }}
+{{- with .UpdateURL }}
+Update to: {{ . }}
+{{- end }}
 {{ .Title }}
 {{- range .Claims }}
 - {{ . }}
@@ -21,5 +35,3 @@ Read: {{ .ReadURL }}
 ▲ {{ .UpvoteURL }}
 ▼ {{ .DownvoteURL }}
 {{ end }}
-Your votes retune tomorrow’s digest.
-Exploration picks sit outside your usual pattern, so the digest doesn’t narrow over time.

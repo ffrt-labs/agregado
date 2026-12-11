@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 
+	"github.com/felipeafreitas/agregado/internal/ai"
 	"github.com/felipeafreitas/agregado/internal/ingestion/fetch"
 	"github.com/felipeafreitas/agregado/internal/telemetry"
 )
@@ -41,15 +42,41 @@ type Record struct {
 	Summary         string
 	Tags            []string
 	Score           int
-	Status          Status
-	FailureReason   string
+	// Skipped is true when the Article matches a topic the reader skips
+	// (#255). Articles enriched before it existed read false.
+	Skipped       bool
+	Status        Status
+	FailureReason string
+
+	// Kind tells an ordinary Article from a Roundup issue and its items
+	// (#254). An item is keyed by its issue's URL plus #Position, belongs to
+	// the issue (ParentID) and records the URL it links to (LinksTo, "" for
+	// none).
+	Kind     Kind
+	ParentID string
+	Position int
+	LinksTo  string
 }
+
+// Kind is what a Record stands for.
+type Kind string
+
+const (
+	KindArticle Kind = "article"
+	// KindRoundupIssue is a Roundup issue: the claim its split is made
+	// under, never an Article itself (no Score, no Digest, no Story).
+	KindRoundupIssue Kind = "roundup_issue"
+	// KindRoundupItem is one item of a Roundup issue, an Article like any.
+	KindRoundupItem Kind = "roundup_item"
+)
 
 type Store interface {
 	// Create atomically claims a canonical URL. created false returns the
 	// existing record and is the idempotency boundary before any model call.
 	Create(ctx context.Context, record Record) (stored Record, created bool, err error)
 	Complete(ctx context.Context, record Record) error
+	// CompleteIssue marks a Roundup issue split; it has no Summary or Score.
+	CompleteIssue(ctx context.Context, id string) error
 	Fail(ctx context.Context, id, reason string) error
 }
 
@@ -65,7 +92,8 @@ type Model interface {
 	// Categorize returns the tag and whether it is one of the live allowed
 	// slugs; a disallowed tag is still stored, only scored (slug_allowed).
 	Categorize(ctx context.Context, title, content string) (tag string, allowed bool, err error)
-	Score(ctx context.Context, title, content, preferences string) (int, error)
+	// Score also says whether the Article is Skipped (#255).
+	Score(ctx context.Context, title, content, preferences string) (ai.PreferenceScore, error)
 }
 
 // Preferences supplies the accepted profile, placeholders already stripped
@@ -108,6 +136,9 @@ type Service struct {
 	preferences Preferences
 	tracer      trace.Tracer
 	scores      telemetry.ScoreSink
+	completed   Completed
+	types       SourceTypes
+	splitter    Splitter
 }
 
 // Option configures an optional Service seam.
@@ -143,12 +174,21 @@ func (s *Service) Process(ctx context.Context, request Request) (Record, bool, e
 	if err := request.validate(); err != nil {
 		return Record{}, false, err
 	}
+	kind, err := s.kind(ctx, request.SourceID)
+	if err != nil {
+		return Record{}, false, err
+	}
 	record, created, err := s.store.Create(ctx, Record{
 		MinifluxEntryID: request.MinifluxEntryID, CanonicalURL: request.CanonicalURL,
 		SourceID: request.SourceID, Title: request.Title, Author: request.Author, PublishedAt: request.PublishedAt,
+		Kind: kind,
 	})
 	if err != nil || !created {
 		return record, created, err
+	}
+	if kind == KindRoundupIssue {
+		record, err = s.split(ctx, record, request)
+		return record, true, err
 	}
 
 	// The trace opens only past the idempotency boundary, so a duplicate
@@ -223,29 +263,61 @@ func (s *Service) enrich(ctx context.Context, record Record, request Request, ch
 	if err != nil {
 		return s.fail(ctx, record, err)
 	}
+	return s.enrichContent(ctx, record, request.Title, content, partial, checks)
+}
 
+// enrichContent summarizes, categorizes and scores an Article's content,
+// then completes it and hands it on.
+func (s *Service) enrichContent(ctx context.Context, record Record, title, content string, partial bool, checks codeChecks) (Record, error) {
 	preferences, err := s.preferences.Read(ctx)
 	if err != nil {
 		return s.fail(ctx, record, err)
 	}
-	summary, valid := s.summarize(ctx, request.Title, content, partial)
+	summary, valid := s.summarize(ctx, title, content, partial)
 	checks.emit(ctx, scoreSummaryValid, valid)
 	checks.emit(ctx, scoreSummaryFallback, !valid)
-	tag, allowed, err := s.model.Categorize(ctx, request.Title, content)
+	tag, allowed, err := s.model.Categorize(ctx, title, content)
 	if err != nil {
 		return s.fail(ctx, record, err)
 	}
 	checks.emit(ctx, scoreSlugAllowed, allowed)
-	score, err := s.model.Score(ctx, request.Title, content, preferences)
+	scored, err := s.model.Score(ctx, title, content, preferences)
 	if err != nil {
 		return s.fail(ctx, record, err)
 	}
-	if score < 1 || score > 5 {
-		return s.fail(ctx, record, fmt.Errorf("score out of range: %d", score))
+	if scored.Score < 1 || scored.Score > 5 {
+		return s.fail(ctx, record, fmt.Errorf("score out of range: %d", scored.Score))
 	}
 
-	record.Summary, record.Tags, record.Score, record.Status = summary, []string{tag}, score, Complete
-	return record, s.store.Complete(ctx, record)
+	record.Summary, record.Tags, record.Score, record.Status = summary, []string{tag}, scored.Score, Complete
+	record.Skipped = scored.Skipped
+	if err := s.store.Complete(ctx, record); err != nil {
+		return record, err
+	}
+	s.handOn(ctx, record)
+	return record, nil
+}
+
+// Completed is told about each newly completed Article: Stories embed and
+// match it (#253). It runs after the Article is saved, so its failure only
+// leaves the Article out of a Story; it never fails the Article.
+type Completed interface {
+	Completed(ctx context.Context, record Record) error
+}
+
+// WithCompleted hands every newly completed Article to c.
+func WithCompleted(c Completed) Option {
+	return func(s *Service) { s.completed = c }
+}
+
+func (s *Service) handOn(ctx context.Context, record Record) {
+	if s.completed == nil {
+		return
+	}
+	if err := s.completed.Completed(ctx, record); err != nil {
+		slog.Warn("articleindex: Story matching failed; the Article stays complete", "component", "articleindex",
+			"article_id", record.ID, "err", err)
+	}
 }
 
 // summarize never fails the Article: a model error or unusable JSON degrades to

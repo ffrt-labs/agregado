@@ -1,0 +1,31 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b3a4b">
+<title>{{.}} · Agregado</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="/">Agregado</a>
+  <a href="/">Edition</a>
+  <a href="/editions">Past</a>
+  <a href="/settings">Settings</a>
+  <form class="search" action="/search" method="get" role="search"><input type="search" name="q" placeholder="Search past Editions" aria-label="Search past Editions"></form>
+</header>
+<main>
+{{end}}
+
+{{define "foot"}}
+</main>
+</body>
+</html>
+{{end}}
+
+{{define "meta"}}<p class="meta">{{if .Host}}<span>{{.Host}}</span>{{end}}{{range .Tags}}<span>{{.}}</span>{{end}}{{if .Score}}<span>{{.Score}}/5</span>{{end}}{{if .Exploration}}<span class="explore">exploring</span>{{end}}</p>{{end}}

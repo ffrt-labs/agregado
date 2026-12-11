@@ -1,7 +1,7 @@
 include .env
 export
 
-.PHONY: dev-deps dev-deps-down dev bridge-admin build migrate-up migrate-down migrate-ownership migrate-ownership-apply legacy-dump seed-langfuse-prompts experiment experiment-test digest-preview
+.PHONY: dev-deps dev-deps-down dev bridge-admin build migrate-up migrate-down migrate-ownership migrate-ownership-apply legacy-dump seed-langfuse-prompts experiment experiment-test digest-preview story-check outlet-stats
 
 dev-deps:
 	docker-compose up -d
@@ -58,6 +58,18 @@ experiment-test:
 # browser. EMPTY=1 renders the empty Digest.
 digest-preview:
 	go run ./cmd/digest-preview $(if $(EMPTY),-empty) > preview.html
+
+# Live check of same-event matching (#253): embeds and judges the acceptance
+# pairs (German/English one event; two announcements by one company) with the
+# AI_* routes in .env. Spends a few neurons/tokens; no database.
+story-check:
+	go run ./cmd/story-check
+
+# Stories and Headlines per Digest over the last DAYS days (#255), read-only,
+# on the production database container. Run before and after adding Outlets.
+DAYS ?= 14
+outlet-stats:
+	docker exec -i agregado-db sh -c 'psql -U "$$POSTGRES_USER" -v days=$(DAYS) "$$POSTGRES_DB"' < scripts/outlet-stats.sql
 
 # Final cold dump of the old Postgres, with a restore check. Run last.
 legacy-dump:

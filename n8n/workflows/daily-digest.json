@@ -50,7 +50,9 @@
             }
           ]
         },
-        "options": {}
+        "options": {
+          "timeout": 900000
+        }
       },
       "id": "get-digest",
       "name": "Get digest",
@@ -60,6 +62,9 @@
         440,
         300
       ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
       "onError": "continueErrorOutput"
     },
     {

@@ -65,6 +65,11 @@ func EmitScore(ctx context.Context, sink ScoreSink, event ScoreEvent) {
 	}
 }
 
+// UserVoteScore is the Langfuse score a Vote becomes: an Article's from a
+// Digest's /f link or the PWA's Article page, a Story's from its page or the
+// email's Story vote link.
+const UserVoteScore = "user_vote"
+
 // CategoricalScore is a Categorical ScoreEvent.
 func CategoricalScore(traceKey, name, value string, at time.Time) ScoreEvent {
 	return ScoreEvent{TraceKey: traceKey, Name: name, DataType: Categorical, StringValue: value, Timestamp: at}

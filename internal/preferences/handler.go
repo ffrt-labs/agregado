@@ -50,8 +50,8 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, text)
 }
 
-// Put stores the request body, the Doc exported as Markdown, as the accepted
-// profile.
+// Put stores the request body, Markdown, as the accepted profile. The PWA's
+// editor is the usual way in (ADR-0015); this stays for scripted imports.
 func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 	if !h.authorized(w, r) {
 		return
@@ -77,7 +77,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 }
 
 // Regenerate rewrites the accepted profile from Reader evidence and returns
-// it, so n8n can write it back to the Doc.
+// it with the profile it replaced, so n8n's nightly run can report a change.
 func (h *Handler) Regenerate(w http.ResponseWriter, r *http.Request) {
 	if !h.authorized(w, r) {
 		return

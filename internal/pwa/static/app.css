@@ -1,0 +1,53 @@
+:root { color-scheme: light dark; --bg: #f4f1ea; --fg: #1b1b1b; --muted: #6b6b6b; --line: #ddd6c8; --accent: #1b3a4b; --warm: #c45a3f; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14191c; --fg: #e8e4dc; --muted: #9a9a9a; --line: #2c3539; --accent: #8fc1d8; --warm: #e07a5f; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.5 system-ui, sans-serif; }
+header.bar { display: flex; gap: 1rem; align-items: baseline; padding: .8rem 1rem; border-bottom: 1px solid var(--line); }
+header.bar a { color: var(--accent); text-decoration: none; font-weight: 600; }
+header.bar .brand { font-size: 1.1rem; margin-right: auto; }
+main { max-width: 42rem; margin: 0 auto; padding: 1rem; }
+h1 { font-size: 1.5rem; line-height: 1.25; margin: .5rem 0 1rem; }
+h2 { font-size: 1.15rem; margin: 2rem 0 .6rem; }
+a { color: var(--accent); }
+.muted, .meta { color: var(--muted); font-size: .85rem; }
+.meta span + span::before { content: " · "; }
+ol.edition { list-style: none; padding: 0; margin: 0; }
+ol.edition li { padding: 1rem 0; border-bottom: 1px solid var(--line); }
+ol.edition li a.title { font-weight: 600; font-size: 1.1rem; text-decoration: none; color: var(--fg); }
+ul.claims { margin: .4rem 0 0; padding-left: 1.1rem; }
+.explore { color: var(--warm); }
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.2rem 0; }
+.actions form { margin: 0; }
+button, .button { font: inherit; font-size: .95rem; padding: .45rem .9rem; border-radius: .4rem; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; text-decoration: none; display: inline-block; }
+.button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+button.chosen { border-color: var(--accent); font-weight: 600; }
+.notice { padding: .6rem .8rem; border-radius: .3rem; margin: 1rem 0; border: 1px solid var(--line); }
+.notice.bad { border-color: var(--warm); }
+table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+th, td { text-align: left; padding: .45rem .3rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+td form { display: flex; gap: .3rem; margin: 0; }
+select, textarea { font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: .3rem; padding: .3rem; }
+textarea { width: 100%; min-height: 24rem; font-family: ui-monospace, monospace; font-size: .9rem; }
+details { margin: .3rem 0; }
+details pre { white-space: pre-wrap; font-size: .85rem; }
+section.writeup p { margin: .5rem 0; }
+a.cite { font-size: .75rem; vertical-align: super; text-decoration: none; margin-left: .1rem; }
+ul.highlights, ul.perspectives, ol.timeline { padding-left: 1.1rem; }
+ol.timeline time { color: var(--muted); font-size: .85rem; margin-right: .3rem; }
+blockquote { margin: .5rem 0; padding-left: .9rem; border-left: 3px solid var(--line); }
+blockquote footer { color: var(--muted); font-size: .85rem; }
+figure { margin: .8rem 0; }
+figure img { max-width: 100%; height: auto; border-radius: .3rem; }
+figcaption { color: var(--muted); font-size: .8rem; }
+input[type=number] { width: 4.5rem; font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: .3rem; padding: .2rem; }
+header.bar { flex-wrap: wrap; }
+form.search { margin: 0; flex-basis: 100%; }
+form.search input, form.find input { width: 100%; font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: .3rem; padding: .35rem .5rem; }
+ol.editions { padding-left: 0; list-style: none; }
+ol.editions li { padding: .5rem 0; border-bottom: 1px solid var(--line); }
+ol.edition li a.title.read, ol.results li a.title.read { color: var(--muted); font-weight: 500; }
+/* Tag tabs (#251): every tab is on the page; the #fragment shows one. */
+nav.tabs { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: .5rem 0 1rem; font-size: .9rem; }
+section.tab { display: none; }
+section.tab:target { display: block; }
+section.tab:target ~ section.tab-all { display: none; }

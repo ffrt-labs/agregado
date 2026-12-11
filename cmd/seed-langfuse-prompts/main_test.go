@@ -28,6 +28,12 @@ func TestSeedCreatesEveryTemplateOperationFromTheInCodeDefault(t *testing.T) {
 		},
 		"agregado/digest_select":    {System: ai.DefaultPrompts[ai.OpDigestSelect], User: "Candidates:\n{{candidates}}"},
 		"agregado/preference_score": {System: ai.DefaultPrompts[ai.OpPreferenceScore], User: "PREFERENCES.md:\n{{preferences}}\n\nTitle: {{title}}\n\nContent: {{content}}"},
+		"agregado/roundup_split":    {System: ai.DefaultPrompts[ai.OpRoundupSplit], User: "Issue: {{title}}\n\n{{content}}"},
+		"agregado/same_event": {System: ai.DefaultPrompts[ai.OpSameEvent],
+			User: "Report A (published {{a_published}}):\n{{a_title}}\n{{a_summary}}\n\nReport B (published {{b_published}}):\n{{b_title}}\n{{b_summary}}\n\nSame event?"},
+		"agregado/write_up": {System: ai.DefaultPrompts[ai.OpWriteUp], User: "Articles:\n\n{{articles}}\n\nImages:\n{{images}}\n\nPrevious Write-up:\n{{previous}}"},
+		"agregado/continuation": {System: ai.DefaultPrompts[ai.OpContinuation],
+			User: "Earlier story (Edition of {{earlier_date}}):\n{{earlier_title}}\n{{earlier_summary}}\n\nNewer story ({{newer_date}}):\n{{newer_title}}\n{{newer_summary}}\n\nIs the newer story a new development of the earlier story's event?"},
 	}
 	if len(lf.seeded) != len(want) {
 		t.Fatalf("seeded %d prompts, want %d", len(lf.seeded), len(want))

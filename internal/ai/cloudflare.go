@@ -1,7 +1,6 @@
 package ai
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 
@@ -70,6 +70,10 @@ type CloudflareProvider struct {
 	requestTimeout  time.Duration
 	maxContentChars int
 
+	// router sends each operation to its provider and model (#253); nil
+	// until NewCloudflareProvider builds the Workers-AI-only default.
+	router *Router
+
 	templates TemplateStore // Langfuse-managed prompts; nil → in-code defaults
 	tags      TagLister     // live category slugs for categorize; nil → defaultCategorySlugs
 	tracer    trace.Tracer
@@ -101,7 +105,25 @@ func NewCloudflareProvider(accountID, apiToken, model string, requestTimeout tim
 	for _, opt := range opts {
 		opt(p)
 	}
+	if p.router == nil {
+		// Without WithRouter every operation runs on model at Workers AI, as
+		// before the model layer was provider-agnostic.
+		p.router = &Router{
+			backends: map[string]backend{ProviderCloudflare: &workersAI{baseURL: p.baseURL, accountID: accountID, token: apiToken, client: p.client}},
+			chat:     Route{Primary: Target{ProviderCloudflare, model}},
+		}
+	}
 	return p
+}
+
+// WithRouter routes each operation by configuration (provider, model and
+// fallback per operation) instead of the single Workers AI model.
+func WithRouter(r *Router) CloudflareOption {
+	return func(p *CloudflareProvider) {
+		if r != nil {
+			p.router = r
+		}
+	}
 }
 
 // categorySlugs returns the live tag slugs, or the built-in fallback list.
@@ -166,43 +188,33 @@ func (p *CloudflareProvider) call(ctx context.Context, operation, systemPrompt, 
 
 	// The generation span hangs off ctx's span (the enrichment or Digest
 	// trace) and ends before this returns, so it never outlives the call.
-	_, span := p.tracer.Start(ctx, operation, trace.WithAttributes(generationAttrs(operation, p.model, systemPrompt, userPrompt, opts, from)...))
+	route := p.router.Route(operation)
+	_, span := p.tracer.Start(ctx, operation, trace.WithAttributes(generationAttrs(operation, route.Primary.Model, systemPrompt, userPrompt, opts, from)...))
 	defer span.End()
 
-	response, used, err := p.doComplete(callCtx, systemPrompt, userPrompt, opts)
-	recordGeneration(span, response, used, err)
-	if used.Prompt+used.Completion > 0 {
-		attrs := []any{"component", "ai", "operation", operation, "model", p.model,
-			"prompt_tokens", used.Prompt, "completion_tokens", used.Completion}
-		if n, ok := used.neurons(p.model); ok {
-			attrs = append(attrs, "neurons", math.Round(n*100)/100)
-		}
-		slog.Info("ai: usage", attrs...)
+	result, err := p.router.Chat(callCtx, operation, ChatRequest{System: systemPrompt, User: userPrompt, MaxTokens: opts.MaxCompletionTokens, DisableThinking: opts.DisableThinking})
+	if result.Served != route.Primary {
+		span.SetAttributes(attribute.String(telemetry.AttrGenAIModel, result.Served.Model))
 	}
-	return response, err
+	used := result.Usage
+	recordGeneration(span, result.Content, used, err)
+	logUsage(operation, result.Served, used)
+	return result.Content, err
 }
 
-func (p *CloudflareProvider) doComplete(ctx context.Context, systemPrompt, userPrompt string, opts callOptions) (string, usage, error) {
-	url := fmt.Sprintf("%s/accounts/%s/ai/run/%s", p.baseURL, p.accountID, p.model)
-	data, err := completionRequest(systemPrompt, userPrompt, opts)
-	if err != nil {
-		return "", usage{}, err
+// logUsage logs one call's tokens, with a neuron estimate for Workers AI.
+func logUsage(operation string, served Target, used usage) {
+	if used.Prompt+used.Completion == 0 {
+		return
 	}
-
-	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewBuffer(data))
-	if err != nil {
-		return "", usage{}, err
+	attrs := []any{"component", "ai", "operation", operation, "model", served.Model, "provider", served.Provider,
+		"prompt_tokens", used.Prompt, "completion_tokens", used.Completion}
+	if served.Provider == ProviderCloudflare {
+		if n, ok := used.neurons(served.Model); ok {
+			attrs = append(attrs, "neurons", math.Round(n*100)/100)
+		}
 	}
-
-	req.Header.Set("Authorization", "Bearer "+p.apiToken)
-	req.Header.Set("Content-Type", "application/json")
-	response, err := p.client.Do(req)
-
-	if err != nil {
-		return "", usage{}, err
-	}
-	defer response.Body.Close()
-	return decodeCompletion(response.Body)
+	slog.Info("ai: usage", attrs...)
 }
 
 // completionRequest builds the Workers AI request body. enable_thinking goes
@@ -329,7 +341,7 @@ func (p *CloudflareProvider) Select(ctx context.Context, candidates []digestarti
 	}
 	payload := make([]candidate, len(candidates))
 	for i, c := range candidates {
-		payload[i] = candidate{c.ID, c.Title, flattenSummary(c.Summary), c.Score, c.Topics, c.Exploration}
+		payload[i] = candidate{c.ID, c.Title, selectionSummary(c.Article), c.Score, c.Topics, c.Exploration}
 	}
 	data, err := json.Marshal(payload)
 	if err != nil {
@@ -348,6 +360,16 @@ func (p *CloudflareProvider) Select(ctx context.Context, candidates []digestarti
 		choices[i] = digestartifact.Choice{ArticleID: id}
 	}
 	return choices, nil
+}
+
+// selectionSummary is a candidate's Summary as the selection model reads it.
+// A Story adds who covered it, so the digest_select prompt need not change.
+func selectionSummary(a digestartifact.Article) string {
+	summary := flattenSummary(a.Summary)
+	if a.IsStory() {
+		summary += fmt.Sprintf(" [Story covered by %d Sources: %s]", a.Coverage, strings.Join(a.Sources, ", "))
+	}
+	return summary
 }
 
 // decodeSelection reads the ordered IDs OpDigestSelect's prompt promises:
@@ -422,19 +444,52 @@ func (p *CloudflareProvider) Score(ctx context.Context, title, content string, t
 	return parseScore(result)
 }
 
+// PreferenceScore is an Article's Score and whether it matches a topic the
+// reader skips (Skipped, #255). A low Score means "not for me"; Skipped means
+// "keep it away from me".
+type PreferenceScore struct {
+	Score   int  `json:"score"`
+	Skipped bool `json:"skipped"`
+}
+
 // ScoreWithPreferences scores a Reader Article against the accepted
 // PREFERENCES.md verbatim. It is separate from the legacy topic-weight scorer
 // because preference scoring belongs to Agregado, not shared enrichment code.
-func (p *CloudflareProvider) ScoreWithPreferences(ctx context.Context, title, content, preferences string) (int, error) {
+func (p *CloudflareProvider) ScoreWithPreferences(ctx context.Context, title, content, preferences string) (PreferenceScore, error) {
 	result, err := p.completeTemplate(ctx, OpPreferenceScore, map[string]string{
 		"preferences": preferences,
 		"title":       title,
 		"content":     textutil.Clean(content, p.maxContentChars),
 	}, shortAnswerOptions)
 	if err != nil {
-		return 0, err
+		return PreferenceScore{}, err
 	}
-	return parseScore(result)
+	return parsePreferenceScore(result)
+}
+
+// parsePreferenceScore reads {"score":n,"skipped":bool}. The prompt lives in
+// Langfuse (ADR-0011), so until its JSON version is promoted the old version's
+// bare digit still arrives; it reads as not skipped.
+func parsePreferenceScore(result string) (PreferenceScore, error) {
+	body := extractJSON(result)
+	if !strings.HasPrefix(body, "{") {
+		score, err := parseScore(body)
+		return PreferenceScore{Score: score}, err
+	}
+	var answer struct {
+		Score   *int `json:"score"`
+		Skipped bool `json:"skipped"`
+	}
+	if err := json.Unmarshal([]byte(body), &answer); err != nil {
+		return PreferenceScore{}, fmt.Errorf("decode preference score: %w", err)
+	}
+	if answer.Score == nil {
+		return PreferenceScore{}, fmt.Errorf("preference score has no score")
+	}
+	if *answer.Score < 1 || *answer.Score > 5 {
+		return PreferenceScore{}, fmt.Errorf("score out of range: %d", *answer.Score)
+	}
+	return PreferenceScore{Score: *answer.Score, Skipped: answer.Skipped}, nil
 }
 
 // preferenceRegenOptions leave room for the whole profile (preferences.MaxBytes

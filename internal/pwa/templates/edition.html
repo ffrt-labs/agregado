@@ -1,0 +1,35 @@
+{{template "head" "Edition"}}
+{{if .Found}}
+<h1>{{.Date.Format "January 2, 2006"}}</h1>
+<p class="muted">{{.SelectedCount}} picked from {{.CandidateCount}} Articles.</p>
+{{with .Tabs}}<nav class="tabs"><a href="#all">All</a>{{range .}}<a href="#tag-{{.Slug}}">{{.Name}}</a>{{end}}</nav>
+{{range .}}<section class="tab" id="tag-{{.Slug}}">
+<h2>{{.Name}}</h2>
+<ol class="edition">{{range .Items}}{{template "editionItem" .}}{{end}}</ol>
+</section>
+{{end}}{{end}}
+<section class="tab-all" id="all">
+{{with .Headlines}}
+<h2>Headlines</h2>
+<p class="muted">The Stories your Sources covered most widely.</p>
+<ol class="edition">{{range .}}{{template "editionItem" .}}{{end}}</ol>
+{{end}}
+{{with .ForYou}}
+<h2>For you</h2>
+<ol class="edition">{{range .}}{{template "editionItem" .}}{{end}}</ol>
+{{end}}
+</section>
+{{else}}
+<h1>No Edition yet</h1>
+<p class="muted">The first Edition appears once n8n builds the morning Digest.</p>
+{{end}}
+{{template "foot"}}
+{{define "editionItem"}}
+  <li{{with .Anchor}} id="{{.}}"{{end}}>
+    {{if .IsStory}}<a class="title{{if .Read}} read{{end}}" href="{{.Href}}" data-article>{{.Title}}</a>
+    <p class="meta"><span>Covered by {{.Coverage}} Sources</span>{{range .Tags}}<span>{{.}}</span>{{end}}{{if .Score}}<span>{{.Score}}/5</span>{{end}}{{if .MatchesInterests}}<span>Matches your interests</span>{{end}}{{with .UpdateHref}}<span>Update to <a href="{{.}}">the earlier story</a></span>{{end}}</p>
+    {{else}}<a class="title{{if .Read}} read{{end}}" href="/articles/{{.ID}}" data-article>{{.Title}}</a>
+    {{template "meta" .}}{{end}}
+    {{if .Claims}}<ul class="claims">{{range .Claims}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  </li>
+{{end}}

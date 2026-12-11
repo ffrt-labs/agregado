@@ -10,6 +10,7 @@ type usage struct{ Prompt, Completion int }
 var neuronRates = map[string][2]float64{
 	"@cf/google/gemma-4-26b-a4b-it": {9091, 27273},
 	"@cf/openai/gpt-oss-120b":       {31818, 68182},
+	"@cf/baai/bge-m3":               {1075, 0},
 }
 
 // neurons estimates the cost of u on model; ok is false for an unpriced model.

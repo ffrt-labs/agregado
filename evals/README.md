@@ -43,10 +43,12 @@ Agregado cleaned and truncated the content. Then set the item's
 4
 ```
 
-`"4"` and `{"score": 4}` also work. Items with no usable label (empty, outside
-1-5, or some other shape) still run and get a `score_parses` score, but no
-`score_agrees` score, so they don't affect the agreement rate. Archived items
-are skipped.
+`"4"` and `{"score": 4}` also work. To also check the Skipped flag (#255),
+label the item `{"score": 1, "skipped": true}`: `skipped` is true when the
+Article is on a topic under "Topics I skip". Items with no usable label (empty,
+outside 1-5, or some other shape) still run and get a `score_parses` score, but
+no `score_agrees` score, so they don't affect the agreement rate; items without
+a boolean `skipped` get no `skipped_agrees` score. Archived items are skipped.
 
 The harness refuses to start if an item's input isn't exactly the operation's
 variables, because Agregado could not have produced that item.
@@ -87,9 +89,10 @@ Each item goes through these steps:
 
 | Score | Level | Meaning |
 |---|---|---|
-| `score_parses` | item, boolean | The answer is an integer from 1 to 5, as `parseScore` in `internal/ai` reads it. A truncated answer (`finish_reason: length`) counts as 0, because production fails that call |
-| `score_agrees` | item, boolean | The parsed answer equals the annotation. Only on annotated items |
-| `score_parses_rate`, `score_agrees_rate` | run | The share of items scoring 1, over the items that have that score |
+| `score_parses` | item, boolean | The answer parses as `parsePreferenceScore` in `internal/ai` reads it: `{"score":n,"skipped":bool}` with n from 1 to 5, or the previous prompt version's bare digit (not skipped). A truncated answer (`finish_reason: length`) counts as 0, because production fails that call |
+| `score_agrees` | item, boolean | The parsed Score equals the annotation. Only on annotated items |
+| `skipped_agrees` | item, boolean | The parsed Skipped flag equals the annotation's `skipped`. Only on items labelled with it |
+| `score_parses_rate`, `score_agrees_rate`, `skipped_agrees_rate` | run | The share of items scoring 1, over the items that have that score |
 
 An item whose call fails (an HTTP error or a 429) is logged and dropped from
 the run with no scores. The harness then says how many items were dropped.

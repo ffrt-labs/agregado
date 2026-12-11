@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/pwa"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -28,7 +29,7 @@ func (r *DigestArtifactRepo) Candidates(ctx context.Context, day time.Time, look
 	if err != nil {
 		return pool, err
 	}
-	rows, err := r.db.pool.Query(ctx, `SELECT id, canonical_url, title, COALESCE(summary, ''), COALESCE(source_id, ''), COALESCE(author, ''), score, tags FROM article_index WHERE processing_status = 'complete' AND enriched_at >= $1 AND enriched_at < $2 ORDER BY score DESC, enriched_at DESC`, pool.Since, pool.Until)
+	rows, err := r.db.pool.Query(ctx, `SELECT id, COALESCE(links_to, canonical_url), title, COALESCE(summary, ''), COALESCE(source_id, ''), COALESCE(author, ''), score, tags FROM article_index WHERE processing_status = 'complete' AND kind <> 'roundup_issue' AND enriched_at >= $1 AND enriched_at < $2 ORDER BY score DESC, enriched_at DESC`, pool.Since, pool.Until)
 	if err != nil {
 		return pool, err
 	}
@@ -44,13 +45,57 @@ func (r *DigestArtifactRepo) Candidates(ctx context.Context, day time.Time, look
 		}
 		pool.Articles = append(pool.Articles, a)
 	}
-	return pool, rows.Err()
+	if err := rows.Err(); err != nil {
+		return pool, err
+	}
+	rows.Close()
+	// Stories with a member enriched in the window replace their members in
+	// For you (#253), when they reach the minimum Coverage.
+	if pool.Stories, err = NewStoryRepo(r.db).WindowStories(ctx, pool.Since, pool.Until); err != nil {
+		return pool, err
+	}
+	settings := NewSettingsRepo(r.db)
+	if pool.MinCoverage, err = settings.MinCoverage(ctx); err != nil {
+		return pool, err
+	}
+	pool.Headlines, err = settings.HeadlineRules(ctx)
+	return pool, err
 }
 func (r *DigestArtifactRepo) Find(ctx context.Context, day time.Time) (digestartifact.Artifact, bool, error) {
+	return r.find(ctx, `WHERE digest_date = $1`, day)
+}
+
+// Latest is the newest persisted Digest: the PWA's current Edition. Before
+// n8n builds today's, that is yesterday's.
+func (r *DigestArtifactRepo) Latest(ctx context.Context) (digestartifact.Artifact, bool, error) {
+	return r.find(ctx, `ORDER BY digest_date DESC LIMIT 1`)
+}
+
+// List is every persisted Edition, newest first (#258). It reads no HTML.
+func (r *DigestArtifactRepo) List(ctx context.Context) ([]pwa.EditionEntry, error) {
+	rows, err := r.db.pool.Query(ctx, `SELECT digest_date, subject, selected_count FROM digest_artifacts ORDER BY digest_date DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []pwa.EditionEntry
+	for rows.Next() {
+		var e pwa.EditionEntry
+		if err := rows.Scan(&e.Date, &e.Subject, &e.SelectedCount); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+var _ pwa.Editions = (*DigestArtifactRepo)(nil)
+
+func (r *DigestArtifactRepo) find(ctx context.Context, clause string, args ...any) (digestartifact.Artifact, bool, error) {
 	var a digestartifact.Artifact
 	var selection []byte
 	var windowStart, windowEnd *time.Time
-	err := r.db.pool.QueryRow(ctx, `SELECT id, digest_date, subject, html, plain_text, selection, candidate_count, floor_pass_count, selected_count, window_start, window_end FROM digest_artifacts WHERE digest_date = $1`, day).Scan(&a.ID, &a.Date, &a.Subject, &a.HTML, &a.Text, &selection, &a.CandidateCount, &a.FloorPassCount, &a.SelectedCount, &windowStart, &windowEnd)
+	err := r.db.pool.QueryRow(ctx, `SELECT id, digest_date, subject, html, plain_text, selection, candidate_count, floor_pass_count, selected_count, window_start, window_end FROM digest_artifacts `+clause, args...).Scan(&a.ID, &a.Date, &a.Subject, &a.HTML, &a.Text, &selection, &a.CandidateCount, &a.FloorPassCount, &a.SelectedCount, &windowStart, &windowEnd)
 	if err == pgx.ErrNoRows {
 		return digestartifact.Artifact{}, false, nil
 	}

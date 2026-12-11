@@ -21,11 +21,30 @@ env:
   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   AI_MODEL: ${{ secrets.AI_MODEL }}
+  # Model routes and provider keys (agregado#253); blank keeps Workers AI only.
+  AI_EMBEDDING_MODEL: ${{ vars.AI_EMBEDDING_MODEL }}
+  AI_OPERATION_MODELS: ${{ vars.AI_OPERATION_MODELS }}
+  OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+  OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
+  OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+  STORY_MAX_DISTANCE: ${{ vars.STORY_MAX_DISTANCE }}
+  STORY_NEIGHBOURS: ${{ vars.STORY_NEIGHBOURS }}
+  # Threads (agregado#257).
+  THREAD_MAX_DISTANCE: ${{ vars.THREAD_MAX_DISTANCE }}
+  THREAD_CANDIDATES: ${{ vars.THREAD_CANDIDATES }}
+  # Write-ups (agregado#256). BRIDGE_ORIGIN below is read by Agregado too.
+  WRITEUP_CONCURRENCY: ${{ vars.WRITEUP_CONCURRENCY }}
+  WRITEUP_BUDGET: ${{ vars.WRITEUP_BUDGET }}
 
   LANGFUSE_BASE_URL: ${{ vars.LANGFUSE_BASE_URL }}
   LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
   LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
   LANGFUSE_PROMPT_CACHE_TTL: ${{ vars.LANGFUSE_PROMPT_CACHE_TTL }}
+
+  # The PWA lists Sources from Miniflux (agregado#252) with a key of its own.
+  # MINIFLUX_URL below is shared with the Newsletters app.
+  AGREGADO_MINIFLUX_API_KEY: ${{ secrets.AGREGADO_MINIFLUX_API_KEY }}
 
   # The Newsletters app (cmd/bridge-admin, agregado#225). Dedicated
   # credentials, revocable without touching n8n's or Agregado's. It shares

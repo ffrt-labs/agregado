@@ -7,12 +7,17 @@ n8n calls `POST /api/private/articles/enrich` after it receives Miniflux's
 ```json
 {
   "entry_id": 42,
+  "source_id": "7",
   "canonical_url": "https://example.com/articles/a-real-article",
   "title": "A real Article",
   "author": "Optional author",
   "published_at": "2026-09-14T12:00:00Z"
 }
 ```
+
+`source_id` (optional) is the Miniflux feed id the entry came from, as a string. Every
+Source is a Miniflux feed, so it is the Article's Source; Source types are stored under it
+(#252). n8n sends it from #252 on; older Articles have none.
 
 For an Email-only Article, n8n uses its unguessable bridge permalink as
 `canonical_url` and adds `bridge_content`. Agregado does not fetch that URL;
@@ -38,9 +43,13 @@ Enrichment fails with "no preference profile has been stored yet".
 
 ## Preference profile
 
-All three endpoints take the same `X-Enrichment-Secret`.
+The profile is edited in the PWA (Settings > PREFERENCES.md): a save is a `manual`
+version, and restoring an earlier version saves its content as a new `manual` version
+(ADR-0015). The endpoints below are n8n's and scripts'; all three take the same
+`X-Enrichment-Secret`.
 
-- `PUT /api/private/preferences`: the body is the Google Doc exported as Markdown.
+- `PUT /api/private/preferences`: the body is the profile as Markdown (n8n no longer
+  calls it; it stays for scripted imports).
   Agregado validates and stores it and answers `{"changed": bool}`. If the profile has the
   wrong shape, it answers `400` with the reason. The shape is an H1 `PREFERENCES`, an
   optional intro paragraph, and exactly the four bullet-only H2 sections *Topics I want*,
@@ -48,7 +57,8 @@ All three endpoints take the same `X-Enrichment-Secret`.
 - `GET /api/private/preferences`: returns the accepted profile as Markdown, or `404`.
 - `POST /api/private/preferences/regenerate`: rewrites the profile from current votes
   (strong evidence) and first Opens (weak evidence) in one model call. It answers
-  `{"profile", "changed", "signals"}`. With no evidence it changes nothing and makes no
+  `{"profile", "previous", "changed", "signals"}`; `previous` is the profile it started
+  from, which n8n diffs for its notification. With no evidence it changes nothing and makes no
   model call. If the model's output fails validation, Agregado answers `502` and keeps the
   accepted profile. Before any profile is stored, it answers `409`.
 
@@ -75,15 +85,17 @@ first Open (if any), and current explicit vote (if any):
 An Open is one weak positive signal: repeated opens preserve the first timestamp
 and do not create rows or weight. `up` and `down` are the one current, strong
 explicit signal; a later opposite vote replaces it. Articles without either
-signal are omitted. The endpoint reads only the Article Index and its feedback
-table, so silence, Bookmarks, and Karakeep data cannot influence a proposal.
+signal are omitted. The endpoint reads only the Article Index, Stories and their
+feedback tables, so silence, Bookmarks, and Karakeep data cannot influence a proposal.
 
-n8n regenerates the whole derived profile nightly, directly replacing the
-accepted Google Drive document only after validation. Validation requires the
-Markdown sections `Topics wanted`, `Topics to skip`, and `Sources trusted`, and
-limits the complete file to 8 KiB. A failed generation or validation leaves the
-accepted Drive revision and the local cache unchanged; Drive revision history is
-the rollback mechanism. A hand-seeded valid file is sufficient before evidence
+A Story with an Open or a Vote (#253) is one more object, never one per member
+Article: `{"kind": "story", "story_id", "title"` (its headline)`, "tags"` (its
+tag)`, "sources", "coverage", "section", "opened_at", "vote"}`.
+
+n8n asks Agregado to regenerate the whole profile nightly; Agregado stores the result as
+a `regenerated` version only after validation (the same shape as above). A failed
+generation or validation leaves the accepted profile unchanged. Restoring an earlier
+version in the PWA is the rollback. A profile saved by hand is sufficient before evidence
 exists.
 
 ## Live verification
@@ -94,7 +106,8 @@ with `summary`, `tags`, and `score` populated. Confirm no body/content column
 exists in `article_index`, then replay the same request and confirm the row
 count and AI request log are unchanged.
 
-Open the resulting Digest `GET /r/{article-index-id}` link twice. Confirm that
+Open the resulting Digest's `GET /articles/{article-index-id}` link (the PWA Article
+page; older Digests' `GET /r/{article-index-id}` behaves the same) twice. Confirm that
 `article_index.opened_at` is set by the first request and unchanged by the
 second, then retrieve `/api/private/preferences/signals` and confirm the
 Article appears once with that timestamp and its current vote. Reverse

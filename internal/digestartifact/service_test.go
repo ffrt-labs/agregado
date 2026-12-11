@@ -12,6 +12,9 @@ import (
 
 type memoryStore struct {
 	articles     []Article
+	stories      []WindowStory
+	minCoverage  int
+	headlines    HeadlineRules
 	artifacts    map[string]Artifact
 	since, until time.Time
 	lookback     time.Duration
@@ -19,7 +22,7 @@ type memoryStore struct {
 
 func (s *memoryStore) Candidates(_ context.Context, _ time.Time, lookback time.Duration) (Pool, error) {
 	s.lookback = lookback
-	return Pool{Since: s.since, Until: s.until, Articles: s.articles}, nil
+	return Pool{Since: s.since, Until: s.until, Articles: s.articles, Stories: s.stories, MinCoverage: s.minCoverage, Headlines: s.headlines}, nil
 }
 func (s *memoryStore) Find(_ context.Context, day time.Time) (Artifact, bool, error) {
 	a, ok := s.artifacts[day.Format("2006-01-02")]
@@ -75,7 +78,7 @@ func TestServicePersistsAndReusesADailyArtifact(t *testing.T) {
 	if !first.Items[2].Exploration {
 		t.Fatal("third item must be a clearly marked exploration pick")
 	}
-	if first.Items[0].ReadURL != "https://agregado.example/r/a" || first.Items[0].UpvoteURL != "https://agregado.example/f/a/up" || first.Items[0].DownvoteURL != "https://agregado.example/f/a/down" {
+	if first.Items[0].ReadURL != "https://agregado.example/articles/a" || first.Items[0].UpvoteURL != "https://agregado.example/f/a/up" || first.Items[0].DownvoteURL != "https://agregado.example/f/a/down" {
 		t.Fatalf("unexpected action URLs: %+v", first.Items[0])
 	}
 

@@ -1,14 +1,11 @@
 {{template "head" .Title}}
-<article>
-  <h1>{{.Title}}</h1>
+<article class="page">
+  <header class="masthead">
   {{template "meta" .}}
-  {{if .Claims}}<ul class="claims">{{range .Claims}}<li>{{.}}</li>{{end}}</ul>{{end}}
-  <div class="actions">
-    <a class="button primary" href="{{.CanonicalURL}}" rel="noopener">Read at {{if .Host}}{{.Host}}{{else}}the source{{end}}</a>
-  </div>
-  <form class="actions" method="post" action="/articles/{{.ID}}/vote">
-    <button {{if eq .Vote "up"}}class="chosen" {{end}}name="vote" value="up">▲ More like this</button>
-    <button {{if eq .Vote "down"}}class="chosen" {{end}}name="vote" value="down">▼ Less like this</button>
-  </form>
+  <h1>{{.Title}}</h1>
+  </header>
+  {{range .Claims}}<p class="claim">{{.}}</p>{{end}}
+  <p class="cta"><a class="button primary" href="{{.CanonicalURL}}" rel="noopener">Read at {{if .Host}}{{.Host}}{{else}}the source{{end}} <span aria-hidden="true">↗</span></a></p>
+  {{template "votes" voteOn (printf "/articles/%s/vote" .ID) .Vote}}
 </article>
 {{template "foot"}}

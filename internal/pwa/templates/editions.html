@@ -1,10 +1,15 @@
 {{template "head" "Past Editions"}}
-<h1>Past Editions</h1>
-{{if .Editions}}
+<header class="masthead">
+  <p class="kicker">Agregado · Archive</p>
+  <h1>Past Editions</h1>
+  <p class="dek">Each as frozen as the day it was sent.</p>
+</header>
+{{range .Months}}
+<h2 class="label">{{.Label}}</h2>
 <ol class="editions">{{range .Editions}}
-  <li><a href="/e/{{.Date.Format "2006-01-02"}}">{{.Date.Format "January 2, 2006"}}</a>{{if .SelectedCount}} <span class="muted">{{.SelectedCount}} picked</span>{{end}}</li>
+  <li><a href="/e/{{.Date.Format "2006-01-02"}}"><time datetime="{{.Date.Format "2006-01-02"}}">{{.Date.Format "Monday, January 2"}}</time>{{if .SelectedCount}} <span class="meta">{{.SelectedCount}} picked</span>{{end}}</a></li>
 {{end}}</ol>
 {{else}}
-<p class="muted">No Edition yet.</p>
+<p class="dek">No Edition yet.</p>
 {{end}}
 {{template "foot"}}

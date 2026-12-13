@@ -46,7 +46,8 @@ func (a *App) article(w http.ResponseWriter, r *http.Request) {
 	}
 	a.render(w, http.StatusOK, "article.html", articleView{
 		itemView: itemView{
-			ID: article.ID, Title: article.Title, Host: digestartifact.Host(article.CanonicalURL, article.Author),
+			Kind: capitalise(digestartifact.SummaryKind(article.Summary)),
+			ID:   article.ID, Title: article.Title, Host: digestartifact.Host(article.CanonicalURL, article.Author),
 			Tags: article.Tags, Score: article.Score, Claims: digestartifact.Claims(article.Summary),
 		},
 		CanonicalURL: article.CanonicalURL, Vote: article.Vote,

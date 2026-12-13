@@ -64,7 +64,8 @@ func TestTheEditionShowsHeadlinesThenForYou(t *testing.T) {
 	f.editions.artifact, f.editions.found = artifact, true
 	// The All tab, shown by default, holds the sections in order.
 	body := section(t, f.serve(get("/")).Body.String(), `id="all"`)
-	order := []string{"Headlines", `href="/e/2026-12-09/s/summit"`, "Matches your interests", "For you", `href="/articles/` + articleID + `"`}
+	// As in the email, an item's line and flags come before its title.
+	order := []string{"Headlines", "Matches your interests", `href="/e/2026-12-09/s/summit"`, "For you", `href="/articles/` + articleID + `"`}
 	at := -1
 	for _, want := range order {
 		i := strings.Index(body, want)

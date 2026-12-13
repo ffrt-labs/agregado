@@ -41,8 +41,9 @@ func TestSearchListsPastStoriesAndArticlesLinkingToTheirEditionPages(t *testing.
 	}
 	order := []string{
 		`value="the lisbon summit"`,
-		`href="/e/2026-12-02/s/summit"`, "Leaders &lt;meet&gt;", "December 2, 2026", "Leaders met in Lisbon.",
-		`href="/e/2026-12-01#item-` + articleID + `"`, "Alpha rises", "December 1, 2026", "Alpha claim one.",
+		// Each result's date line comes before its title, as an item's does.
+		"December 2, 2026", `href="/e/2026-12-02/s/summit"`, "Leaders &lt;meet&gt;", "Leaders met in Lisbon.",
+		"December 1, 2026", `href="/e/2026-12-01#item-` + articleID + `"`, "Alpha rises", "Alpha claim one.",
 	}
 	at := -1
 	for _, want := range order {

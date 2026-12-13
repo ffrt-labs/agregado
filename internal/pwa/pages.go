@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"embed"
+	"fmt"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -20,15 +21,33 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-var templates = template.Must(template.New("").ParseFS(templateFS, "templates/*.html"))
+// templateFuncs are the email's formatting helpers, so an item reads the same
+// in the PWA as in the Digest it came from.
+var templateFuncs = template.FuncMap{
+	"dots": digestartifact.ScoreDots,
+	"pad2": func(n int) string { return fmt.Sprintf("%02d", n) },
+	// voteOn is the data of the "votes" template: where it posts, and the
+	// current Vote.
+	"voteOn": func(action, vote string) voteForm { return voteForm{Action: action, Vote: vote} },
+}
+
+type voteForm struct{ Action, Vote string }
+
+var templates = template.Must(template.New("").Funcs(templateFuncs).ParseFS(templateFS, "templates/*.html"))
 
 // itemView is an Edition item or an Article page's header.
 type itemView struct {
 	ID, Title, Host string
-	Tags            []string
-	Score           int
-	Exploration     bool
-	Claims          []string
+	// Position is the item's number in its Edition, as the email shows it;
+	// 0 on an Article page.
+	Position int
+	// Kind is an Article's Summary kind, capitalised ("Analysis"); "" for a
+	// Story or when absent.
+	Kind        string
+	Tags        []string
+	Score       int
+	Exploration bool
+	Claims      []string
 	// IsStory items link to their Story page and show their Coverage.
 	IsStory  bool
 	Coverage int
@@ -150,7 +169,33 @@ func (a *App) pastEdition(w http.ResponseWriter, r *http.Request) {
 }
 
 type editionsView struct {
+	Months []editionMonth
+}
+
+// editionMonth is one month of past Editions, newest first.
+type editionMonth struct {
+	Label    string
 	Editions []EditionEntry
+}
+
+// byMonth groups Editions, already newest first, by calendar month.
+func byMonth(list []EditionEntry) []editionMonth {
+	var months []editionMonth
+	for _, e := range list {
+		label := e.Date.Format("January 2006")
+		if len(months) == 0 || months[len(months)-1].Label != label {
+			months = append(months, editionMonth{Label: label})
+		}
+		months[len(months)-1].Editions = append(months[len(months)-1].Editions, e)
+	}
+	return months
+}
+
+func capitalise(s string) string {
+	for i, r := range s {
+		return string(unicode.ToUpper(r)) + s[i+len(string(r)):]
+	}
+	return s
 }
 
 // editions lists every persisted Edition, newest first.
@@ -160,7 +205,7 @@ func (a *App) editions(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "list the Editions", err)
 		return
 	}
-	a.render(w, http.StatusOK, "editions.html", editionsView{Editions: list})
+	a.render(w, http.StatusOK, "editions.html", editionsView{Months: byMonth(list)})
 }
 
 func (a *App) showEdition(w http.ResponseWriter, r *http.Request, artifact digestartifact.Artifact, found bool) {
@@ -172,8 +217,9 @@ func (a *App) showEdition(w http.ResponseWriter, r *http.Request, artifact diges
 			ids = append(ids, item.ID)
 		}
 		read := a.read(r.Context(), ids)
-		for _, item := range artifact.Items {
+		for index, item := range artifact.Items {
 			v := itemView{
+				Position: index + 1, Kind: capitalise(digestartifact.SummaryKind(item.Summary)),
 				ID: item.ID, Title: item.Title, Host: digestartifact.Host(item.CanonicalURL, item.Author),
 				Tags: item.Topics, Score: item.Score, Exploration: item.Exploration,
 				Claims:  digestartifact.Claims(item.Summary),

@@ -68,8 +68,9 @@ func TestPastEditionsAreListedNewestFirstLinkingToTheirPages(t *testing.T) {
 	if newer < 0 || old < 0 || newer > old {
 		t.Fatalf("Editions list:\n%s", body)
 	}
-	if !strings.Contains(body, "December 2, 2026") {
-		t.Fatalf("Editions list misses the date:\n%s", body)
+	// Grouped by month: the month names the year, each row its day.
+	if !strings.Contains(body, "December 2026") || !strings.Contains(body, "Wednesday, December 2") || !strings.Contains(body, "November 2026") {
+		t.Fatalf("Editions list misses the date or its month:\n%s", body)
 	}
 }
 

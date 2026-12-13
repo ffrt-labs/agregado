@@ -214,7 +214,7 @@ func (a *App) saveStorySettings(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "save the Story settings", err)
 		return
 	}
-	http.Redirect(w, r, "/settings?done=stories#stories", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?tab=stories&done=stories", http.StatusSeeOther)
 }
 
 // headlineRules is the stored setting, or the defaults when it cannot be read.
@@ -249,5 +249,5 @@ func (a *App) saveHeadlineSettings(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "save the Headlines settings", err)
 		return
 	}
-	http.Redirect(w, r, "/settings?done=headlines#headlines", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?tab=headlines&done=headlines", http.StatusSeeOther)
 }

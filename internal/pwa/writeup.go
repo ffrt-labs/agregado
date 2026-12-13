@@ -314,5 +314,5 @@ func (a *App) saveWriteUpSettings(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "save the Write-up settings", err)
 		return
 	}
-	http.Redirect(w, r, "/settings?done=writeups#writeups", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?tab=stories&done=writeups", http.StatusSeeOther)
 }

@@ -74,7 +74,7 @@ func TestSettingsShowEverySourceWithItsTypeAndUntypedAsVoice(t *testing.T) {
 func TestSettingATypePersistsIt(t *testing.T) {
 	f := newFixture()
 	f.feeds = fakeFeeds{{ID: "2", Title: "A blog"}}
-	w := f.serve(post("/settings/sources/2/type", url.Values{"type": {"voice"}}))
+	w := f.serve(post("/settings/sources", url.Values{"type_2": {"voice"}}))
 	if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "/settings") {
 		t.Fatalf("status %d, Location %q", w.Code, w.Header().Get("Location"))
 	}
@@ -88,11 +88,62 @@ func TestSettingATypePersistsIt(t *testing.T) {
 
 func TestAnUnknownTypeIsRefused(t *testing.T) {
 	f := newFixture()
-	if w := f.serve(post("/settings/sources/2/type", url.Values{"type": {"blog"}})); w.Code != http.StatusBadRequest {
+	f.feeds = fakeFeeds{{ID: "2", Title: "A blog"}}
+	if w := f.serve(post("/settings/sources", url.Values{"type_2": {"blog"}})); w.Code != http.StatusBadRequest {
 		t.Fatalf("status %d", w.Code)
 	}
 	if len(f.types.typed) != 0 {
 		t.Fatal("stored an unknown type")
+	}
+}
+
+// One Save writes every changed row; rows left alone are not written.
+func TestSavingSourcesWritesEveryChangedRowAtOnce(t *testing.T) {
+	f := newFixture()
+	f.feeds = fakeFeeds{{ID: "1", Title: "Deutsche Welle"}, {ID: "2", Title: "A blog"}, {ID: "3", Title: "TLDR"}}
+	f.types.typed = []sources.Typed{{ID: "1", Type: sources.Outlet, Title: "Deutsche Welle"}}
+	w := f.serve(post("/settings/sources", url.Values{"type_1": {"outlet"}, "type_2": {"voice"}, "type_3": {"roundup"}, "bulk_type": {""}}))
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/settings?tab=sources&done=type" {
+		t.Fatalf("status %d, Location %q", w.Code, w.Header().Get("Location"))
+	}
+	got := map[string]sources.Type{}
+	for _, typed := range f.types.typed {
+		got[typed.ID] = typed.Type
+	}
+	if len(got) != 3 || got["2"] != sources.Voice || got["3"] != sources.Roundup {
+		t.Fatalf("stored %+v", f.types.typed)
+	}
+}
+
+// Apply gives every checked Source the one chosen type, whatever its row says.
+func TestApplyingATypeToCheckedSources(t *testing.T) {
+	f := newFixture()
+	f.feeds = fakeFeeds{{ID: "1", Title: "A"}, {ID: "2", Title: "B"}, {ID: "3", Title: "C"}}
+	w := f.serve(post("/settings/sources", url.Values{"apply": {"1"}, "bulk_type": {"outlet"}, "pick": {"1", "3"}, "type_2": {"roundup"}}))
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("status %d", w.Code)
+	}
+	if len(f.types.typed) != 2 || f.types.typed[0].Type != sources.Outlet || f.types.typed[1] != (sources.Typed{ID: "3", Type: sources.Outlet, Title: "C"}) {
+		t.Fatalf("stored %+v", f.types.typed)
+	}
+	if w := f.serve(post("/settings/sources", url.Values{"apply": {"1"}, "bulk_type": {""}, "pick": {"2"}})); w.Code != http.StatusBadRequest {
+		t.Fatalf("apply without a type: status %d", w.Code)
+	}
+}
+
+// The page opens one tab at a time; the others are in the page, hidden.
+func TestSettingsOpenOneTab(t *testing.T) {
+	f := newFixture()
+	body := f.serve(get("/settings")).Body.String()
+	if !strings.Contains(body, `id="tab-sources" data-tab="sources">`) || !strings.Contains(body, `id="tab-headlines" data-tab="headlines" hidden>`) {
+		t.Fatalf("default tab is not Sources:\n%s", body)
+	}
+	body = f.serve(get("/settings?tab=headlines")).Body.String()
+	if !strings.Contains(body, `id="tab-headlines" data-tab="headlines">`) || !strings.Contains(body, `id="tab-sources" data-tab="sources" hidden>`) {
+		t.Fatal("?tab=headlines does not open Headlines")
+	}
+	if !strings.Contains(body, `href="/settings?tab=headlines" data-tab="headlines" aria-current="true"`) {
+		t.Fatal("the open tab is not marked")
 	}
 }
 

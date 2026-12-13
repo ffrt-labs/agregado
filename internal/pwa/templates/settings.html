@@ -4,41 +4,55 @@
   <h1>Settings</h1>
   <p class="dek">What gets picked, and how a Story reads.</p>
 </header>
-{{if .Notice}}<p class="notice">{{.Notice}}</p>{{end}}
+{{- /* One tab open at a time. The links work without script; app.js swaps
+       panels in place and saves forms marked data-async without a reload. */ -}}
+<nav class="tabs settings-tabs" aria-label="Settings sections">
+  {{range .Tabs}}<a href="/settings?tab={{.Name}}" data-tab="{{.Name}}"{{if .Open}} aria-current="true"{{end}}>{{.Title}}</a>{{end}}
+</nav>
+<p class="notice" role="status" aria-live="polite"{{if not .Notice}} hidden{{end}}>{{.Notice}}</p>
 
-<h2 class="label" id="sources">Sources</h2>
+<section class="panel" id="tab-sources" data-tab="sources"{{if ne .Tab "sources"}} hidden{{end}}>
+<h2 class="label">Sources</h2>
 <p class="dek">A Source's type decides how its Articles are judged. An untyped Source is judged as a Voice.</p>
-<p>{{.Counts}}</p>
+<p class="counts">{{.Counts}}</p>
 {{if .SourcesNote}}<p class="notice bad">{{.SourcesNote}}</p>{{end}}
-<table class="form">
-  <tr><th>Source</th><th>Type</th></tr>
-  {{range .Sources}}
-  <tr id="source-{{.ID}}">
-    <td>{{if .Title}}{{.Title}}{{else}}Source {{.ID}}{{end}}{{if not .Type}}<br><span class="muted">untyped, judged as a Voice</span>{{end}}</td>
-    <td>
-      <form method="post" action="/settings/sources/{{.ID}}/type">
-        <select name="type" aria-label="Type">
+{{if .Sources}}
+<form method="post" action="/settings/sources" data-async class="sources">
+  <div class="bulk">
+    <label class="check"><input type="checkbox" data-pick-all aria-label="Check every Source"> All</label>
+    <label>Set checked to
+      <select name="bulk_type" aria-label="Type for the checked Sources">
+        <option value="" selected>choose</option>
+        {{range .Types}}<option value="{{.}}">{{.}}</option>{{end}}
+      </select>
+    </label>
+    <button name="apply" value="1">Apply</button>
+  </div>
+  <table class="form">
+    <tr><th class="pick"><span class="sr">Check</span></th><th>Source</th><th>Type</th></tr>
+    {{range .Sources}}
+    <tr id="source-{{.ID}}">
+      <td class="pick"><input type="checkbox" name="pick" value="{{.ID}}" aria-label="Check {{if .Title}}{{.Title}}{{else}}Source {{.ID}}{{end}}"></td>
+      <td>{{if .Title}}{{.Title}}{{else}}Source {{.ID}}{{end}}{{if not .Type}}<br><span class="muted">untyped, judged as a Voice</span>{{end}}</td>
+      <td class="type">
+        <select name="type_{{.ID}}" aria-label="Type of {{if .Title}}{{.Title}}{{else}}Source {{.ID}}{{end}}" data-was="{{.Type}}">
           {{$current := .Type}}
-          {{if not $current}}<option value="" selected disabled>choose</option>{{end}}
+          {{if not $current}}<option value="" selected>choose</option>{{end}}
           {{range .Types}}<option value="{{.}}"{{if eq . $current}} selected{{end}}>{{.}}</option>{{end}}
         </select>
-        <button>Save</button>
-      </form>
-    </td>
-  </tr>
-  {{else}}
-  <tr><td colspan="2" class="muted">No Sources.</td></tr>
-  {{end}}
-</table>
-
-<h2 class="label" id="stories">Stories</h2>
-<p class="dek">A Story is one event reported by Articles from several Outlets or Roundups. Fewer Sources than this, and the Articles are judged alone.</p>
-<form class="actions" method="post" action="/settings/stories">
-  <label>Minimum Coverage for a Story <input type="number" name="min_coverage" min="2" max="20" value="{{.MinCoverage}}"></label>
-  <button>Save</button>
+      </td>
+    </tr>
+    {{end}}
+  </table>
+  <div class="actions savebar"><button class="primary">Save changes</button><span class="muted" data-dirty></span></div>
 </form>
+{{else}}
+<p class="muted">No Sources.</p>
+{{end}}
+</section>
 
-<h2 class="label" id="preferences">PREFERENCES.md</h2>
+<section class="panel" id="tab-preferences" data-tab="preferences"{{if ne .Tab "preferences"}} hidden{{end}}>
+<h2 class="label">PREFERENCES.md</h2>
 <p class="dek">The profile every Article is scored against. Saving adds a manual version; the nightly regeneration adds one too, and the newest wins.</p>
 {{if .ProfileError}}<p class="notice bad">Not saved: {{.ProfileError}}</p>{{end}}
 <form method="post" action="/settings/preferences">
@@ -63,21 +77,19 @@
   <tr><td colspan="3" class="muted">No versions yet. Paste your profile above and save.</td></tr>
   {{end}}
 </table>
+</section>
 
-<h2 class="label" id="headlines">Headlines</h2>
-<p class="dek">The Digest opens with the Stories your Sources covered most widely, picked by Coverage, not taste. Stories on topics you skip never make it. Quiet days get fewer, never padding.</p>
-<form method="post" action="/settings/headlines">
-  <table class="form">
-    <tr><td><label for="headlines_min_coverage">Minimum Coverage for a Headline</label></td><td><input type="number" id="headlines_min_coverage" name="headlines_min_coverage" min="2" max="20" value="{{.Headlines.MinCoverage}}"></td></tr>
-    <tr><td><label for="headlines_size">Most Headlines in a Digest</label></td><td><input type="number" id="headlines_size" name="headlines_size" min="1" max="10" value="{{.Headlines.Size}}"></td></tr>
-    <tr><td><label for="headlines_per_tag">Most Headlines per tag</label></td><td><input type="number" id="headlines_per_tag" name="headlines_per_tag" min="1" max="10" value="{{.Headlines.PerTag}}"></td></tr>
-  </table>
-  <div class="actions"><button>Save</button></div>
+<section class="panel" id="tab-stories" data-tab="stories"{{if ne .Tab "stories"}} hidden{{end}}>
+<h2 class="label">Stories</h2>
+<p class="dek">A Story is one event reported by Articles from several Outlets or Roundups. Fewer Sources than this, and the Articles are judged alone.</p>
+<form class="actions" method="post" action="/settings/stories" data-async>
+  <label>Minimum Coverage for a Story <input type="number" name="min_coverage" min="2" max="20" value="{{.MinCoverage}}"></label>
+  <button>Save</button>
 </form>
 
-<h2 class="label" id="writeups">Story pages</h2>
+<h2 class="label">Story pages</h2>
 <p class="dek">Which sections of a Story's Write-up to show, and in what order (lowest number first). A section the Articles gave nothing for is never shown.</p>
-<form method="post" action="/settings/writeups">
+<form method="post" action="/settings/writeups" data-async>
   <table class="form">
     <tr><th>Show</th><th>Section</th><th>Order</th></tr>
     {{range .WriteUpSections}}
@@ -86,4 +98,18 @@
   </table>
   <div class="actions"><button>Save</button></div>
 </form>
+</section>
+
+<section class="panel" id="tab-headlines" data-tab="headlines"{{if ne .Tab "headlines"}} hidden{{end}}>
+<h2 class="label">Headlines</h2>
+<p class="dek">The Digest opens with the Stories your Sources covered most widely, picked by Coverage, not taste. Stories on topics you skip never make it. Quiet days get fewer, never padding.</p>
+<form method="post" action="/settings/headlines" data-async>
+  <table class="form">
+    <tr><td><label for="headlines_min_coverage">Minimum Coverage for a Headline</label></td><td><input type="number" id="headlines_min_coverage" name="headlines_min_coverage" min="2" max="20" value="{{.Headlines.MinCoverage}}"></td></tr>
+    <tr><td><label for="headlines_size">Most Headlines in a Digest</label></td><td><input type="number" id="headlines_size" name="headlines_size" min="1" max="10" value="{{.Headlines.Size}}"></td></tr>
+    <tr><td><label for="headlines_per_tag">Most Headlines per tag</label></td><td><input type="number" id="headlines_per_tag" name="headlines_per_tag" min="1" max="10" value="{{.Headlines.PerTag}}"></td></tr>
+  </table>
+  <div class="actions"><button>Save</button></div>
+</form>
+</section>
 {{template "foot"}}

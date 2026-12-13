@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -28,7 +29,36 @@ type versionRow struct {
 	Current   bool
 }
 
+// settingsTabs are the Settings page's tabs, in order; the first is the
+// default. Each names a panel and is reached as /settings?tab=<name>.
+var settingsTabs = []struct{ Name, Title string }{
+	{"sources", "Sources"},
+	{"preferences", "Preferences"},
+	{"stories", "Stories"},
+	{"headlines", "Headlines"},
+}
+
+// settingsTab is the tab a request asks for, or the first.
+func settingsTab(r *http.Request) string {
+	want := r.URL.Query().Get("tab")
+	for _, t := range settingsTabs {
+		if t.Name == want {
+			return want
+		}
+	}
+	return settingsTabs[0].Name
+}
+
+type tabRow struct {
+	Name, Title string
+	Open        bool
+}
+
 type settingsView struct {
+	// Tab is the open tab; Tabs are all of them, for the tab bar.
+	Tab     string
+	Tabs    []tabRow
+	Types   []sources.Type
 	Sources []sourceRow
 	Counts  string
 	// SourcesNote explains a partial list: Miniflux unconfigured or failing.
@@ -47,7 +77,8 @@ type settingsView struct {
 }
 
 var notices = map[string]string{
-	"type":      "Source type saved.",
+	"type":      "Source types saved.",
+	"notype":    "No Source type changed.",
 	"saved":     "PREFERENCES.md saved as a new version.",
 	"unchanged": "PREFERENCES.md is unchanged; no version added.",
 	"restored":  "Version restored; it is now current.",
@@ -71,6 +102,11 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 func (a *App) settingsView(r *http.Request, edit string) (settingsView, error) {
 	ctx := r.Context()
 	var view settingsView
+	view.Tab = settingsTab(r)
+	for _, t := range settingsTabs {
+		view.Tabs = append(view.Tabs, tabRow{Name: t.Name, Title: t.Title, Open: t.Name == view.Tab})
+	}
+	view.Types = sources.Types
 	list, note, err := a.sourceList(r)
 	if err != nil {
 		return view, err
@@ -133,31 +169,66 @@ func plural(n int, one, many string) string {
 	return strconv.Itoa(n) + " " + many
 }
 
-func (a *App) setSourceType(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	typ, err := sources.Parse(r.PostFormValue("type"))
-	if err != nil {
+// setSourceTypes saves every Source type the form changed, in one go. Each
+// row sends type_<id>; with the "apply" button, the checked Sources (pick)
+// all take bulk_type instead. Rows left as they were are not written.
+func (a *App) setSourceTypes(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	// The title is kept with the type so the Source keeps a name when
-	// Miniflux can't be asked.
-	title := ""
-	if list, _, err := a.sourceList(r); err == nil {
-		for _, s := range list {
-			if s.ID == id {
-				title = s.Title
-			}
-		}
-	}
-	if err := a.Sources.SetType(r.Context(), sources.Typed{ID: id, Type: typ, Title: title}); err != nil {
-		a.fail(w, "save the Source type", err)
+	list, _, err := a.sourceList(r)
+	if err != nil {
+		a.fail(w, "load the Sources", err)
 		return
 	}
-	if list, _, err := a.sourceList(r); err == nil {
-		slog.Info("pwa: Source typed", "component", "pwa", "source_id", id, "type", typ, "counts", countLine(sources.Count(list)))
+	want := map[string]sources.Type{}
+	if r.PostForm.Has("apply") {
+		typ, err := sources.Parse(r.PostFormValue("bulk_type"))
+		if err != nil {
+			http.Error(w, "choose a type for the checked Sources", http.StatusBadRequest)
+			return
+		}
+		for _, id := range r.PostForm["pick"] {
+			want[id] = typ
+		}
+	} else {
+		for key, values := range r.PostForm {
+			id, ok := strings.CutPrefix(key, "type_")
+			if !ok || len(values) == 0 || values[0] == "" {
+				continue
+			}
+			typ, err := sources.Parse(values[0])
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			want[id] = typ
+		}
 	}
-	http.Redirect(w, r, "/settings?done=type#source-"+id, http.StatusSeeOther)
+	// The title is kept with the type so the Source keeps a name when
+	// Miniflux can't be asked.
+	changed := 0
+	for _, s := range list {
+		typ, ok := want[s.ID]
+		if !ok || typ == s.Type {
+			continue
+		}
+		if err := a.Sources.SetType(r.Context(), sources.Typed{ID: s.ID, Type: typ, Title: s.Title}); err != nil {
+			a.fail(w, "save the Source type", err)
+			return
+		}
+		s.Type = typ
+		changed++
+	}
+	done := "notype"
+	if changed > 0 {
+		done = "type"
+		if list, _, err := a.sourceList(r); err == nil {
+			slog.Info("pwa: Sources typed", "component", "pwa", "changed", changed, "counts", countLine(sources.Count(list)))
+		}
+	}
+	http.Redirect(w, r, "/settings?tab=sources&done="+done, http.StatusSeeOther)
 }
 
 func (a *App) saveProfile(w http.ResponseWriter, r *http.Request) {
@@ -171,6 +242,10 @@ func (a *App) saveProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		view.ProfileError = invalid.Error()
+		view.Tab = "preferences"
+		for i := range view.Tabs {
+			view.Tabs[i].Open = view.Tabs[i].Name == view.Tab
+		}
 		a.render(w, http.StatusUnprocessableEntity, "settings.html", view)
 		return
 	}
@@ -182,7 +257,7 @@ func (a *App) saveProfile(w http.ResponseWriter, r *http.Request) {
 	if changed {
 		done = "saved"
 	}
-	http.Redirect(w, r, "/settings?done="+done+"#preferences", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?tab=preferences&done="+done, http.StatusSeeOther)
 }
 
 func (a *App) restoreProfile(w http.ResponseWriter, r *http.Request) {
@@ -200,5 +275,5 @@ func (a *App) restoreProfile(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "restore the version", err)
 		return
 	}
-	http.Redirect(w, r, "/settings?done=restored#preferences", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?tab=preferences&done=restored", http.StatusSeeOther)
 }

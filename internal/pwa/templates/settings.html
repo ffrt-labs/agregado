@@ -1,12 +1,16 @@
 {{template "head" "Settings"}}
-<h1>Settings</h1>
+<header class="masthead">
+  <p class="kicker">Agregado</p>
+  <h1>Settings</h1>
+  <p class="dek">What gets picked, and how a Story reads.</p>
+</header>
 {{if .Notice}}<p class="notice">{{.Notice}}</p>{{end}}
 
-<h2 id="sources">Sources</h2>
-<p class="muted">A Source's type decides how its Articles are judged. An untyped Source is judged as a Voice.</p>
+<h2 class="label" id="sources">Sources</h2>
+<p class="dek">A Source's type decides how its Articles are judged. An untyped Source is judged as a Voice.</p>
 <p>{{.Counts}}</p>
 {{if .SourcesNote}}<p class="notice bad">{{.SourcesNote}}</p>{{end}}
-<table>
+<table class="form">
   <tr><th>Source</th><th>Type</th></tr>
   {{range .Sources}}
   <tr id="source-{{.ID}}">
@@ -27,23 +31,23 @@
   {{end}}
 </table>
 
-<h2 id="stories">Stories</h2>
-<p class="muted">A Story is one event reported by Articles from several Outlets or Roundups. Fewer Sources than this, and the Articles are judged alone.</p>
+<h2 class="label" id="stories">Stories</h2>
+<p class="dek">A Story is one event reported by Articles from several Outlets or Roundups. Fewer Sources than this, and the Articles are judged alone.</p>
 <form class="actions" method="post" action="/settings/stories">
   <label>Minimum Coverage for a Story <input type="number" name="min_coverage" min="2" max="20" value="{{.MinCoverage}}"></label>
   <button>Save</button>
 </form>
 
-<h2 id="preferences">PREFERENCES.md</h2>
-<p class="muted">The profile every Article is scored against. Saving adds a manual version; the nightly regeneration adds one too, and the newest wins.</p>
+<h2 class="label" id="preferences">PREFERENCES.md</h2>
+<p class="dek">The profile every Article is scored against. Saving adds a manual version; the nightly regeneration adds one too, and the newest wins.</p>
 {{if .ProfileError}}<p class="notice bad">Not saved: {{.ProfileError}}</p>{{end}}
 <form method="post" action="/settings/preferences">
   <textarea name="profile" spellcheck="false" aria-label="PREFERENCES.md">{{.Profile}}</textarea>
   <div class="actions"><button class="button primary">Save</button></div>
 </form>
 
-<h3>Versions</h3>
-<table>
+<h3 class="sublabel">Versions</h3>
+<table class="form">
   <tr><th>Saved</th><th>By</th><th></th></tr>
   {{range .Versions}}
   <tr>
@@ -60,10 +64,10 @@
   {{end}}
 </table>
 
-<h2 id="headlines">Headlines</h2>
-<p class="muted">The Digest opens with the Stories your Sources covered most widely, picked by Coverage, not taste. Stories on topics you skip never make it. Quiet days get fewer, never padding.</p>
+<h2 class="label" id="headlines">Headlines</h2>
+<p class="dek">The Digest opens with the Stories your Sources covered most widely, picked by Coverage, not taste. Stories on topics you skip never make it. Quiet days get fewer, never padding.</p>
 <form method="post" action="/settings/headlines">
-  <table>
+  <table class="form">
     <tr><td><label for="headlines_min_coverage">Minimum Coverage for a Headline</label></td><td><input type="number" id="headlines_min_coverage" name="headlines_min_coverage" min="2" max="20" value="{{.Headlines.MinCoverage}}"></td></tr>
     <tr><td><label for="headlines_size">Most Headlines in a Digest</label></td><td><input type="number" id="headlines_size" name="headlines_size" min="1" max="10" value="{{.Headlines.Size}}"></td></tr>
     <tr><td><label for="headlines_per_tag">Most Headlines per tag</label></td><td><input type="number" id="headlines_per_tag" name="headlines_per_tag" min="1" max="10" value="{{.Headlines.PerTag}}"></td></tr>
@@ -71,10 +75,10 @@
   <div class="actions"><button>Save</button></div>
 </form>
 
-<h2 id="writeups">Story pages</h2>
-<p class="muted">Which sections of a Story's Write-up to show, and in what order (lowest number first). A section the Articles gave nothing for is never shown.</p>
+<h2 class="label" id="writeups">Story pages</h2>
+<p class="dek">Which sections of a Story's Write-up to show, and in what order (lowest number first). A section the Articles gave nothing for is never shown.</p>
 <form method="post" action="/settings/writeups">
-  <table>
+  <table class="form">
     <tr><th>Show</th><th>Section</th><th>Order</th></tr>
     {{range .WriteUpSections}}
     <tr><td><input type="checkbox" id="show_{{.Name}}" name="show_{{.Name}}"{{if .Shown}} checked{{end}}></td><td><label for="show_{{.Name}}">{{.Title}}</label></td><td><input type="number" name="order_{{.Name}}" min="1" max="20" value="{{.Order}}" aria-label="Order of {{.Title}}"></td></tr>

@@ -1,53 +1,243 @@
-:root { color-scheme: light dark; --bg: #f4f1ea; --fg: #1b1b1b; --muted: #6b6b6b; --line: #ddd6c8; --accent: #1b3a4b; --warm: #c45a3f; }
-@media (prefers-color-scheme: dark) { :root { --bg: #14191c; --fg: #e8e4dc; --muted: #9a9a9a; --line: #2c3539; --accent: #8fc1d8; --warm: #e07a5f; } }
+/*
+  Agregado's reading surface, in the Digest email's design language: the PWA
+  is where a Digest item is read in full, so tapping through from the email
+  should feel like turning the page, not opening another product.
+
+  One rule decides every trade-off: reading comfort first. So
+  - the page is paper and ink: white and black, one hairline grey, no accent
+    colour; the dark scheme is the same page at night, never pure black;
+  - headlines are Georgia, as in the email; reading text is the system sans
+    at 17px, 1.55, in a column of about 65 characters;
+  - every line above a title (number, Source, kind, tags, Score) is 13px
+    grey, so the eye goes title, then text;
+  - installed system fonts only, as in the email: offline, nothing to load;
+  - the app's own chrome stays quiet and out of the way of the column;
+  - every tap target is at least 44px, as the email's vote buttons are.
+*/
+
+:root {
+  color-scheme: light dark;
+  --paper: #ffffff;
+  --ink: #000000;
+  --text: #222222;
+  --meta: #555555;
+  --hair: #e5e5e5;
+  --field: #8a8a8a;
+  --mark: #fff4c2;
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --column: 37.5rem;
+  --gutter: 1.25rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #121212;
+    --ink: #f2f2f2;
+    --text: #d9d9d9;
+    --meta: #a3a3a3;
+    --hair: #2e2e2e;
+    --field: #6b6b6b;
+    --mark: #3b3420;
+  }
+}
+@media (min-width: 40rem) { :root { --gutter: 3rem; } }
+
+/* Base: 17px when the reader's default is 16px, and scales with theirs. */
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.5 system-ui, sans-serif; }
-header.bar { display: flex; gap: 1rem; align-items: baseline; padding: .8rem 1rem; border-bottom: 1px solid var(--line); }
-header.bar a { color: var(--accent); text-decoration: none; font-weight: 600; }
-header.bar .brand { font-size: 1.1rem; margin-right: auto; }
-main { max-width: 42rem; margin: 0 auto; padding: 1rem; }
-h1 { font-size: 1.5rem; line-height: 1.25; margin: .5rem 0 1rem; }
-h2 { font-size: 1.15rem; margin: 2rem 0 .6rem; }
-a { color: var(--accent); }
-.muted, .meta { color: var(--muted); font-size: .85rem; }
-.meta span + span::before { content: " · "; }
-ol.edition { list-style: none; padding: 0; margin: 0; }
-ol.edition li { padding: 1rem 0; border-bottom: 1px solid var(--line); }
-ol.edition li a.title { font-weight: 600; font-size: 1.1rem; text-decoration: none; color: var(--fg); }
-ul.claims { margin: .4rem 0 0; padding-left: 1.1rem; }
-.explore { color: var(--warm); }
-.actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.2rem 0; }
-.actions form { margin: 0; }
-button, .button { font: inherit; font-size: .95rem; padding: .45rem .9rem; border-radius: .4rem; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; text-decoration: none; display: inline-block; }
-.button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
-button.chosen { border-color: var(--accent); font-weight: 600; }
-.notice { padding: .6rem .8rem; border-radius: .3rem; margin: 1rem 0; border: 1px solid var(--line); }
-.notice.bad { border-color: var(--warm); }
-table { border-collapse: collapse; width: 100%; font-size: .95rem; }
-th, td { text-align: left; padding: .45rem .3rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
-td form { display: flex; gap: .3rem; margin: 0; }
-select, textarea { font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: .3rem; padding: .3rem; }
-textarea { width: 100%; min-height: 24rem; font-family: ui-monospace, monospace; font-size: .9rem; }
-details { margin: .3rem 0; }
-details pre { white-space: pre-wrap; font-size: .85rem; }
-section.writeup p { margin: .5rem 0; }
-a.cite { font-size: .75rem; vertical-align: super; text-decoration: none; margin-left: .1rem; }
-ul.highlights, ul.perspectives, ol.timeline { padding-left: 1.1rem; }
-ol.timeline time { color: var(--muted); font-size: .85rem; margin-right: .3rem; }
-blockquote { margin: .5rem 0; padding-left: .9rem; border-left: 3px solid var(--line); }
-blockquote footer { color: var(--muted); font-size: .85rem; }
-figure { margin: .8rem 0; }
-figure img { max-width: 100%; height: auto; border-radius: .3rem; }
-figcaption { color: var(--muted); font-size: .8rem; }
-input[type=number] { width: 4.5rem; font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: .3rem; padding: .2rem; }
-header.bar { flex-wrap: wrap; }
-form.search { margin: 0; flex-basis: 100%; }
-form.search input, form.find input { width: 100%; font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: .3rem; padding: .35rem .5rem; }
-ol.editions { padding-left: 0; list-style: none; }
-ol.editions li { padding: .5rem 0; border-bottom: 1px solid var(--line); }
-ol.edition li a.title.read, ol.results li a.title.read { color: var(--muted); font-weight: 500; }
-/* Tag tabs (#251): every tab is on the page; the #fragment shows one. */
-nav.tabs { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: .5rem 0 1rem; font-size: .9rem; }
+html { font-size: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 1rem; }
+body {
+  margin: 0; background: var(--paper); color: var(--text);
+  font: 1.0625rem/1.55 var(--sans);
+  -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+a { color: var(--ink); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: .15em; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
+p { margin: 0; }
+h1, h2, h3 { color: var(--ink); margin: 0; }
+.strong { color: var(--ink); font-weight: 600; }
+.muted { color: var(--meta); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip { position: absolute; left: -999px; top: .5rem; background: var(--paper); padding: .5rem .75rem; z-index: 2; }
+.skip:focus { left: .5rem; }
+
+/* App bar: the wordmark and three words, quieter than anything in the column. */
+header.bar {
+  max-width: var(--column); margin: 0 auto; padding: 0 var(--gutter);
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.5rem;
+  font: .9375rem/1 var(--sans);
+}
+header.bar .brand { font: 700 1.125rem/1 var(--serif); color: var(--ink); }
+header.bar nav { display: flex; align-items: center; margin-right: -.625rem; }
+header.bar nav a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 .625rem; color: var(--meta); }
+header.bar nav a[aria-current="page"] { color: var(--ink); font-weight: 600; }
+header.bar nav a.icon { min-width: 2.75rem; justify-content: center; }
+
+main { max-width: var(--column); margin: 0 auto; padding: 0 var(--gutter) 2rem; }
+
+/* Masthead: kicker, serif headline, one line under it, then the black rule. */
+.masthead { display: flex; flex-direction: column; gap: .5rem; padding: 1.75rem 0 1.5rem; border-bottom: 1px solid var(--ink); }
+.kicker, .dek { color: var(--meta); }
+.kicker { font-size: .8125rem; line-height: 1.4; }
+.dek { font-size: .9375rem; line-height: 1.45; }
+h1 { font: 700 1.625rem/1.2 var(--serif); text-wrap: balance; overflow-wrap: break-word; }
+@media (min-width: 40rem) { h1 { font-size: 1.875rem; } }
+.masthead .meta { margin: 0; }
+.update-to { font-size: .9375rem; line-height: 1.45; color: var(--text); }
+.update-to a { text-decoration: underline; text-decoration-color: var(--field); text-underline-offset: .15em; }
+
+/* Meta line: 13px grey runs joined by middots, as in the email. */
+.meta { font-size: .8125rem; line-height: 1.4; color: var(--meta); }
+.meta > span + span::before { content: " · "; color: var(--meta); font-weight: 400; }
+.meta .dots { color: var(--ink); letter-spacing: .02em; }
+.flag { font-size: .8125rem; line-height: 1.4; color: var(--meta); }
+.flag a { color: var(--ink); text-decoration: underline; text-underline-offset: .15em; }
+p.flag:first-child + p.flag, .meta + .flag { margin-top: -.25rem; }
+
+/* Section labels: small caps of the email's Headlines and For you. */
+.label { font: 600 .8125rem/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); margin-top: 2rem; }
+.label-dek { font-size: .8125rem; line-height: 1.4; color: var(--meta); margin-top: .25rem; }
+.sublabel { font: 600 .9375rem/1.4 var(--sans); margin-top: 1.5rem; }
+
+/* Tag tabs: one scrolling row, never two; the open tab is underlined. */
+nav.tabs {
+  display: flex; gap: 1.25rem; overflow-x: auto; scrollbar-width: none;
+  margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--hair); font-size: .9375rem;
+}
+nav.tabs::-webkit-scrollbar { display: none; }
+nav.tabs a { flex: none; display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--meta); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+nav.tabs a:hover { text-decoration: none; color: var(--ink); }
+nav.tabs a[aria-current="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
 section.tab { display: none; }
 section.tab:target { display: block; }
 section.tab:target ~ section.tab-all { display: none; }
+section.tab > .label:first-child, section.tab-all > .label:first-child { margin-top: 1.75rem; }
+
+/* An item: line, title, claims; a hairline between items. */
+ol.edition { list-style: none; padding: 0; margin: 0; }
+ol.edition > li { display: flex; flex-direction: column; gap: .625rem; padding: 1.5rem 0; border-bottom: 1px solid var(--hair); scroll-margin-top: 1rem; }
+ol.edition > li:last-child { border-bottom: 0; }
+ol.edition > li:target { background: var(--mark); box-shadow: 0 0 0 .75rem var(--mark); border-radius: 1px; }
+a.title { font: 700 1.25rem/1.3 var(--serif); color: var(--ink); text-wrap: pretty; overflow-wrap: break-word; }
+@media (min-width: 40rem) { a.title { font-size: 1.375rem; } }
+a.title.read { color: var(--meta); font-weight: 400; }
+li.read .claim { color: var(--meta); }
+.claim { color: var(--text); text-wrap: pretty; }
+.claim + .claim { margin-top: 0; }
+
+/* The end of the Edition: it is finite, and says so. */
+.endmark { margin-top: .5rem; padding-top: 1.5rem; border-top: 1px solid var(--ink); display: flex; flex-direction: column; gap: .5rem; font-size: .875rem; color: var(--ink); }
+.endmark .meta a { color: var(--ink); text-decoration: underline; text-underline-offset: .15em; }
+
+/* Article and Story pages: one column of reading. */
+article.page .masthead { padding-top: 1.5rem; }
+article.page > .claim { margin-top: 1.25rem; font-size: 1.125rem; line-height: 1.6; }
+article.page > .claim + .claim { margin-top: .75rem; }
+.cta { margin-top: 1.75rem; }
+
+/* The Write-up: the longest read in Agregado, so the most generous. */
+.writeup, .thread, .by-source { margin-top: 2.25rem; }
+.writeup > .label, .thread > .label { margin: 0 0 .875rem; }
+.writeup p, .writeup li, .by-source li, .story .lede { font-size: 1.125rem; line-height: 1.65; text-wrap: pretty; }
+.writeup.summary p + p { margin-top: 1rem; }
+.writeup.summary p:first-of-type { font-size: 1.1875rem; color: var(--ink); }
+.story .lede { margin-top: 1.5rem; }
+a.cite {
+  display: inline-block; font: 500 .6875rem/1 var(--sans); color: var(--meta); vertical-align: super;
+  padding: .25rem .125rem; margin: -.25rem 0; text-decoration: none;
+}
+a.cite:hover { color: var(--ink); }
+ul.highlights, ul.perspectives, ol.sources, ul.story-articles, ol.dated { list-style: none; padding: 0; margin: 0; }
+ul.highlights > li, ul.perspectives > li { padding: .875rem 0; border-top: 1px solid var(--hair); }
+ul.highlights > li:first-child, ul.perspectives > li:first-child { border-top: 0; padding-top: 0; }
+.writeup strong { color: var(--ink); font-weight: 600; }
+blockquote { margin: 0; padding: .25rem 0 0; }
+blockquote p { font: italic 400 1.375rem/1.4 var(--serif) !important; color: var(--ink); text-wrap: balance; }
+blockquote footer { margin-top: .625rem; font-size: .875rem; color: var(--meta); }
+ol.dated > li { display: grid; grid-template-columns: 5.75rem 1fr; gap: .875rem; padding: .75rem 0; border-top: 1px solid var(--hair); }
+ol.dated > li:first-child { border-top: 0; padding-top: 0; }
+ol.dated time { font-size: .8125rem; line-height: 1.4; color: var(--meta); padding-top: .3rem; font-variant-numeric: tabular-nums; }
+.thread ol.dated a { font: 700 1.0625rem/1.35 var(--serif); }
+@media (max-width: 24rem) { ol.dated > li { grid-template-columns: 1fr; gap: .125rem; } ol.dated time { padding-top: 0; } }
+ol.sources { counter-reset: none; }
+ol.sources > li { display: grid; grid-template-columns: 1.75rem 1fr; padding: .625rem 0; border-top: 1px solid var(--hair); }
+ol.sources > li:first-child { border-top: 0; padding-top: 0; }
+ol.sources > li::before { content: attr(value); font-size: .8125rem; color: var(--meta); padding-top: .3rem; }
+ol.sources > li > a { font: 700 1.0625rem/1.35 var(--serif); }
+ol.sources > li > .meta { grid-column: 2; display: block; margin-top: .125rem; }
+.by-source > h2 { font: 600 .8125rem/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; margin-bottom: .5rem; }
+ul.story-articles > li { padding: .5rem 0; }
+ul.story-articles a { font: 700 1.0625rem/1.35 var(--serif); }
+ul.story-articles .meta { display: block; }
+figure { margin: 0 0 1.25rem; }
+figure img { display: block; width: 100%; height: auto; background: var(--hair); }
+figcaption { margin-top: .5rem; font-size: .8125rem; line-height: 1.4; color: var(--meta); }
+figcaption a { color: var(--meta); text-decoration: underline; }
+.also { margin-top: 1.5rem; }
+
+/* Buttons: the email's 44px squares, with their words in the app. */
+button, .button {
+  font: 500 .9375rem/1 var(--sans); min-height: 2.75rem; padding: 0 1rem;
+  display: inline-flex; align-items: center; justify-content: center; gap: .375rem;
+  border: 1px solid var(--ink); border-radius: 3px; background: transparent; color: var(--ink);
+  cursor: pointer; text-decoration: none;
+}
+button:hover, .button:hover { text-decoration: none; background: var(--hair); }
+.button.primary, button.primary, button.chosen { background: var(--ink); color: var(--paper); }
+.button.primary:hover, button.primary:hover { opacity: .85; background: var(--ink); }
+button.chosen { font-weight: 600; }
+.votes { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--ink); }
+.votes form { display: flex; flex-wrap: wrap; gap: .5rem; }
+.votes .meta { margin-top: .75rem; color: var(--ink); font-size: .875rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1rem 0 0; }
+.actions form { margin: 0; }
+
+/* Search, in the page footer and on its own page. */
+footer.foot { max-width: var(--column); margin: 0 auto; padding: 0 var(--gutter) 3rem; }
+footer.foot form { padding-top: 1.5rem; border-top: 1px solid var(--hair); }
+footer.foot label { display: block; font: 600 .8125rem/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); margin-bottom: .5rem; }
+body:has(form.find) footer.foot { display: none; }
+input[type=search], input[type=number], select, textarea {
+  font: inherit; font-size: 1.0625rem; color: var(--ink); background: var(--paper);
+  border: 1px solid var(--field); border-radius: 3px; padding: 0 .75rem; min-height: 2.75rem;
+}
+input[type=search] { width: 100%; -webkit-appearance: none; appearance: none; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+form.find { margin-top: .5rem; }
+form.find input { min-height: 3rem; font-size: 1.125rem; }
+input::placeholder, textarea::placeholder { color: var(--meta); }
+
+/* Settings: a utility page, in the same type. */
+.notice { padding: .75rem 1rem; margin: 1.25rem 0 0; border: 1px solid var(--ink); border-radius: 3px; color: var(--ink); font-size: .9375rem; }
+.notice.bad { border-width: 2px; }
+h2.label + .dek { margin-top: .375rem; }
+table.form { border-collapse: collapse; width: 100%; margin-top: .75rem; font-size: .9375rem; }
+table.form th { text-align: left; font: 600 .75rem/1.4 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--meta); padding: .5rem .5rem .5rem 0; border-bottom: 1px solid var(--ink); }
+table.form td { padding: .625rem .5rem .625rem 0; border-bottom: 1px solid var(--hair); vertical-align: middle; color: var(--ink); }
+table.form td form { display: flex; gap: .5rem; margin: 0; justify-content: flex-end; }
+table.form td .muted { font-size: .8125rem; }
+input[type=number] { width: 5rem; padding: 0 .5rem; font-variant-numeric: tabular-nums; }
+input[type=checkbox] { width: 1.25rem; height: 1.25rem; accent-color: var(--ink); }
+select { padding-right: .5rem; }
+label { color: var(--ink); }
+.actions label { display: inline-flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+textarea { display: block; width: 100%; min-height: 24rem; margin-top: .75rem; padding: .75rem; font: .875rem/1.55 var(--mono); }
+details { margin: .25rem 0 0; }
+details summary { cursor: pointer; color: var(--meta); font-size: .8125rem; min-height: 1.75rem; display: inline-flex; align-items: center; }
+details pre { white-space: pre-wrap; font: .8125rem/1.5 var(--mono); color: var(--text); }
+
+/* Past Editions: a calendar of front pages. */
+ol.editions { list-style: none; padding: 0; margin: .5rem 0 0; }
+ol.editions > li > a { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; min-height: 3rem; padding: .75rem 0; border-bottom: 1px solid var(--hair); }
+ol.editions > li > a:hover { text-decoration: none; }
+ol.editions > li > a:hover time { text-decoration: underline; text-underline-offset: .15em; }
+ol.editions time { font: 700 1.125rem/1.3 var(--serif); color: var(--ink); }
+ol.editions .meta { flex: none; font-variant-numeric: tabular-nums; }
+
+@media print {
+  header.bar, footer.foot, nav.tabs, .votes, .skip { display: none; }
+  body { font-size: 11pt; }
+}

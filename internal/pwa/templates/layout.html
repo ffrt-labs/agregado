@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1b3a4b">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
 <title>{{.}} · Agregado</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/static/icon-192.png">
@@ -12,20 +14,45 @@
 <script src="/static/app.js" defer></script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to the reading</a>
 <header class="bar">
   <a class="brand" href="/">Agregado</a>
-  <a href="/">Edition</a>
-  <a href="/editions">Past</a>
-  <a href="/settings">Settings</a>
-  <form class="search" action="/search" method="get" role="search"><input type="search" name="q" placeholder="Search past Editions" aria-label="Search past Editions"></form>
+  <nav aria-label="Agregado">
+    <a href="/">Today</a>
+    <a href="/editions">Past</a>
+    <a href="/settings">Settings</a>
+    <a class="icon" href="/search" aria-label="Search past Editions" title="Search past Editions"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/></svg></a>
+  </nav>
 </header>
-<main>
+<main id="main">
 {{end}}
 
 {{define "foot"}}
 </main>
+<footer class="foot">
+  <form class="search" action="/search" method="get" role="search">
+    <label for="foot-q">Search past Editions</label>
+    <input id="foot-q" type="search" name="q" placeholder="That story from last week…">
+  </form>
+</footer>
 </body>
 </html>
 {{end}}
 
-{{define "meta"}}<p class="meta">{{if .Host}}<span>{{.Host}}</span>{{end}}{{range .Tags}}<span>{{.}}</span>{{end}}{{if .Score}}<span>{{.Score}}/5</span>{{end}}{{if .Exploration}}<span class="explore">exploring</span>{{end}}</p>{{end}}
+{{- /* The Score as the email shows it: dots for the eye, words for a screen reader. */ -}}
+{{define "scoreWord"}}{{if ge . 5}}top{{else if eq . 4}}high{{else if eq . 3}}mid{{else}}low{{end}}{{end}}
+{{define "score"}}{{with dots .}}<span class="score"><span class="dots" aria-hidden="true">{{.}}</span> <span class="sr">Score {{$}}/5,</span>{{template "scoreWord" $}}</span>{{end}}{{end}}
+
+{{- /* An Article's line, above its title as in the email. */ -}}
+{{define "meta"}}<p class="meta">{{if .Exploration}}<span class="strong">Exploration</span>{{end}}{{if .Position}}<span>{{pad2 .Position}}</span>{{end}}{{if .Host}}<span>{{.Host}}</span>{{end}}{{with .Kind}}<span>{{.}}</span>{{end}}{{range .Tags}}<span>{{.}}</span>{{end}}{{if .Score}}<span>{{template "score" .Score}}</span>{{end}}</p>{{end}}
+
+{{- /* A Story's or an Article's Vote, as the email's ▲ ▼ with their words. */ -}}
+{{define "votes"}}
+  <section class="votes" aria-label="Vote">
+  <form method="post" action="{{.Action}}">
+    <button {{if eq .Vote "up"}}class="chosen" {{end}}name="vote" value="up" aria-pressed="{{if eq .Vote "up"}}true{{else}}false{{end}}">▲ More like this</button>
+    <button {{if eq .Vote "down"}}class="chosen" {{end}}name="vote" value="down" aria-pressed="{{if eq .Vote "down"}}true{{else}}false{{end}}">▼ Less like this</button>
+  </form>
+  <p class="meta">Your votes retune tomorrow’s Digest.</p>
+  </section>
+{{end}}

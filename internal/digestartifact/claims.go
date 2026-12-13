@@ -44,6 +44,10 @@ func claims(summary string) []string {
 
 // summaryKind is the structured Summary's kind ("news", "analysis", ...), or
 // "" for a lead extract or a Summary without one.
+// SummaryKind is the structured Summary's kind, e.g. "analysis"; "" when
+// absent. The email and the PWA show it on an Article's line.
+func SummaryKind(summary string) string { return summaryKind(summary) }
+
 func summaryKind(summary string) string {
 	_, parsed, _ := parseSummary(summary)
 	return strings.TrimSpace(parsed.Kind)

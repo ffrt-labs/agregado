@@ -132,6 +132,9 @@ func host(canonicalURL, author string) string {
 // scoreDots is empty outside 1–5, so a missing score shows nothing. Scores
 // below the floor do occur: Exploration picks are topped up from Articles
 // under it.
+// ScoreDots is a Score as the email shows it, ●●●●○; "" outside 1..5.
+func ScoreDots(score int) string { return scoreDots(score) }
+
 func scoreDots(score int) string {
 	if score < 1 || score > 5 {
 		return ""

@@ -128,4 +128,9 @@ func TestTheServiceWorkerKeepsVisitedPastEditionsForOfflineReading(t *testing.T)
 	if strings.Contains(body, `"/search"`) {
 		t.Fatal("the worker caches search results")
 	}
+	// app.css and app.js change with each release: a cache-first worker kept
+	// an installed app on the old ones.
+	if strings.Contains(body, `caches.match(request).then((hit) => hit ||`) {
+		t.Fatal("the worker serves static files from its cache before the network")
+	}
 }

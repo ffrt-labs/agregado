@@ -10,7 +10,11 @@
 // it pre-caches its own Story and Article pages, so it reads offline once
 // visited. The list at /editions is kept too. Search needs the server and is
 // never cached. Bump CACHE whenever the templates change.
-const CACHE = "agregado-v4";
+//
+// Static files are network-first too: app.css and app.js change with each
+// release, and serving them from the cache kept an installed app on the old
+// ones until CACHE was bumped. The cache is only for offline.
+const CACHE = "agregado-v5";
 const SHELL = ["/", "/static/app.css", "/static/app.js", "/manifest.webmanifest", "/static/icon-192.png"];
 const PREFETCH_HEADER = "X-Agregado-Prefetch";
 
@@ -40,10 +44,6 @@ self.addEventListener("fetch", (event) => {
 	const url = new URL(request.url);
 	if (request.method !== "GET" || url.origin !== self.location.origin || !cacheable(url)) return;
 
-	if (url.pathname.startsWith("/static/")) {
-		event.respondWith(caches.match(request).then((hit) => hit || fetchAndCache(request)));
-		return;
-	}
 	event.respondWith(
 		fetchAndCache(request).catch(() =>
 			caches.match(request, { ignoreSearch: true }).then((hit) => hit || caches.match("/")),

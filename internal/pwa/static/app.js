@@ -20,7 +20,7 @@ if ("serviceWorker" in navigator) {
 	for (const a of document.querySelectorAll("header.bar nav a")) {
 		if (a.getAttribute("href") === section) a.setAttribute("aria-current", "page");
 	}
-	const tabs = document.querySelector("nav.tabs");
+	const tabs = document.querySelector("nav.tabs:not(.settings-tabs)");
 	if (!tabs) return;
 	const mark = () => {
 		const hash = location.hash.startsWith("#tag-") && document.querySelector(location.hash) ? location.hash : "#all";
@@ -39,4 +39,83 @@ if ("serviceWorker" in navigator) {
 		if (location.hash === "#all" || location.hash.startsWith("#tag-")) tabs.scrollIntoView({ block: "start" });
 	});
 	mark();
+})();
+
+// Settings: tabs switch in place, and forms marked data-async save without
+// leaving the page. Without script the tabs are links and forms post and
+// redirect back, so this only spares the reload.
+(() => {
+	const nav = document.querySelector("nav.settings-tabs");
+	if (!nav) return;
+	const notice = document.querySelector("main > p.notice[role=status]");
+	const say = (text, bad) => {
+		notice.textContent = text;
+		notice.classList.toggle("bad", !!bad);
+		notice.hidden = !text;
+	};
+	const open = (name) => {
+		for (const a of nav.querySelectorAll("a[data-tab]")) {
+			if (a.dataset.tab === name) a.setAttribute("aria-current", "true");
+			else a.removeAttribute("aria-current");
+		}
+		for (const p of document.querySelectorAll("section.panel")) p.hidden = p.dataset.tab !== name;
+		history.replaceState(null, "", "/settings?tab=" + name);
+	};
+	nav.addEventListener("click", (e) => {
+		const a = e.target.closest("a[data-tab]");
+		if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+		e.preventDefault();
+		say("");
+		open(a.dataset.tab);
+	});
+
+	// Sources: count unsaved changes, and check or uncheck every row at once.
+	const wire = (panel) => {
+		const form = panel.querySelector("form.sources");
+		if (!form) return;
+		const dirty = form.querySelector("[data-dirty]");
+		const count = () => {
+			const n = [...form.querySelectorAll("select[data-was]")].filter((s) => s.value !== "" && s.value !== s.dataset.was).length;
+			dirty.textContent = n === 0 ? "" : n === 1 ? "1 unsaved change" : n + " unsaved changes";
+		};
+		form.addEventListener("change", (e) => {
+			if (e.target.matches("[data-pick-all]")) {
+				for (const c of form.querySelectorAll("input[name=pick]")) c.checked = e.target.checked;
+			}
+			count();
+		});
+	};
+	document.querySelectorAll("section.panel").forEach(wire);
+
+	document.addEventListener("submit", async (e) => {
+		const form = e.target;
+		if (!form.matches("section.panel form[data-async]")) return;
+		e.preventDefault();
+		const panel = form.closest("section.panel");
+		// Read the form before disabling its buttons: a disabled submitter is
+		// left out, and Apply is told from Save by its button.
+		const body = new URLSearchParams(new FormData(form, e.submitter));
+		const buttons = form.querySelectorAll("button");
+		buttons.forEach((b) => (b.disabled = true));
+		try {
+			const res = await fetch(form.action, { method: "POST", body, credentials: "same-origin" });
+			if (!res.ok) {
+				say("Not saved: " + (await res.text()).trim(), true);
+				return;
+			}
+			const page = new DOMParser().parseFromString(await res.text(), "text/html");
+			const fresh = page.querySelector('section.panel[data-tab="' + panel.dataset.tab + '"]');
+			if (fresh) {
+				fresh.hidden = false;
+				panel.replaceWith(fresh);
+				wire(fresh);
+			}
+			const done = page.querySelector("main > p.notice[role=status]");
+			say(done ? done.textContent : "Saved.");
+		} catch {
+			say("Not saved: Agregado could not be reached.", true);
+		} finally {
+			buttons.forEach((b) => (b.disabled = false));
+		}
+	});
 })();

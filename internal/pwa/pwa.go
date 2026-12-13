@@ -154,7 +154,7 @@ func (a *App) Register(r chi.Router) {
 		r.Post("/settings/stories", a.saveStorySettings)
 		r.Post("/settings/headlines", a.saveHeadlineSettings)
 		r.Get("/settings", a.settings)
-		r.Post("/settings/sources/{id}/type", a.setSourceType)
+		r.Post("/settings/sources", a.setSourceTypes)
 		r.Post("/settings/preferences", a.saveProfile)
 		r.Post("/settings/preferences/versions/{id}/restore", a.restoreProfile)
 	})

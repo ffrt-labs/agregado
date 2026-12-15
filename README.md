@@ -82,11 +82,40 @@ and [the architecture overview](docs/architecture/agregado.md).
 
 ### Development Setup
 
+**Offline, no `.env` (#272).** `make dev-safe` boots a seeded Agregado at
+http://localhost:8080 from a fresh worktree; it needs Go and Docker only.
+
+```bash
+make dev-safe        # Ctrl-C stops the app
+make dev-safe-down   # removes its database
+```
+
+It starts the throwaway pgvector Postgres of `docker-compose.dev.yml`
+(compose project `agregado-dev-safe`, host port 5432), applies `migrations/`
+with the `migrate/migrate` image, runs the app on the settings of the
+committed `dev-safe.env`, then `make seed` (below). `dev-safe.env` sets every
+variable Agregado reads, so a real `.env` does not leak in: models on the
+fake provider, and Cloudflare, OpenRouter, Anthropic, Langfuse, Miniflux and
+Karakeep blank. Agregado itself sends no mail (n8n does), so there is no
+SMTP or Resend to stub. The app also gets `HTTP(S)_PROXY` on a closed local
+port, so a stray non-loopback HTTP request fails instead of leaving the
+machine. `DEV_SAFE_HTTP_PORT` and `DEV_SAFE_DB_PORT` pick other ports when
+8080 or 5432 is taken (on the home server the production containers hold
+both); it refuses to start when the app's port is already in use, rather
+than seed whatever listens there. Settings lists only the seeded Sources,
+since Miniflux is not configured.
+
+**Against your own `.env`.** `make dev-deps` starts only the database
+(`docker-compose.yml`'s `db`, pgvector, container `agregado-db`; the
+`agregado` and `bridge-admin` services are in the `prod` profile and stay
+down). Do not run it on the home server, where `agregado-db` is
+production's.
+
 ```bash
 # Start PostgreSQL (Adminer: docker compose --profile dev up adminer)
 make dev-deps
 
-# Run database migrations
+# Run database migrations: needs the migrate CLI and POSTGRESQL_URL
 make migrate-up
 
 # Start the application

@@ -93,6 +93,42 @@ make migrate-up
 make dev
 ```
 
+### Seed data (#271)
+
+`make seed` fills the local database with realistic data through the running
+local Agregado, the way n8n does: the newsletter fixtures
+(`internal/ingestion/email/testdata/newsletters`) and the feed-style ones
+(`internal/seed/fixtures/feeds.json`) are posted to
+`/api/private/articles/enrich`, feedback votes go to `/f/{id}/{vote}`, and
+today's Edition is built by `POST /api/private/digests/{date}`. The Edition,
+Story, Search and past Editions pages then have content. Source types are
+written straight to `source_types`, since Settings can only type a Source
+Miniflux lists. A preference profile is stored only if there is none.
+
+Run it on the fake provider, with the server started from the same `.env`:
+
+```env
+DATABASE_HOST=localhost
+ENRICHMENT_SECRET=any-local-secret
+AI_MODEL=fake:chat
+AI_EMBEDDING_MODEL=fake:embed
+```
+
+```bash
+make dev-deps && make migrate-up
+make dev    # in another shell
+make seed   # DATE=2026-12-14 builds that day's Edition instead
+```
+
+Running it again duplicates nothing: Articles are claimed by canonical URL
+and an Edition is built once per date. It refuses to start unless the
+database host is loopback, `SEED_BASE_URL` (default
+`http://localhost:$HTTP_PORT`) is loopback, every model route is `fake:`, and
+Langfuse and Miniflux, when Agregado would use them, are local. No call
+leaves the machine: every seeded URL is moved onto `http://127.0.0.1:9`, a
+closed loopback port, so a Write-up's fetch of a Story's Article fails at
+once and falls back to its Summary.
+
 ### Production
 
 `docker compose --profile prod up -d agregado` builds and starts the app. The

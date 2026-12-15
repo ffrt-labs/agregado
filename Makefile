@@ -1,7 +1,7 @@
 include .env
 export
 
-.PHONY: dev-deps dev-deps-down dev bridge-admin build migrate-up migrate-down migrate-ownership migrate-ownership-apply legacy-dump seed-langfuse-prompts experiment experiment-test digest-preview story-check outlet-stats
+.PHONY: dev-deps dev-deps-down dev bridge-admin build migrate-up migrate-down migrate-ownership migrate-ownership-apply legacy-dump seed-langfuse-prompts experiment experiment-test seed digest-preview story-check outlet-stats
 
 dev-deps:
 	docker-compose up -d
@@ -53,6 +53,13 @@ experiment:
 # The harness's evaluator unit tests; no network.
 experiment-test:
 	cd evals && uv run pytest -q
+
+# Fills the local database through the running local Agregado on the fake
+# provider (#271): Sources, Articles, Stories, feedback and today's Edition.
+# Idempotent; refuses a non-local database or a real model route. See README
+# "Seed data". DATE=YYYY-MM-DD builds that day's Edition instead.
+seed:
+	go run ./cmd/seed $(if $(DATE),-date $(DATE))
 
 # Renders the Digest email from fixture data (#212); open preview.html in a
 # browser. EMPTY=1 renders the empty Digest.

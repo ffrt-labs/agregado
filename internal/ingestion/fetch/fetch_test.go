@@ -158,7 +158,7 @@ func TestFetch_OversizedBodyIsCapped(t *testing.T) {
 }
 
 func TestFetch_PerHostSerialization(t *testing.T) {
-	var mu chan struct{} = make(chan struct{}, 1)
+	mu := make(chan struct{}, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case mu <- struct{}{}:

@@ -262,7 +262,7 @@ func decodeCompletion(r io.Reader) (string, usage, error) {
 	}
 
 	if err := json.NewDecoder(r).Decode(&result); err != nil {
-		return "", usage{}, fmt.Errorf("Error decoding result")
+		return "", usage{}, fmt.Errorf("decoding result: %w", err)
 	}
 
 	if !result.Success {

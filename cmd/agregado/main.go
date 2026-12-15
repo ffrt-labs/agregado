@@ -195,7 +195,11 @@ func main() {
 
 	server := api.NewServer(db, articleIndexHandler, digestArtifactHandler, preferenceExportHandler, articleIndexOpenHandler, preferencesHandler, scores, web.Register)
 
-	go server.Start(ctx, cfg.Http.Port)
+	go func() {
+		if err := server.Start(ctx, cfg.Http.Port); err != nil {
+			slog.Error("http server stopped with an error", "component", "main", "err", err)
+		}
+	}()
 
 	<-ctx.Done()
 
@@ -203,7 +207,9 @@ func main() {
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer shutdownCancel()
 
-	server.Shutdown(shutdownCtx)
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		slog.Warn("http server shutdown failed", "component", "main", "err", err)
+	}
 	// After the server, so spans of requests that just finished are flushed too.
 	if err := tracing.Shutdown(shutdownCtx); err != nil {
 		slog.Warn("langfuse: flushing spans at shutdown failed", "component", "langfuse", "err", err)

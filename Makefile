@@ -1,7 +1,7 @@
 -include .env
 export
 
-.PHONY: check fmt-check vet lint test test-integration test-n8n test-worker dev-deps dev-deps-down dev bridge-admin build migrate-up migrate-down migrate-ownership migrate-ownership-apply legacy-dump seed-langfuse-prompts experiment experiment-test seed digest-preview story-check outlet-stats
+.PHONY: check fmt-check vet lint test test-integration test-n8n test-worker dev-deps dev-deps-down dev bridge-admin build migrate-up migrate-down migrate-ownership migrate-ownership-apply legacy-dump seed-langfuse-prompts experiment experiment-test seed dev-safe dev-safe-down digest-preview story-check outlet-stats
 
 # The one green/red verdict for the repo (#268). The Claude Code Stop hook in
 # .claude/settings.json runs it, so a turn cannot end while it is red. Stops at
@@ -101,6 +101,18 @@ experiment-test:
 # "Seed data". DATE=YYYY-MM-DD builds that day's Edition instead.
 seed:
 	go run ./cmd/seed $(if $(DATE),-date $(DATE))
+
+# Boots Agregado offline from a fresh worktree, no .env needed (#272):
+# docker-compose.dev.yml's database, migrations, the app on the fake provider
+# from dev-safe.env, then the seed; serves http://localhost:8080 until Ctrl-C.
+# DEV_SAFE_HTTP_PORT / DEV_SAFE_DB_PORT pick other ports. See README
+# "Development Setup".
+dev-safe:
+	scripts/dev-safe.sh
+
+# Removes dev-safe's database and its volume.
+dev-safe-down:
+	docker compose -f docker-compose.dev.yml -p $(or $(DEV_SAFE_PROJECT),agregado-dev-safe) down -v
 
 # Renders the Digest email from fixture data (#212); open preview.html in a
 # browser. EMPTY=1 renders the empty Digest.

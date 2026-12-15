@@ -12,6 +12,7 @@ The agent writes, tests and commits all code; the owner decides what gets built 
 
 - `make check`: the repo's green/red verdict. Runs `gofmt -l`, `go vet`, golangci-lint (`.golangci.yml`), `go test ./...`, the n8n `node --test` suite and the email-worker vitest suite. A Stop hook (`.claude/settings.json` → `scripts/stop-gate.sh`) runs it, so a turn cannot end while it is red. `make -k check` runs every step instead of stopping at the first failure. CI (`.github/workflows/ci.yml`) runs `make -k check` on every PR and push, and the deploy runs only after it passes on main.
 - Single steps: `make fmt-check`, `make vet`, `make lint`, `make test`, `make test-n8n`, `make test-worker`.
+- `make dev-safe`: boot a seeded Agregado offline at http://localhost:8080, no `.env` or credentials needed (fake models, own throwaway database; README "Development Setup"). `DEV_SAFE_HTTP_PORT` / `DEV_SAFE_DB_PORT` when 8080 / 5432 are taken, as on the home server. `make dev-safe-down` removes its database. `.claude/launch.json` starts it.
 - `make test-integration`: the integration tier (ADR-0016), the `integration`-tagged tests of the migrations and the repository SQL against a throwaway pgvector/Postgres 16 container. Needs Docker, so it is not in `make check`; CI runs it as its own job. Run it after touching `migrations/` or `internal/storage`.
 - `make dev`: run the service (`make dev-deps` starts its compose dependencies).
 - `make build`: build `bin/agregado`.

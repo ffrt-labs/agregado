@@ -4,6 +4,10 @@
 
 Agregado is a single-user Go service that enriches and scores Articles, groups them into Stories, builds the daily Digest and its Edition, and serves a tailnet-only reading PWA; Miniflux, n8n and the Bridge do the rest.
 
+## How work happens
+
+The agent writes, tests and commits all code; the owner decides what gets built and reviews the result. GitHub Issues is the live roadmap. `docs/ROADMAP-ARCHIVE.md` is frozen history (Phases 1–18): read it for why something was built, never for what to do next.
+
 ---
 
 ## Agent skills

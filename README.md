@@ -633,16 +633,6 @@ Some legacy code is still in the tree with no production caller, such as
 - [Roadmap Archive](docs/ROADMAP-ARCHIVE.md) — Frozen history of Phases 1–18
 - [Prompt experiments](evals/README.md) — `make experiment`: run a Langfuse prompt label against a dataset before promoting it
 
-## Learning Goals
-
-1. **Pub/Sub patterns** — Message queues, exchanges, consumers, dead-letter
-   queues (the RabbitMQ layer that taught these was removed in #85)
-2. **Go concurrency** — Goroutines, channels, graceful shutdown
-3. **Database design** — Migrations, indexes, full-text search, upsert patterns
-4. **API design** — RESTful patterns, shared-secret private APIs
-5. **AI integration** — Provider interfaces, prompt engineering, feedback loops
-6. **DevOps basics** — Docker, health checks, Cloudflare Workers
-
 ## License
 
 MIT

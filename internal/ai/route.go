@@ -11,9 +11,10 @@ const (
 	ProviderOpenRouter = "openrouter" // OpenRouter's OpenAI-compatible API
 	ProviderAnthropic  = "anthropic"  // Anthropic's Messages API (chat only)
 	ProviderOpenAI     = "openai"     // any OpenAI-compatible endpoint (OPENAI_BASE_URL)
+	ProviderFake       = "fake"       // offline, deterministic answers (dev and test)
 )
 
-var providers = map[string]bool{ProviderCloudflare: true, ProviderOpenRouter: true, ProviderAnthropic: true, ProviderOpenAI: true}
+var providers = map[string]bool{ProviderCloudflare: true, ProviderOpenRouter: true, ProviderAnthropic: true, ProviderOpenAI: true, ProviderFake: true}
 
 // Target is one model at one provider.
 type Target struct {

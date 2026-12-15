@@ -192,7 +192,11 @@ func (p *CloudflareProvider) call(ctx context.Context, operation, systemPrompt, 
 	_, span := p.tracer.Start(ctx, operation, trace.WithAttributes(generationAttrs(operation, route.Primary.Model, systemPrompt, userPrompt, opts, from)...))
 	defer span.End()
 
-	result, err := p.router.Chat(callCtx, operation, ChatRequest{System: systemPrompt, User: userPrompt, MaxTokens: opts.MaxCompletionTokens, DisableThinking: opts.DisableThinking})
+	req := ChatRequest{System: systemPrompt, User: userPrompt, MaxTokens: opts.MaxCompletionTokens, DisableThinking: opts.DisableThinking}
+	if from != nil {
+		req.Vars = from.vars
+	}
+	result, err := p.router.Chat(callCtx, operation, req)
 	if result.Served != route.Primary {
 		span.SetAttributes(attribute.String(telemetry.AttrGenAIModel, result.Served.Model))
 	}

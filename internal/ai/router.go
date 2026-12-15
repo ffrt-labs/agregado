@@ -35,6 +35,12 @@ type ChatRequest struct {
 	// switch for it (Workers AI's chat template, OpenRouter). Anthropic's
 	// models do not reason unless asked, so nothing is sent.
 	DisableThinking bool
+	// Operation is the operation the call is for (Router.Chat sets it),
+	// and Vars the variables a template operation's messages were compiled
+	// from (nil for one built in Go). Real providers read only the
+	// messages; the fake provider answers from these.
+	Operation string
+	Vars      map[string]string
 }
 
 // ChatResult is a chat answer and the target that produced it.
@@ -62,7 +68,8 @@ type backend interface {
 // RouterConfig is the model layer's configuration (internal/config's AI).
 // Chat is the default route of every chat operation; Operations overrides it
 // per operation (ParseOperationRoutes); Embedding is the embedding route, ""
-// for none. A provider is usable only with its credentials.
+// for none. A provider is usable only with its credentials; the fake
+// provider needs none.
 type RouterConfig struct {
 	Chat, Embedding, Operations string
 
@@ -104,7 +111,7 @@ func NewRouter(cfg RouterConfig) (*Router, error) {
 		}
 		return strings.TrimRight(fallback, "/")
 	}
-	backends := map[string]backend{}
+	backends := map[string]backend{ProviderFake: fake{}}
 	if cfg.CloudflareAccountID != "" && cfg.CloudflareAPIToken != "" {
 		backends[ProviderCloudflare] = &workersAI{baseURL: base(ProviderCloudflare, DefaultBaseURL), accountID: cfg.CloudflareAccountID, token: cfg.CloudflareAPIToken, client: client}
 	}
@@ -180,6 +187,7 @@ func (r *Router) Route(operation string) Route {
 // rate-limited.
 func (r *Router) Chat(ctx context.Context, operation string, req ChatRequest) (ChatResult, error) {
 	route := r.Route(operation)
+	req.Operation = operation
 	var result ChatResult
 	served, err := r.attempt(ctx, operation, route, func(t Target) error {
 		var err error

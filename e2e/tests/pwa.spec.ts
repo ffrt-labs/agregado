@@ -16,7 +16,7 @@ test("the Edition shows today's Headlines and For you", async ({ page }) => {
   await expect(all.getByRole("heading", { name: "For you" })).toBeVisible();
 });
 
-test("seeded Articles are named by their Outlet, not the loopback they live on", async ({ page }) => {
+test("seeded Articles keep their real URLs and are named by their Outlet", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#tag-personal").getByText("theguardian.com", { exact: true })).toBeAttached();
   await expect(page.locator("#tag-health").getByText("lemonde.fr", { exact: true })).toBeAttached();

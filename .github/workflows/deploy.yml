@@ -1,6 +1,7 @@
 name: Deploy to local server
 
-# Deploys a commit on main only after CI passed for that same commit (#269).
+# Deploys a commit on main only after CI passed for that same commit (#269):
+# every CI job, so `make check`, the integration tier and `make e2e` (#276).
 #
 # Why workflow_run and not a deploy job with `needs:` inside ci.yml: a
 # workflow_run workflow always runs the copy of this file on the default

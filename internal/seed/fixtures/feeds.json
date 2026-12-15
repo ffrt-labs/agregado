@@ -1,0 +1,75 @@
+{
+  "sources": [
+    {"id": "9001", "title": "Deutsche Welle", "type": "outlet"},
+    {"id": "9002", "title": "The Guardian", "type": "outlet"},
+    {"id": "9003", "title": "Le Monde in English", "type": "outlet"},
+    {"id": "9004", "title": "Simon's Weblog", "type": "voice"},
+    {"id": "9005", "title": "Morning Brief", "type": "roundup"}
+  ],
+  "entries": [
+    {
+      "entry_id": 990001, "source_id": "9001", "author": "DW staff",
+      "url": "https://www.dw.com/en/bundestag-passes-heating-law/a-1001",
+      "title": "Bundestag passes the heating law",
+      "content": "Germany's parliament passed the heating law on Friday after months of debate. The law requires new heating systems to run on at least 65 percent renewable energy from next year, with subsidies for households that switch.",
+      "vote": "up"
+    },
+    {
+      "entry_id": 990002, "source_id": "9002", "author": "Kate Connolly",
+      "url": "https://www.theguardian.com/world/2026/dec/15/bundestag-passes-heating-law",
+      "title": "Bundestag passes the heating law",
+      "content": "Germany's parliament passed the heating law on Friday after months of debate. New heating systems must run on at least 65 percent renewable energy from next year, and households that switch get subsidies."
+    },
+    {
+      "entry_id": 990003, "source_id": "9003", "author": "Le Monde",
+      "url": "https://www.lemonde.fr/en/europe/article/2026/12/15/bundestag-passes-heating-law",
+      "title": "Bundestag passes the heating law",
+      "content": "Germany's parliament passed the heating law on Friday after months of debate. The law makes new heating systems run on at least 65 percent renewable energy from next year."
+    },
+    {
+      "entry_id": 990004, "source_id": "9001", "author": "DW staff",
+      "url": "https://www.dw.com/en/ecb-holds-interest-rates/a-1002",
+      "title": "European Central Bank holds interest rates steady",
+      "content": "The European Central Bank held its key interest rates steady on Thursday, saying inflation in the eurozone is close to its two percent target and growth remains weak."
+    },
+    {
+      "entry_id": 990005, "source_id": "9002", "author": "Larry Elliott",
+      "url": "https://www.theguardian.com/business/2026/dec/15/ecb-holds-interest-rates",
+      "title": "European Central Bank holds interest rates steady",
+      "content": "The European Central Bank held its key interest rates steady on Thursday, saying eurozone inflation is close to its two percent target while growth remains weak.",
+      "vote": "up"
+    },
+    {
+      "entry_id": 990006, "source_id": "9003", "author": "Le Monde",
+      "url": "https://www.lemonde.fr/en/culture/article/2026/12/15/louvre-reopens-restored-gallery",
+      "title": "Louvre reopens its restored Egyptian gallery",
+      "content": "The Louvre reopened its Egyptian antiquities gallery after a two-year restoration, with new lighting, a redesigned route through the collection and three sarcophagi shown for the first time."
+    },
+    {
+      "entry_id": 990007, "source_id": "9002", "author": "Alex Hern",
+      "url": "https://www.theguardian.com/technology/2026/dec/15/eu-ai-act-guidance",
+      "title": "EU publishes guidance on general-purpose AI models",
+      "content": "The European Commission published guidance on how the AI Act applies to general-purpose models, including the documentation providers must keep and the tests they must run before release.",
+      "vote": "down"
+    },
+    {
+      "entry_id": 990008, "source_id": "9004", "author": "Simon",
+      "url": "https://simon.example.org/2026/Dec/15/sqlite-as-a-queue/",
+      "title": "Using SQLite as a job queue, a year later",
+      "content": "A year ago I replaced Redis with a SQLite table as the job queue for a small side project. Here is what held up: WAL mode, a single writer, and claiming jobs with UPDATE ... RETURNING. Here is what did not: long transactions and backups during peak load.",
+      "vote": "up"
+    },
+    {
+      "entry_id": 990009, "source_id": "9004", "author": "Simon",
+      "url": "https://simon.example.org/2026/Dec/14/reading-go-generics/",
+      "title": "Notes on reading other people's Go generics",
+      "content": "Type parameters made some libraries easier to use and much harder to read. A few habits help: read the constraint first, find the one concrete instantiation the package's own tests use, and ignore the rest until it matters."
+    },
+    {
+      "entry_id": 990010, "source_id": "9005", "author": "Morning Brief",
+      "url": "https://morningbrief.example.net/p/issue-212",
+      "title": "Morning Brief #212",
+      "content": "Good morning. Three things today.\n\n- [Bundestag passes the heating law](https://www.dw.com/en/bundestag-passes-heating-law/a-1001): Germany's parliament passed the heating law on Friday after months of debate.\n- [Rust 2027 edition planning starts](https://blog.rust-lang.example.org/2026/12/15/edition-2027): The Rust project opened the call for proposals for its next edition.\n- [A field guide to winter birds](https://birds.example.com/winter-field-guide): Twelve species you can see from a city window this month."
+    }
+  ]
+}

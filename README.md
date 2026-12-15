@@ -147,6 +147,22 @@ Workers AI error 4006). A bare model id is Workers AI's, so an existing
 | `ANTHROPIC_API_KEY` | enables `anthropic:` (chat only, no embeddings) |
 | `OPENAI_BASE_URL`, `OPENAI_API_KEY` | enables `openai:` for any OpenAI-compatible endpoint |
 
+`fake:` (any model name) needs no key. It answers offline and
+deterministically from the call's input, for dev and tests that must stay off
+Workers AI's free tier: a structured Summary from the title and lead, a
+category and Score picked by hashing the title, the supplied Digest candidates
+by Score, same-event and continuation "yes" when the reports share most of
+their words, one Roundup item per Markdown link, a cited Write-up, and
+word-hashed embeddings that put near-identical texts close together. It reads
+the operation's variables, not the prompt text, so it works with Langfuse
+unconfigured. Route everything to it, or only some operations:
+
+```env
+AI_MODEL=fake:chat
+AI_EMBEDDING_MODEL=fake:embed
+# or: AI_OPERATION_MODELS=write_up=fake:x;digest_select=fake:x
+```
+
 Boot fails if a route names a provider whose key is blank. Example, keeping
 Workers AI's free tier and spilling to OpenRouter when it runs out:
 

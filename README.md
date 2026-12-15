@@ -191,13 +191,14 @@ blocked so its cache cannot hide one. Defaults stay clear of a production
 Agregado and of `make dev-safe` on the same host: `E2E_HTTP_PORT` 18080,
 `E2E_DB_PORT` 15432, `E2E_PROJECT` `agregado-e2e`. It refuses 8080, 5432, a
 port already in use and the `agregado` / `agregado-dev-safe` projects. It is
-not part of `make check`.
+not part of `make check`; CI runs it as the **E2E (Playwright)** job.
 
 ### Production
 
 `docker compose --profile prod up -d agregado` builds and starts the app. The
 deploy workflow (`.github/workflows/deploy.yml`) does this on the home server,
-for a commit on main, once CI (`make check`) has passed for that commit.
+for a commit on main, once CI (`make check`, the integration tier and
+`make e2e`) has passed for that commit.
 The external `edge` and `langfuse-ingest` Docker networks must already exist.
 
 ### Operator steps for the PWA (#252)
@@ -664,10 +665,13 @@ open a past Edition, go offline (airplane mode), reload it and open one of
 its Stories; an Article opened from today's Edition shows dimmed on the past
 Edition that also had it.
 
-The Go code in pull requests is checked by `.github/workflows/ci.yml` (`go build`,
-`go vet`, `go test` on a GitHub-hosted runner; `evals/` and `email-worker/` are
-not covered); its job, **Go build, vet and test**, is
-the status check to require in branch protection.
+Pull requests and pushes are checked by `.github/workflows/ci.yml` on
+GitHub-hosted runners, in three jobs: **Go build, vet and test** (`go build`
+and `make -k check`), **Go integration (Postgres)** (`make test-integration`)
+and **E2E (Playwright)** (`make e2e`; on failure its HTML report and
+screenshots are the `playwright-report` artifact). `evals/` is not covered.
+These three job names are the status checks to require in branch protection;
+the deploy runs only when all of them passed on main.
 
 ---
 

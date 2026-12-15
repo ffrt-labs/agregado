@@ -28,9 +28,9 @@ const fakeDimensions = 256
 // two reports one event, or one Story a continuation of another.
 const fakeSimilar = 0.5
 
-func (fake) chat(_ context.Context, _ string, req ChatRequest) (string, usage, error) {
-	v := req.Vars
-	switch req.Operation {
+func (fake) chat(_ context.Context, _ string, call Call, req ChatRequest) (string, usage, error) {
+	v := call.Vars
+	switch call.Operation {
 	case OpArticleSummary:
 		return fakeSummary(v["title"], v["content"]), usage{}, nil
 	case OpCategorize:
@@ -59,7 +59,7 @@ func (fake) chat(_ context.Context, _ string, req ChatRequest) (string, usage, e
 		current, _, _ := strings.Cut(strings.TrimPrefix(req.User, "Current PREFERENCES.md:\n"), "\n\nEvidence, strongest first:\n")
 		return current, usage{}, nil
 	}
-	return "", usage{}, fmt.Errorf("fake: no answer for operation %q", req.Operation)
+	return "", usage{}, fmt.Errorf("fake: no answer for operation %q", call.Operation)
 }
 
 // embed hashes each word of a text into a fixed-length unit vector, so

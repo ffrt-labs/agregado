@@ -193,10 +193,11 @@ func (p *CloudflareProvider) call(ctx context.Context, operation, systemPrompt, 
 	defer span.End()
 
 	req := ChatRequest{System: systemPrompt, User: userPrompt, MaxTokens: opts.MaxCompletionTokens, DisableThinking: opts.DisableThinking}
+	c := Call{Operation: operation}
 	if from != nil {
-		req.Vars = from.vars
+		c.Vars = from.vars
 	}
-	result, err := p.router.Chat(callCtx, operation, req)
+	result, err := p.router.Chat(callCtx, c, req)
 	if result.Served != route.Primary {
 		span.SetAttributes(attribute.String(telemetry.AttrGenAIModel, result.Served.Model))
 	}

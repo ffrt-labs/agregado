@@ -198,3 +198,19 @@ func TestFakeEmbeddingsPutNearIdenticalTextsClose(t *testing.T) {
 		t.Error("empty text embeds to the zero vector, which has no cosine distance")
 	}
 }
+
+// A template operation's variables reach the fake through the Call, beside
+// the request, so ChatRequest stays the messages and controls a provider
+// sends. The fake answers from them, not from the prompt text.
+func TestTheFakeAnswersATemplateOperationFromItsCallVariables(t *testing.T) {
+	noNetwork(t)
+	router, err := NewRouter(RouterConfig{Chat: "fake:chat"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := Call{Operation: OpCategorize, Vars: map[string]string{"title": "Bundestag passes the heating law", "allowed_slugs": "politics"}}
+	got, err := router.Chat(context.Background(), call, ChatRequest{System: "Pick one of: sports", User: "Allowed: sports"})
+	if err != nil || got.Content != "politics" {
+		t.Errorf("categorize = %q, %v; want the slug from the variables, politics", got.Content, err)
+	}
+}

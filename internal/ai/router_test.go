@@ -54,7 +54,7 @@ func TestRouterFallsBackWhenThePrimaryIsOutOfQuota(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := router.Chat(context.Background(), OpSameEvent, ChatRequest{System: "s", User: "u", MaxTokens: 32, DisableThinking: true})
+		got, err := router.Chat(context.Background(), Call{Operation: OpSameEvent}, ChatRequest{System: "s", User: "u", MaxTokens: 32, DisableThinking: true})
 		if err != nil {
 			t.Fatalf("status %d: %v", status, err)
 		}
@@ -78,7 +78,7 @@ func TestRouterDoesNotFallBackOnOtherFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := router.Chat(context.Background(), OpCategorize, ChatRequest{System: "s", User: "u"}); err == nil {
+	if _, err := router.Chat(context.Background(), Call{Operation: OpCategorize}, ChatRequest{System: "s", User: "u"}); err == nil {
 		t.Fatal("a failed primary returned no error")
 	}
 	if len(*orCalls) != 0 {
@@ -98,10 +98,10 @@ func TestRouterSendsAnOperationToItsOverride(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := router.Chat(context.Background(), OpSameEvent, ChatRequest{User: "u"}); got.Content != "from openrouter" {
+	if got, _ := router.Chat(context.Background(), Call{Operation: OpSameEvent}, ChatRequest{User: "u"}); got.Content != "from openrouter" {
 		t.Errorf("same_event answered %q, want its override's", got.Content)
 	}
-	if got, _ := router.Chat(context.Background(), OpCategorize, ChatRequest{User: "u"}); got.Content != "from workers ai" {
+	if got, _ := router.Chat(context.Background(), Call{Operation: OpCategorize}, ChatRequest{User: "u"}); got.Content != "from workers ai" {
 		t.Errorf("categorize answered %q, want the default route's", got.Content)
 	}
 	if len(*cfCalls) != 1 || (*cfCalls)[0].path != "/accounts/acct/ai/run/@cf/default" {
@@ -121,7 +121,7 @@ func TestOpenAICompatibleChatRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := router.Chat(context.Background(), OpCategorize, ChatRequest{System: "sys", User: "usr", MaxTokens: 32, DisableThinking: true})
+	got, err := router.Chat(context.Background(), Call{Operation: OpCategorize}, ChatRequest{System: "sys", User: "usr", MaxTokens: 32, DisableThinking: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestOpenRouterChatTurnsReasoningOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := router.Chat(context.Background(), OpCategorize, ChatRequest{User: "u", DisableThinking: true}); err != nil {
+	if _, err := router.Chat(context.Background(), Call{Operation: OpCategorize}, ChatRequest{User: "u", DisableThinking: true}); err != nil {
 		t.Fatal(err)
 	}
 	if got := (*calls)[0].body["reasoning"]; !reflect.DeepEqual(got, map[string]any{"enabled": false}) {
@@ -163,7 +163,7 @@ func TestOpenRouterChatTurnsReasoningOff(t *testing.T) {
 func TestOpenAICompatibleTruncatedAnswerIsAnError(t *testing.T) {
 	srv, _ := stubProvider(t, http.StatusOK, `{"choices":[{"message":{"content":"ye"},"finish_reason":"length"}],"usage":{"prompt_tokens":1,"completion_tokens":32}}`)
 	router, _ := NewRouter(RouterConfig{Chat: "openrouter:m", OpenRouterAPIKey: "k", BaseURLs: map[string]string{ProviderOpenRouter: srv.URL}})
-	if _, err := router.Chat(context.Background(), OpCategorize, ChatRequest{User: "u"}); err == nil {
+	if _, err := router.Chat(context.Background(), Call{Operation: OpCategorize}, ChatRequest{User: "u"}); err == nil {
 		t.Error("a truncated answer was accepted")
 	}
 }
@@ -174,7 +174,7 @@ func TestAnthropicChatRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := router.Chat(context.Background(), OpSameEvent, ChatRequest{System: "sys", User: "usr", MaxTokens: 32, DisableThinking: true})
+	got, err := router.Chat(context.Background(), Call{Operation: OpSameEvent}, ChatRequest{System: "sys", User: "usr", MaxTokens: 32, DisableThinking: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestAnthropicRateLimitFallsBack(t *testing.T) {
 			AnthropicAPIKey: "ak", CloudflareAccountID: "a", CloudflareAPIToken: "t",
 			BaseURLs: map[string]string{ProviderAnthropic: an.URL, ProviderCloudflare: cf.URL},
 		})
-		got, err := router.Chat(context.Background(), OpSameEvent, ChatRequest{User: "u"})
+		got, err := router.Chat(context.Background(), Call{Operation: OpSameEvent}, ChatRequest{User: "u"})
 		if err != nil || got.Content != "from workers ai" {
 			t.Errorf("status %d: got %+v, %v; want the fallback's answer", status, got, err)
 		}
@@ -301,7 +301,7 @@ func TestRouterCountsNoFallbackWhenThePrimaryAnswers(t *testing.T) {
 	defer or.Close()
 	router, _ := NewRouter(RouterConfig{Chat: "@cf/a|openrouter:b", CloudflareAccountID: "a", CloudflareAPIToken: "t", OpenRouterAPIKey: "k",
 		BaseURLs: map[string]string{ProviderCloudflare: cf.URL, ProviderOpenRouter: or.URL}})
-	got, err := router.Chat(context.Background(), OpCategorize, ChatRequest{User: "u"})
+	got, err := router.Chat(context.Background(), Call{Operation: OpCategorize}, ChatRequest{User: "u"})
 	if err != nil || got.Served != (Target{ProviderCloudflare, "@cf/a"}) || fallbackHits.Load() != 0 {
 		t.Errorf("got %+v, %v, fallback hits %d", got, err, fallbackHits.Load())
 	}

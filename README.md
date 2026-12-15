@@ -257,9 +257,14 @@ Workers AI's free tier: a structured Summary from the title and lead, a
 category and Score picked by hashing the title, the supplied Digest candidates
 by Score, same-event and continuation "yes" when the reports share most of
 their words, one Roundup item per Markdown link, a cited Write-up, and
-word-hashed embeddings that put near-identical texts close together. It reads
-the operation's variables, not the prompt text, so it works with Langfuse
-unconfigured. Route everything to it, or only some operations:
+word-hashed embeddings that put near-identical texts close together. For the
+template operations (`article_summary`, `categorize`, `preference_score`,
+`digest_select`, `same_event`, `continuation`, `roundup_split`, `write_up`)
+it reads the variables the prompt was compiled from, not the prompt text, so
+a Langfuse-managed prompt changes nothing. The operations built in Go
+(`score`, `summarize`, `digest`, `reason`, `preference_regenerate`) have no
+variables, so it reads their user message: the `Title:` line, its first 200
+characters, or the current profile. Route everything to it, or only some operations:
 
 ```env
 AI_MODEL=fake:chat

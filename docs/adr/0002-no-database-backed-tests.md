@@ -1,6 +1,6 @@
 # ADR 0002 — No database-backed tests; persistence is verified live
 
-**Status:** Accepted
+**Status:** Superseded by ADR-0016 (2026-12-15)
 **Date:** 2026-07-17 (documenting a practice in place since Phase 1)
 
 ## Context

@@ -8,6 +8,16 @@ Agregado is a single-user Go service that enriches and scores Articles, groups t
 
 The agent writes, tests and commits all code; the owner decides what gets built and reviews the result. GitHub Issues is the live roadmap. `docs/ROADMAP-ARCHIVE.md` is frozen history (Phases 1–18): read it for why something was built, never for what to do next.
 
+## Commands
+
+- `make check`: the repo's green/red verdict. Runs `gofmt -l`, `go vet`, golangci-lint (`.golangci.yml`), `go test ./...`, the n8n `node --test` suite and the email-worker vitest suite. A Stop hook (`.claude/settings.json` → `scripts/stop-gate.sh`) runs it, so a turn cannot end while it is red. `make -k check` runs every step instead of stopping at the first failure.
+- Single steps: `make fmt-check`, `make vet`, `make lint`, `make test`, `make test-n8n`, `make test-worker`.
+- `make dev`: run the service (`make dev-deps` starts its compose dependencies).
+- `make build`: build `bin/agregado`.
+- `make digest-preview`: render the Digest email from fixtures into `preview.html`.
+- `make migrate-up` / `make migrate-down`: apply or roll back `migrations/` against `POSTGRESQL_URL`.
+- `make experiment-test`: the evals harness's unit tests (not part of `make check`).
+
 ---
 
 ## Agent skills

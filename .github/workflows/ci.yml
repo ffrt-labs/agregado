@@ -57,8 +57,25 @@ jobs:
       # the n8n node --test suite and the email-worker vitest suite. -k runs
       # every step, so one red run reports every failure.
       #
-      # No services: per ADR-0002 there are no database-backed tests. Making
-      # this check required creates CI-gated merges, one of that ADR's
-      # "revisit if" triggers.
+      # No Docker here: the database-backed tests are the integration job's.
       - name: make check
         run: make -k check
+
+  integration:
+    # The integration tier (ADR-0016): migrations up/down and the repository
+    # SQL against pgvector/Postgres 16. testcontainers starts the container
+    # on the runner's Docker, so the job declares no services.
+    name: Go integration (Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: make test-integration
+        run: make test-integration

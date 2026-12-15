@@ -1,7 +1,7 @@
 -include .env
 export
 
-.PHONY: check fmt-check vet lint test test-n8n test-worker dev-deps dev-deps-down dev bridge-admin build migrate-up migrate-down migrate-ownership migrate-ownership-apply legacy-dump seed-langfuse-prompts experiment experiment-test seed dev-safe dev-safe-down digest-preview story-check outlet-stats
+.PHONY: check fmt-check vet lint test test-integration test-n8n test-worker dev-deps dev-deps-down dev bridge-admin build migrate-up migrate-down migrate-ownership migrate-ownership-apply legacy-dump seed-langfuse-prompts experiment experiment-test seed dev-safe dev-safe-down digest-preview story-check outlet-stats
 
 # The one green/red verdict for the repo (#268). The Claude Code Stop hook in
 # .claude/settings.json runs it, so a turn cannot end while it is red. Stops at
@@ -28,6 +28,13 @@ lint: $(GOLANGCI_LINT)
 
 test:
 	go test ./...
+
+# The integration tier (ADR-0016): migrations up/down and the repository SQL
+# against a throwaway pgvector/Postgres 16 container (testcontainers, random
+# host port). Needs Docker, so it is not part of `make check`; CI runs it as
+# its own job. The build tag keeps `go test ./...` Docker-free.
+test-integration:
+	go test -tags integration -count=1 ./...
 
 test-n8n:
 	@[ -d n8n/node_modules ] || (cd n8n && npm ci --no-audit --no-fund)

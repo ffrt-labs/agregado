@@ -21,7 +21,13 @@ import (
 type Server struct {
 	db         *storage.DB
 	httpServer *http.Server
+	devSafe    bool
 }
+
+// SetDevSafe marks this server dev-safe: /health then carries
+// "dev_safe": true, the signal the seed requires before it posts (#262).
+// main sets it only when DEV_SAFE is on and every model route is fake.
+func (s *Server) SetDevSafe(on bool) { s.devSafe = on }
 
 func NewServer(db *storage.DB, articleIndexHandler *articleindex.Handler, digestArtifactHandler *digestartifact.Handler, preferenceExportHandler *preferenceexport.Handler, articleIndexOpenHandler *preferenceexport.OpenHandler, preferencesHandler *preferences.Handler, scores telemetry.ScoreSink, web func(chi.Router)) *Server {
 	r := chi.NewRouter()
@@ -82,7 +88,11 @@ func NewServer(db *storage.DB, articleIndexHandler *articleindex.Handler, digest
 func (s *Server) healthHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+	body := map[string]any{"status": "ok"}
+	if s.devSafe {
+		body["dev_safe"] = true
+	}
+	json.NewEncoder(w).Encode(body)
 }
 
 func (s *Server) dbHealthHandler(w http.ResponseWriter, r *http.Request) {

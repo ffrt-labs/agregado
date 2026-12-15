@@ -41,3 +41,21 @@ func TestServerRegistersTheWebRoutes(t *testing.T) {
 		t.Fatalf("GET /health = %d", rec.Code)
 	}
 }
+
+// /health names a dev-safe server, and only one (#262): the seed posts only
+// where it reads "dev_safe": true, so production's /health must not carry it.
+func TestHealthSaysDevSafeOnlyWhenTheServerIs(t *testing.T) {
+	for _, devSafe := range []bool{false, true} {
+		s := NewServer(nil, nil, nil, nil, nil, nil, nil, nil)
+		s.SetDevSafe(devSafe)
+		rec := httptest.NewRecorder()
+		s.httpServer.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+		want := `{"status":"ok"}`
+		if devSafe {
+			want = `{"dev_safe":true,"status":"ok"}`
+		}
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
+			t.Errorf("dev-safe %v: GET /health = %d %s; want %s", devSafe, rec.Code, rec.Body.String(), want)
+		}
+	}
+}

@@ -13,21 +13,21 @@ import { test, expect } from "../fixtures";
 const secret = process.env.E2E_ENRICHMENT_SECRET ?? "";
 const headers = { "X-Enrichment-Secret": secret };
 
-// Port 9 on loopback refuses at once (internal/seed.LinkOrigin): a fetch of
-// these Articles fails on the machine and Enrichment uses bridge_content.
-const origin = "http://127.0.0.1:9";
+// Real URLs, as n8n sends them: Enrichment uses bridge_content and never
+// fetches, and a Write-up's fetch goes through dev-safe's HTTP(S)_PROXY to a
+// closed local port, so nothing leaves the machine.
 const title = "Norway opens the first offshore carbon storage site in the North Sea";
 const lead = "Norway opened the first offshore carbon storage site in the North Sea on Monday.";
 const reports = [
   {
     entry_id: 995001, source_id: "9001", author: "DW staff",
-    canonical_url: `${origin}/www.dw.com/en/norway-offshore-carbon-storage/a-2001`,
+    canonical_url: "https://www.dw.com/en/norway-offshore-carbon-storage/a-2001",
     title,
     bridge_content: `${lead} The site stores carbon dioxide captured at European factories under the seabed, and Norway says it can hold five million tonnes a year.`,
   },
   {
     entry_id: 995002, source_id: "9002", author: "Jon Henley",
-    canonical_url: `${origin}/www.theguardian.com/world/2026/dec/norway-offshore-carbon-storage`,
+    canonical_url: "https://www.theguardian.com/world/2026/dec/norway-offshore-carbon-storage",
     title,
     bridge_content: `${lead} The site stores carbon dioxide captured at European factories under the seabed, and Norway says it holds five million tonnes a year.`,
   },

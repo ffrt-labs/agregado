@@ -16,7 +16,7 @@ test("the Edition shows today's Headlines and For you", async ({ page }) => {
   await expect(all.getByRole("heading", { name: "For you" })).toBeVisible();
 });
 
-test("seeded Articles are named by their Outlet, not the loopback they live on", async ({ page }) => {
+test("seeded Articles keep their real URLs and are named by their Outlet", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#tag-personal").getByText("theguardian.com", { exact: true })).toBeAttached();
   await expect(page.locator("#tag-health").getByText("lemonde.fr", { exact: true })).toBeAttached();
@@ -85,7 +85,7 @@ test("/r/{id} records the read and redirects to the Article's canonical URL", as
   const res = await request.get(`/r/${id}`, { maxRedirects: 0 });
   expect(res.status()).toBe(302);
   const location = new URL(res.headers()["location"]);
-  expect(location.pathname).toMatch(/^\/(www\.)?theguardian\.com\//);
+  expect(location.hostname).toBe("www.theguardian.com");
 
   await page.reload();
   await expect(item).toHaveClass(/\bread\b/);

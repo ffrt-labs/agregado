@@ -8,14 +8,15 @@ export
 # the first failing step; `make -k check` runs every step.
 check: fmt-check vet lint test test-n8n test-worker
 
+# gofmt's own failure (missing, or a file it cannot parse) fails the step.
 fmt-check:
-	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "gofmt: these files need gofmt -w:"; echo "$$out"; exit 1; fi
+	@out="$$(gofmt -l .)" || { echo "fmt-check: gofmt failed (is it on PATH?)"; exit 1; }; if [ -n "$$out" ]; then echo "gofmt: these files need gofmt -w:"; echo "$$out"; exit 1; fi
 
 vet:
 	go vet ./...
 
-# golangci-lint is pinned and built into bin/ on first use, so a fresh
-# worktree needs only Go and later runs stay offline. v2.12 is the last line
+# golangci-lint is pinned and built into bin/ by `make tools` (or on first
+# use), so a fresh worktree needs only Go and later runs stay offline. v2.12 is the last line
 # that builds with go 1.25; newer ones need a 1.26 toolchain.
 GOLANGCI_LINT_VERSION := v2.12.2
 GOLANGCI_LINT := bin/golangci-lint-$(GOLANGCI_LINT_VERSION)
@@ -36,13 +37,20 @@ test:
 test-integration:
 	go test -tags integration -count=1 ./...
 
-test-n8n:
-	@[ -d n8n/node_modules ] || (cd n8n && npm ci --no-audit --no-fund)
+test-n8n: n8n/node_modules
 	cd n8n && npm test
 
-test-worker:
-	@[ -d email-worker/node_modules ] || (cd email-worker && npm ci --no-audit --no-fund)
+test-worker: email-worker/node_modules
 	cd email-worker && npm test
+
+# A cold worktree's one-off setup for `make check`: the pinned golangci-lint
+# and the n8n and email-worker dependencies. It needs the network and takes a
+# few minutes, so the Stop hook (scripts/stop-gate.sh) asks for it rather than
+# running it inside its timeout. `make -q tools` answers whether it is done.
+tools: $(GOLANGCI_LINT) n8n/node_modules email-worker/node_modules
+
+n8n/node_modules email-worker/node_modules:
+	cd $(@D) && npm ci --no-audit --no-fund
 
 dev-deps:
 	docker-compose up -d

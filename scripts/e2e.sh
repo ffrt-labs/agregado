@@ -18,13 +18,9 @@ http_port="${E2E_HTTP_PORT:-18080}"
 db_port="${E2E_DB_PORT:-15432}"
 project="${E2E_PROJECT:-agregado-e2e}"
 
-for p in "$http_port" "$db_port"; do
-	case "$p" in 8080 | 5432)
-		echo "e2e: refusing port $p, the production Agregado's; pick another E2E_HTTP_PORT / E2E_DB_PORT" >&2
-		exit 1
-		;;
-	esac
-done
+# shellcheck source=lib/ports.sh
+. scripts/lib/ports.sh
+refuse_production_ports e2e "E2E_HTTP_PORT / E2E_DB_PORT" "$http_port" "$db_port"
 if [ "$project" = agregado ] || [ "$project" = agregado-dev-safe ]; then
 	echo "e2e: refusing compose project $project; E2E_PROJECT must be a throwaway one" >&2
 	exit 1
@@ -35,13 +31,7 @@ compose=(docker compose -f docker-compose.dev.yml -p "$project")
 # throwaway, so clear it before checking that the ports are free.
 "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
 
-in_use() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
-for p in "$http_port" "$db_port"; do
-	if in_use "$p"; then
-		echo "e2e: port $p is taken; set E2E_HTTP_PORT / E2E_DB_PORT to free ones" >&2
-		exit 1
-	fi
-done
+refuse_taken_ports e2e "E2E_HTTP_PORT / E2E_DB_PORT" "$http_port" "$db_port"
 
 # Install the pinned Playwright, and its Chromium only when it is missing.
 [ -d e2e/node_modules ] || (cd e2e && npm ci --no-audit --no-fund)

@@ -1,7 +1,8 @@
 // Command seed fills the local database with realistic data through the
 // running local Agregado, on the fake model provider (#271). See README
 // "Seed data". It refuses to run unless the database, Agregado and every
-// model route are local (seed.CheckLocal).
+// model route are local (seed.CheckLocal) and the Agregado it posts to says
+// it is dev-safe (seed.CheckServer).
 package main
 
 import (
@@ -67,10 +68,8 @@ func run(newsletters, date string) error {
 
 	base := seed.BaseURL(os.Getenv)
 	client := &http.Client{Timeout: 5 * time.Minute}
-	if resp, err := client.Get(base + "/health"); err != nil {
-		return fmt.Errorf("no Agregado at %s (start it with `make dev` on AI_MODEL=fake:chat, AI_EMBEDDING_MODEL=fake:embed): %w", base, err)
-	} else {
-		resp.Body.Close()
+	if err := seed.CheckServer(client, base); err != nil {
+		return err
 	}
 
 	report, err := seed.Seeder{BaseURL: base, Secret: secret, HTTP: client,

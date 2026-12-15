@@ -24,24 +24,30 @@ set +a
 export HTTP_PORT="$http_port" DATABASE_PORT="$db_port" DEV_SAFE_DB_PORT="$db_port"
 export PUBLIC_BASE_URL="http://localhost:$http_port" SEED_BASE_URL="http://localhost:$http_port"
 
-in_use() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+# shellcheck source=lib/ports.sh
+. scripts/lib/ports.sh
+compose=(docker compose -f docker-compose.dev.yml -p "$project")
 
-# Something else on the app's port would get the seed's posts, so refuse
-# rather than seed it.
-if in_use "$http_port"; then
-	echo "dev-safe: port $http_port is taken; set DEV_SAFE_HTTP_PORT to a free one" >&2
-	exit 1
+# Something else on the app's port would get the seed's posts, and something
+# else on the database port (production's Postgres on the home server) would
+# be migrated, so refuse both. The database port may be held by this
+# project's own database, left up by an earlier run.
+refuse_taken_ports dev-safe DEV_SAFE_HTTP_PORT "$http_port"
+own_db="$("${compose[@]}" port db 5432 2>/dev/null || true)"
+if ! grep -q ":$db_port\$" <<<"$own_db"; then
+	refuse_taken_ports dev-safe DEV_SAFE_DB_PORT "$db_port"
 fi
 
-compose=(docker compose -f docker-compose.dev.yml -p "$project")
 echo "dev-safe: starting the database (compose project $project, port $db_port)"
 "${compose[@]}" up -d --wait db
 echo "dev-safe: migrating"
 "${compose[@]}" run --rm migrate
 
 go build -o bin/agregado-dev-safe ./cmd/agregado
-# Belt and braces: every HTTP client on Go's default proxy rules sends a
-# non-loopback request to a closed local port instead of the internet.
+# Every HTTP client on Go's default proxy rules sends a non-loopback
+# request to a closed local port instead of the internet, with no DNS lookup
+# (internal/ingestion/fetch's proxy test). The seed keeps real URLs, so a
+# Write-up's fetch of a seeded Article relies on this to stay on the machine.
 HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1,::1 \
 	bin/agregado-dev-safe &
 app=$!
@@ -52,10 +58,10 @@ for _ in $(seq 60); do
 		echo "dev-safe: agregado exited during boot" >&2
 		exit 1
 	fi
-	if in_use "$http_port"; then break; fi
+	if port_in_use "$http_port"; then break; fi
 	sleep 1
 done
-in_use "$http_port" || { echo "dev-safe: agregado did not listen on $http_port within 60s" >&2; exit 1; }
+port_in_use "$http_port" || { echo "dev-safe: agregado did not listen on $http_port within 60s" >&2; exit 1; }
 
 echo "dev-safe: seeding"
 go run ./cmd/seed

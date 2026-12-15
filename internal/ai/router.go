@@ -35,10 +35,13 @@ type ChatRequest struct {
 	// switch for it (Workers AI's chat template, OpenRouter). Anthropic's
 	// models do not reason unless asked, so nothing is sent.
 	DisableThinking bool
-	// Operation is the operation the call is for (Router.Chat sets it),
-	// and Vars the variables a template operation's messages were compiled
-	// from (nil for one built in Go). Real providers read only the
-	// messages; the fake provider answers from these.
+}
+
+// Call is what a chat call is for. Operation picks its route; Vars are the
+// variables a template operation's messages were compiled from (nil for an
+// operation built in Go). A provider sends only the ChatRequest; the
+// offline fake answers from the Call.
+type Call struct {
 	Operation string
 	Vars      map[string]string
 }
@@ -61,7 +64,7 @@ type Embeddings struct {
 
 // backend is one provider's API.
 type backend interface {
-	chat(ctx context.Context, model string, req ChatRequest) (string, usage, error)
+	chat(ctx context.Context, model string, call Call, req ChatRequest) (string, usage, error)
 	embed(ctx context.Context, model string, texts []string) ([][]float32, usage, error)
 }
 
@@ -183,15 +186,14 @@ func (r *Router) Route(operation string) Route {
 	return r.chat
 }
 
-// Chat makes one chat call for operation, on its fallback if the primary is
-// rate-limited.
-func (r *Router) Chat(ctx context.Context, operation string, req ChatRequest) (ChatResult, error) {
-	route := r.Route(operation)
-	req.Operation = operation
+// Chat makes one chat call for call.Operation, on its fallback if the
+// primary is rate-limited.
+func (r *Router) Chat(ctx context.Context, call Call, req ChatRequest) (ChatResult, error) {
+	route := r.Route(call.Operation)
 	var result ChatResult
-	served, err := r.attempt(ctx, operation, route, func(t Target) error {
+	served, err := r.attempt(ctx, call.Operation, route, func(t Target) error {
 		var err error
-		result.Content, result.Usage, err = r.backends[t.Provider].chat(ctx, t.Model, req)
+		result.Content, result.Usage, err = r.backends[t.Provider].chat(ctx, t.Model, call, req)
 		return err
 	})
 	result.Served = served
@@ -203,6 +205,25 @@ func (r *Router) Chat(ctx context.Context, operation string, req ChatRequest) (C
 
 // Embeds reports whether an embedding route is configured.
 func (r *Router) Embeds() bool { return r.embedding != nil }
+
+// Offline reports whether every route, primaries and fallbacks, chat and
+// embedding, is the fake provider, so no model call leaves the machine. It
+// backs the server's dev-safe signal, which the seed checks (#262).
+func (r *Router) Offline() bool {
+	routes := []Route{r.chat}
+	for _, route := range r.ops {
+		routes = append(routes, route)
+	}
+	if r.embedding != nil {
+		routes = append(routes, *r.embedding)
+	}
+	for _, route := range routes {
+		if route.Primary.Provider != ProviderFake || (route.Fallback != nil && route.Fallback.Provider != ProviderFake) {
+			return false
+		}
+	}
+	return true
+}
 
 // Embed embeds texts on the embedding route, on its fallback if the primary
 // is rate-limited. The result names the model that served.
@@ -316,7 +337,7 @@ func (w *workersAI) run(ctx context.Context, model string, body any) ([]byte, er
 	return data, nil
 }
 
-func (w *workersAI) chat(ctx context.Context, model string, req ChatRequest) (string, usage, error) {
+func (w *workersAI) chat(ctx context.Context, model string, _ Call, req ChatRequest) (string, usage, error) {
 	body, err := completionRequest(req.System, req.User, callOptions{MaxCompletionTokens: req.MaxTokens, DisableThinking: req.DisableThinking})
 	if err != nil {
 		return "", usage{}, err
@@ -369,7 +390,7 @@ func (o *openAICompatible) header() map[string]string {
 	return map[string]string{"Authorization": "Bearer " + o.apiKey}
 }
 
-func (o *openAICompatible) chat(ctx context.Context, model string, req ChatRequest) (string, usage, error) {
+func (o *openAICompatible) chat(ctx context.Context, model string, _ Call, req ChatRequest) (string, usage, error) {
 	body := map[string]any{
 		"model": model,
 		"messages": []Messages{
@@ -475,7 +496,7 @@ const defaultAnthropicMaxTokens = 4096
 // fallback like a rate limit.
 const anthropicOverloaded = 529
 
-func (a *anthropic) chat(ctx context.Context, model string, req ChatRequest) (string, usage, error) {
+func (a *anthropic) chat(ctx context.Context, model string, _ Call, req ChatRequest) (string, usage, error) {
 	maxTokens := req.MaxTokens
 	if maxTokens <= 0 {
 		maxTokens = defaultAnthropicMaxTokens

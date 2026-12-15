@@ -146,7 +146,8 @@ func TestEnvDrift_DeployPassesWhatTheConfigsRead(t *testing.T) {
 // notConfig are variables .env.example documents for a reader other than
 // internal/config.
 var notConfig = []string{
-	"SEED_BASE_URL", // cmd/seed (internal/seed)
+	"SEED_BASE_URL",  // cmd/seed (internal/seed)
+	"POSTGRESQL_URL", // the Makefile's migrate-up / migrate-down
 }
 
 func TestEnvDrift_EnvExampleListsWhatTheConfigsRead(t *testing.T) {

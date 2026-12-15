@@ -1,0 +1,31 @@
+// Playwright smoke tests of the PWA (#274), run by `make e2e` against the
+// seeded dev-safe stack it boots (scripts/e2e.sh sets E2E_BASE_URL).
+import { defineConfig, devices } from "@playwright/test";
+
+const baseURL = process.env.E2E_BASE_URL;
+if (!baseURL) {
+  throw new Error("E2E_BASE_URL is unset; run the suite with `make e2e`");
+}
+
+export default defineConfig({
+  testDir: "tests",
+  // One seeded database: the vote test writes to it, so run in order.
+  workers: 1,
+  fullyParallel: false,
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  // A missing snapshot is written locally and fails; CI never writes one.
+  updateSnapshots: process.env.CI ? "none" : "missing",
+  reporter: process.env.CI ? [["list"], ["github"]] : "list",
+  expect: { toMatchAriaSnapshot: { pathTemplate: "{testDir}/__snapshots__/{arg}{ext}" } },
+  use: {
+    baseURL,
+    trace: "off",
+    screenshot: "off",
+    video: "off",
+    // The service worker would answer some requests from its cache, out of
+    // sight of the off-host guard; block it so every request goes past it.
+    serviceWorkers: "block",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+});

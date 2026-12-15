@@ -1,0 +1,12 @@
+{
+  "name": "agregado-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Playwright smoke tests of the PWA against the seeded dev-safe stack (agregado#274). Run them with `make e2e`.",
+  "scripts": {
+    "test": "playwright test --trace off"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}

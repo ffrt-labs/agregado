@@ -1,4 +1,4 @@
-// Playwright smoke tests of the PWA (#274), run by `make e2e` against the
+// Playwright smoke tests of the PWA (#274) and the offline pipeline (#275), run by `make e2e` against the
 // seeded dev-safe stack it boots (scripts/e2e.sh sets E2E_BASE_URL).
 import { defineConfig, devices } from "@playwright/test";
 
@@ -27,5 +27,11 @@ export default defineConfig({
     // sight of the off-host guard; block it so every request goes past it.
     serviceWorkers: "block",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // The pipeline test (#275) builds an Edition newer than the seed's, which
+  // then is the PWA's current one, so it runs after the smoke tests that
+  // read the seed's.
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: "pipeline.spec.ts" },
+    { name: "pipeline", use: { ...devices["Desktop Chrome"] }, testMatch: "pipeline.spec.ts", dependencies: ["chromium"] },
+  ],
 });

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # make e2e (#274): boots the dev-safe stack (scripts/dev-safe.sh) on its own
 # compose project and ports, waits for the seed, runs the Playwright smoke
-# tests in e2e/ against it, then tears the stack and its database down.
+# tests and the offline pipeline test (#275) in e2e/ against it, then tears
+# the stack and its database down.
 # Needs Docker, Go and Node; no .env and no credentials.
 #
 # Its defaults stay clear of a real Agregado on the same host (8080, 5432)
@@ -78,9 +79,13 @@ fi
 preview="$(mktemp "${TMPDIR:-/tmp}/agregado-digest-preview.XXXXXX")"
 go run ./cmd/digest-preview >"$preview"
 
+# The pipeline test (#275) posts to the private endpoints as n8n does, with
+# the dev-safe app's shared secret.
+secret="$(sed -n 's/^ENRICHMENT_SECRET=//p' dev-safe.env)"
+
 echo "e2e: running Playwright against http://localhost:$http_port"
 status=0
-(cd e2e && E2E_BASE_URL="http://localhost:$http_port" E2E_DIGEST_PREVIEW="$preview" \
+(cd e2e && E2E_BASE_URL="http://localhost:$http_port" E2E_DIGEST_PREVIEW="$preview" E2E_ENRICHMENT_SECRET="$secret" \
 	npx playwright test --trace off "$@") || status=$?
 rm -f "$preview"
 exit "$status"

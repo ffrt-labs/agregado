@@ -177,8 +177,15 @@ make e2e ARGS=--update-snapshots      # rewrite the digest-preview snapshot
 It covers the Edition (`/`), Past Editions (`/editions`, `/e/{date}`),
 Search, an Article page, a Story page, Settings, the `/r/{id}` redirect and a
 vote that survives a reload, plus an aria snapshot of `make digest-preview`'s
-email (`e2e/tests/__snapshots__/digest-preview.aria.yml`). Every test fails
-on any browser request whose host is not the app's (`e2e/fixtures.ts`), so
+email (`e2e/tests/__snapshots__/digest-preview.aria.yml`). After those, the
+offline pipeline test (#275, `e2e/tests/pipeline.spec.ts`) plays n8n: it
+posts a new Article to `/api/private/articles/enrich` with the shared secret,
+checks it is stored, enriched by the fake provider (Summary, category, score)
+and in a Story, builds the next day's Digest through
+`/api/private/digests/{date}`, and finds the Story in that Edition in the PWA
+and in the Digest HTML. It is the default pipeline check;
+`n8n/scripts/verify-ingest.sh` is the live one against production. Every
+test fails on any browser request whose host is not the app's (`e2e/fixtures.ts`), so
 the PWA keeps no CDN or third-party dependency; the service worker is
 blocked so its cache cannot hide one. Defaults stay clear of a production
 Agregado and of `make dev-safe` on the same host: `E2E_HTTP_PORT` 18080,

@@ -1,8 +1,31 @@
 name: Deploy to local server
 
+# Deploys a commit on main only after CI passed for that same commit (#269).
+#
+# Why workflow_run and not a deploy job with `needs:` inside ci.yml: a
+# workflow_run workflow always runs the copy of this file on the default
+# branch, so no pull request or branch can edit the job that runs on the
+# self-hosted runner with the production secrets; CI stays a plain
+# GitHub-hosted workflow that never sees them. Re-running a failed CI run
+# that then passes also deploys, with no extra wiring.
+#
+# The job checks out workflow_run.head_sha, the commit CI tested, not the
+# tip of main, and runs only for a successful CI run of a push to main in
+# this repository (not a pull request whose head branch is named main).
 on:
-   push:
-      branches: ['main']
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+    branches: ['main']
+
+permissions:
+  contents: read
+
+# One deploy at a time; a queued deploy waits instead of cancelling the one
+# that is migrating the database.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
 
 env:
   DATABASE_HOST: ${{ secrets.DATABASE_HOST }}
@@ -13,10 +36,18 @@ env:
 
   HTTP_PORT: ${{ vars.HTTP_PORT }}
 
+  # Tuning knobs below are repository variables; an unset one is blank, and
+  # blank keeps the config default (.env.example). The env-drift test
+  # (internal/config/envdrift_test.go) keeps this block in step with
+  # internal/config (agregado#269).
+  LOG_LEVEL: ${{ vars.LOG_LEVEL }}
+  LOG_FORMAT: ${{ vars.LOG_FORMAT }}
+
   # n8n-to-Agregado article enrichment ingress (agregado#144).
   ENRICHMENT_SECRET: ${{ secrets.ENRICHMENT_SECRET }}
 
   PUBLIC_BASE_URL: ${{ secrets.PUBLIC_BASE_URL }}
+  DIGEST_MIN_SCORE: ${{ vars.DIGEST_MIN_SCORE }}
 
   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -28,6 +59,8 @@ env:
   ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
   OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
   OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+  AI_REQUEST_TIMEOUT: ${{ vars.AI_REQUEST_TIMEOUT }}
+  AI_MAX_CONTENT_CHARS: ${{ vars.AI_MAX_CONTENT_CHARS }}
   STORY_MAX_DISTANCE: ${{ vars.STORY_MAX_DISTANCE }}
   STORY_NEIGHBOURS: ${{ vars.STORY_NEIGHBOURS }}
   # Threads (agregado#257).
@@ -36,6 +69,13 @@ env:
   # Write-ups (agregado#256). BRIDGE_ORIGIN below is read by Agregado too.
   WRITEUP_CONCURRENCY: ${{ vars.WRITEUP_CONCURRENCY }}
   WRITEUP_BUDGET: ${{ vars.WRITEUP_BUDGET }}
+
+  # Article content fetching (Phase 17).
+  FETCH_TIMEOUT: ${{ vars.FETCH_TIMEOUT }}
+  FETCH_MAX_BYTES: ${{ vars.FETCH_MAX_BYTES }}
+  FETCH_MIN_CONTENT_CHARS: ${{ vars.FETCH_MIN_CONTENT_CHARS }}
+  FETCH_USER_AGENT: ${{ vars.FETCH_USER_AGENT }}
+  DISTILL_MAX_CHARS: ${{ vars.DISTILL_MAX_CHARS }}
 
   LANGFUSE_BASE_URL: ${{ vars.LANGFUSE_BASE_URL }}
   LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
@@ -66,12 +106,19 @@ jobs:
   deploy:
     name: Deployment
     runs-on: self-hosted
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     steps:
       - name: Setup PATH
         run: echo "/usr/bin" >> $GITHUB_PATH
 
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Build POSTGRESQL_URL
         run: echo "POSTGRESQL_URL=postgres://${DATABASE_USER}:${DATABASE_PASSWORD}@localhost:5432/${DATABASE_DB}?sslmode=disable" >> $GITHUB_ENV

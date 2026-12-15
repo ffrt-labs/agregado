@@ -46,9 +46,16 @@ services:
 
       HTTP_PORT: ${HTTP_PORT}
 
+      # Blank values fall back to the config defaults (.env.example). The
+      # env-drift test (internal/config/envdrift_test.go) keeps this list in
+      # step with internal/config.
+      LOG_LEVEL: ${LOG_LEVEL}
+      LOG_FORMAT: ${LOG_FORMAT}
+
       ENRICHMENT_SECRET: ${ENRICHMENT_SECRET}
 
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
+      DIGEST_MIN_SCORE: ${DIGEST_MIN_SCORE}
 
       CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN}
@@ -59,6 +66,8 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
+      AI_REQUEST_TIMEOUT: ${AI_REQUEST_TIMEOUT}
+      AI_MAX_CONTENT_CHARS: ${AI_MAX_CONTENT_CHARS}
       STORY_MAX_DISTANCE: ${STORY_MAX_DISTANCE}
       STORY_NEIGHBOURS: ${STORY_NEIGHBOURS}
       # Threads (#257): which earlier Stories get a continuation call.
@@ -69,6 +78,13 @@ services:
       WRITEUP_CONCURRENCY: ${WRITEUP_CONCURRENCY}
       WRITEUP_BUDGET: ${WRITEUP_BUDGET}
       BRIDGE_ORIGIN: ${BRIDGE_ORIGIN}
+
+      # Article content fetching (Phase 17).
+      FETCH_TIMEOUT: ${FETCH_TIMEOUT}
+      FETCH_MAX_BYTES: ${FETCH_MAX_BYTES}
+      FETCH_MIN_CONTENT_CHARS: ${FETCH_MIN_CONTENT_CHARS}
+      FETCH_USER_AGENT: ${FETCH_USER_AGENT}
+      DISTILL_MAX_CHARS: ${DISTILL_MAX_CHARS}
 
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY}
@@ -101,6 +117,8 @@ services:
     image: agregado-bridge-admin
     environment:
       HTTP_PORT: "8080"
+      LOG_LEVEL: ${LOG_LEVEL}
+      LOG_FORMAT: ${LOG_FORMAT}
 
       CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID}
       BRIDGE_ADMIN_CF_API_TOKEN: ${BRIDGE_ADMIN_CF_API_TOKEN}

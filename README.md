@@ -156,7 +156,35 @@ database host is loopback, `SEED_BASE_URL` (default
 Langfuse and Miniflux, when Agregado would use them, are local. No call
 leaves the machine: every seeded URL is moved onto `http://127.0.0.1:9`, a
 closed loopback port, so a Write-up's fetch of a Story's Article fails at
-once and falls back to its Summary.
+once and falls back to its Summary. The real host stays as the URL's first path segment
+(`http://127.0.0.1:9/www.dw.com/...`), and the PWA names the Article by it
+(`dw.com`), as it would a live one.
+
+### Browser smoke tests (#274)
+
+`make e2e` boots the dev-safe stack on its own compose project and ports,
+runs the Playwright suite in `e2e/` against the seeded PWA, then removes the
+stack and its database. It needs Go, Docker and Node; no `.env` or
+credentials. The first run installs `@playwright/test` into
+`e2e/node_modules` and, only if it is missing, Playwright's headless
+Chromium.
+
+```bash
+make e2e                              # traces off
+make e2e ARGS=--update-snapshots      # rewrite the digest-preview snapshot
+```
+
+It covers the Edition (`/`), Past Editions (`/editions`, `/e/{date}`),
+Search, an Article page, a Story page, Settings, the `/r/{id}` redirect and a
+vote that survives a reload, plus an aria snapshot of `make digest-preview`'s
+email (`e2e/tests/__snapshots__/digest-preview.aria.yml`). Every test fails
+on any browser request whose host is not the app's (`e2e/fixtures.ts`), so
+the PWA keeps no CDN or third-party dependency; the service worker is
+blocked so its cache cannot hide one. Defaults stay clear of a production
+Agregado and of `make dev-safe` on the same host: `E2E_HTTP_PORT` 18080,
+`E2E_DB_PORT` 15432, `E2E_PROJECT` `agregado-e2e`. It refuses 8080, 5432, a
+port already in use and the `agregado` / `agregado-dev-safe` projects. It is
+not part of `make check`.
 
 ### Production
 
@@ -695,6 +723,7 @@ agregado/
 │   ├── langfuse/, telemetry/ # Prompt serving, tracing and scores
 │   └── storage/           # PostgreSQL repositories
 ├── email-worker/          # The Bridge's Cloudflare Worker (feeds, permalinks)
+├── e2e/                   # Playwright smoke tests of the PWA (make e2e)
 ├── n8n/                   # n8n workflows, their sources and tests
 ├── evals/                 # Python Langfuse experiment harness (see evals/README.md)
 ├── migrations/            # Database migrations (golang-migrate)

@@ -180,6 +180,11 @@ type Config struct {
 	Fetch
 	Karakeep
 	Miniflux Miniflux
+	// DevSafe marks a throwaway instance (dev-safe.env sets it). With every
+	// model route on the fake provider, /health then says "dev_safe": true,
+	// the only server `make seed` posts to (#262). Never set it in a real
+	// .env.
+	DevSafe bool `env:"DEV_SAFE"`
 }
 
 func Load() (*Config, error) {

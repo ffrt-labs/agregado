@@ -143,6 +143,7 @@ DATABASE_HOST=localhost
 ENRICHMENT_SECRET=any-local-secret
 AI_MODEL=fake:chat
 AI_EMBEDDING_MODEL=fake:embed
+DEV_SAFE=true
 ```
 
 ```bash
@@ -155,7 +156,11 @@ Running it again duplicates nothing: Articles are claimed by canonical URL
 and an Edition is built once per date. It refuses to start unless the
 database host is loopback, `SEED_BASE_URL` (default
 `http://localhost:$HTTP_PORT`) is loopback, every model route is `fake:`, and
-Langfuse and Miniflux, when Agregado would use them, are local. Seeded
+Langfuse and Miniflux, when Agregado would use them, are local. Those checks
+read only the seed's own env, so it also asks the server: it posts only when
+the Agregado's `/health` carries `"dev_safe": true`, which a server sends
+only when started with `DEV_SAFE=true` and every one of its own model routes
+on `fake:`. A production Agregado on the same port never does. Seeded
 Articles keep the fixtures' real URLs, so the PWA names each by its Outlet
 (`dw.com`), as it would a live one. Each carries its content as
 `bridge_content`, so Enrichment never fetches. A Write-up does fetch a

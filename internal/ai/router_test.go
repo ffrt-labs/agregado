@@ -327,3 +327,30 @@ func TestProviderCallsGoThroughTheRouterAndRecordTheServedModel(t *testing.T) {
 		t.Errorf("generation model = %q, want the model that served", got)
 	}
 }
+
+// Offline is true only when no route, primary or fallback, chat or
+// embedding, can reach a real provider: the server's dev-safe signal (#262).
+func TestRouterIsOfflineOnlyWhenEveryRouteIsFake(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cfg     RouterConfig
+		offline bool
+	}{
+		"all fake":           {RouterConfig{Chat: "fake:chat", Embedding: "fake:embed", Operations: "write_up=fake:w|fake:x"}, true},
+		"no embedding route": {RouterConfig{Chat: "fake:chat"}, true},
+		"real chat":          {RouterConfig{Chat: "@cf/m", Embedding: "fake:embed", CloudflareAccountID: "a", CloudflareAPIToken: "t"}, false},
+		"real embedding":     {RouterConfig{Chat: "fake:chat", Embedding: "@cf/e", CloudflareAccountID: "a", CloudflareAPIToken: "t"}, false},
+		"real override":      {RouterConfig{Chat: "fake:chat", Operations: "same_event=openrouter:j", OpenRouterAPIKey: "k"}, false},
+		"real fallback":      {RouterConfig{Chat: "fake:chat|openrouter:j", OpenRouterAPIKey: "k"}, false},
+		"real embedding op":  {RouterConfig{Chat: "fake:chat", Embedding: "fake:embed", Operations: "embedding=openrouter:e", OpenRouterAPIKey: "k"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			router, err := NewRouter(tc.cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := router.Offline(); got != tc.offline {
+				t.Errorf("Offline() = %v; want %v", got, tc.offline)
+			}
+		})
+	}
+}

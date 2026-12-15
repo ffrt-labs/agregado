@@ -206,6 +206,25 @@ func (r *Router) Chat(ctx context.Context, call Call, req ChatRequest) (ChatResu
 // Embeds reports whether an embedding route is configured.
 func (r *Router) Embeds() bool { return r.embedding != nil }
 
+// Offline reports whether every route, primaries and fallbacks, chat and
+// embedding, is the fake provider, so no model call leaves the machine. It
+// backs the server's dev-safe signal, which the seed checks (#262).
+func (r *Router) Offline() bool {
+	routes := []Route{r.chat}
+	for _, route := range r.ops {
+		routes = append(routes, route)
+	}
+	if r.embedding != nil {
+		routes = append(routes, *r.embedding)
+	}
+	for _, route := range routes {
+		if route.Primary.Provider != ProviderFake || (route.Fallback != nil && route.Fallback.Provider != ProviderFake) {
+			return false
+		}
+	}
+	return true
+}
+
 // Embed embeds texts on the embedding route, on its fallback if the primary
 // is rate-limited. The result names the model that served.
 func (r *Router) Embed(ctx context.Context, texts []string) (Embeddings, error) {

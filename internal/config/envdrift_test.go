@@ -27,6 +27,7 @@ var notInContainer = map[string]string{
 	"KARAKEEP_ADDRESS": "read only by cmd/migrate-ownership, run by hand outside compose",
 	"KARAKEEP_API_KEY": "read only by cmd/migrate-ownership, run by hand outside compose",
 	"KARAKEEP_TIMEOUT": "read only by cmd/migrate-ownership, run by hand outside compose",
+	"DEV_SAFE":         "marks a throwaway dev instance the seed may post to; production must never pass it",
 }
 
 // envVars lists the env tag names of a config struct, embedded and nested
@@ -130,6 +131,7 @@ var notDeployed = map[string]string{
 	"KARAKEEP_ADDRESS": notInContainer["KARAKEEP_ADDRESS"],
 	"KARAKEEP_API_KEY": notInContainer["KARAKEEP_API_KEY"],
 	"KARAKEEP_TIMEOUT": notInContainer["KARAKEEP_TIMEOUT"],
+	"DEV_SAFE":         notInContainer["DEV_SAFE"],
 }
 
 // The deploy's env block feeds compose, so it carries what both services

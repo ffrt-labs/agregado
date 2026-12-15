@@ -225,12 +225,11 @@ These need a person; nothing in the deploy does them.
    tailnet device, use "Add to Home Screen", open the Edition once online,
    then check it opens in airplane mode.
 
-Live checks that tests can't cover (ADR-0002): `migrate up` and `migrate
-down 1` for 000028; a Digest link opens the Article page and sets
-`opened_at` once; a Vote on the page updates `article_index_feedback`; a
-Source type survives a reload; saving and restoring a profile adds
-`preference_profiles` rows; a nightly regenerate run notifies with the
-change.
+`make test-integration` (ADR-0016) covers 000028 up and down, a first Open
+setting `opened_at` once, a Vote updating `article_index_feedback`, a Source
+type surviving a rewrite, and the newest `preference_profiles` row being in
+force. Still live-only: a Digest link opens the Article page; a nightly
+regenerate run notifies with the change.
 
 ### Model providers (#253)
 
@@ -343,13 +342,12 @@ These need a person, and the image swap must be supervised.
    if Workers AI's free tier runs out, route `same_event` (or everything) to a
    fallback as above.
 
-Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
-for 000029; an enriched Article gets an `article_embeddings` row with its
-model; two Outlets' reports of one event share a `story_articles` story; a
-Digest shows a Story item with "Covered by N Sources"; its page records
-`stories.opened_at` once and a Vote writes `story_votes`; Settings' minimum
-Coverage writes `settings`; `GET /api/private/preferences/signals` lists the
-Story once.
+`make test-integration` covers 000029 up and down, an `article_embeddings`
+row per Article with its model, the neighbour search and `story_articles`
+joins, `stories.opened_at` kept once and one current `story_votes` row, the
+`settings` defaults, and a Story's signal. Still live-only: two Outlets'
+real reports of one event end up in one Story, and a Digest shows it with
+"Covered by N Sources".
 
 ### Operator steps for Roundups (#254)
 
@@ -390,17 +388,16 @@ These need a person:
    link; it can still join the Story through the embedding and same-event
    path.
 
-Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
-for 000030 (down deletes the issue rows and keeps the items as plain
-Articles); type a TLDR or Hacker Newsletter Source as Roundup and let the
-Bridge deliver an issue: `SELECT kind, position, links_to, score FROM
-article_index WHERE parent_id = '<issue id>' ORDER BY position` lists one row
-per item, the issue row is `complete` with no score, and a re-delivered entry
-(`POST /api/private/articles/enrich` again with the same `canonical_url`)
-answers `created: false` with no new rows; an item's Article page and `/r/{id}`
-lead to its link; an item linking to an Outlet's Article in a Story raises
-that Story's "Covered by N Sources" by one, and the Story page lists the
-Roundup under "Also covered by".
+`make test-integration` covers 000030 up and down, an Article claimed once
+per `canonical_url` (a re-delivered entry answers `created: false`), a
+Roundup item leading to the URL it links to, and an item finding the
+Article it links to and back. Still live-only: type a TLDR or Hacker
+Newsletter Source as Roundup and let the Bridge deliver an issue: `SELECT
+kind, position, links_to, score FROM article_index WHERE parent_id = '<issue
+id>' ORDER BY position` lists one row per item and the issue row is
+`complete` with no score; an item linking to an Outlet's Article in a Story
+raises that Story's "Covered by N Sources" by one, and the Story page lists
+the Roundup under "Also covered by".
 
 ### Operator steps for Headlines and Skipped (#255)
 
@@ -445,14 +442,13 @@ These need a person:
    [`docs/runbooks/add-outlets.md`](docs/runbooks/add-outlets.md) (a reviewed
    list from Kite's feeds, and a Miniflux OPML). Post the numbers on #255.
 
-Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
-for 000031; after the prompt is promoted, an Article on a skipped topic gets
-`skipped = true` and a `preference_score` generation answers JSON; a Digest
-with a Coverage-3 Story shows it under Headlines in the email and the PWA's
-Edition, and not again under For you; Settings' Headlines values write the
-`headlines_*` keys of `settings` and change the next Digest;
-`GET /api/private/preferences/signals` shows a Headline Story with
-`"section": "Headlines"`; `make outlet-stats` prints one row per Digest.
+`make test-integration` covers 000031 up and down and a Headline Story's
+signal with `"section": "Headlines"`.
+Still live-only: after the prompt is promoted, an Article on a skipped topic
+gets `skipped = true` and a `preference_score` generation answers JSON; a
+Digest with a Coverage-3 Story shows it under Headlines in the email and the
+PWA's Edition, and not again under For you; Settings' Headlines values
+change the next Digest; `make outlet-stats` prints one row per Digest.
 
 ### Operator steps for Write-ups (#256)
 
@@ -526,15 +522,14 @@ These need a person:
    missing citations, invented quotes (they are dropped, check how often),
    summaries that are not in English.
 
-Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
-for 000032; `POST /api/private/digests/{today}` writes one `edition_writeups`
-row per Story in the window and the trace shows `writeup_stories` and
-`writeup_missing`; calling it again returns the same artifact with no
-`write_up` generation; the email's Story line matches the first sentence on
-`/e/{date}/s/{id}`; a Story that gains an Article after the build still
-shows the old list on that page; Settings' Story page sections write
-`writeup_sections` and change the page; a Story page is readable offline
-after opening the Edition.
+`make test-integration` covers 000032 up and down, one `edition_writeups`
+row per Story and Edition (a second save returns the first), and the
+Stories active in the window; `make e2e` builds an Edition with Write-ups on
+the fake provider and opens a Story page. Still live-only: the trace shows
+`writeup_stories` and `writeup_missing`, and a rebuild makes no `write_up`
+generation; the email's Story line matches the first sentence on
+`/e/{date}/s/{id}`; Settings' Story page sections change the page; a Story
+page is readable offline after opening the Edition.
 
 ### Operator steps for Threads (#257)
 
@@ -593,16 +588,15 @@ These need a person:
    ran several days, raise it; if `continuation_verdicts` fills with "no",
    lower it.
 
-Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
-for 000033 (the backfill inserts one row per Story in `edition_writeups` and
-embedding model); follow a multi-day event: the second day's build sets
-`continues_story_id` on the new Story only, its Write-up opens with the new
-development rather than the background, the email shows "Update to:" and
-both links resolve to the earlier Edition's page; "The story so far" lists
-the Thread newest first and an older Edition's page shows only the Thread
-before it; an unrelated Story on the same topic gets a `false` row in
-`continuation_verdicts` and no link; rebuilding the same date makes no new
-`continuation` generation.
+`make test-integration` covers 000033 up and down (on an empty database), a
+Story continuing an earlier published one once with the link on the newer
+Story only, the Thread newest first and without Write-ups after a page's
+Edition, Nearest comparing only one model's Story embeddings, and a
+continuation verdict kept once. Still live-only: follow a multi-day event:
+its Write-up opens with the new development rather than the background, the
+email shows "Update to:" and both links resolve to the earlier Edition's
+page; an unrelated Story on the same topic gets no link; rebuilding the same
+date makes no new `continuation` generation.
 
 ### Operator steps for Search and past Editions (#258)
 
@@ -655,15 +649,17 @@ reads offline once visited. Search always needs the server.
 Nothing to configure. After deploying, reload the PWA once so the new
 worker takes over.
 
-Live checks that tests can't cover (ADR-0002): `migrate up`/`migrate down 1`
-for 000034; `EXPLAIN` a keyword search and see `article_index_search_idx`
-used once `article_index` is large enough to prefer it; search a paraphrase
-of a week-old Story (other words than its headline, e.g. "the port workers'
-walkout" for "Dockers strike in Rotterdam") and find it in the top results,
-linking to its Edition's page; a word only in a Write-up finds its Story;
-open a past Edition, go offline (airplane mode), reload it and open one of
-its Stories; an Article opened from today's Edition shows dimmed on the past
-Edition that also had it.
+`make test-integration` covers 000034 up and down, keyword search finding
+an Article by its title and a Story by a word only in its Write-up (each at
+its newest Edition), semantic search comparing only the query's model, and
+read state; `make e2e` searches the seeded PWA. Still live-only: `EXPLAIN` a
+keyword search and see `article_index_search_idx` used once `article_index`
+is large enough to prefer it; search a paraphrase of a week-old Story (e.g.
+"the port workers' walkout" for "Dockers strike in Rotterdam") and find it
+in the top results with a real embedding model; open a past Edition, go
+offline (airplane mode), reload it and open one of its Stories; an Article
+opened from today's Edition shows dimmed on the past Edition that also had
+it.
 
 Pull requests and pushes are checked by `.github/workflows/ci.yml` on
 GitHub-hosted runners, in three jobs: **Go build, vet and test** (`go build`

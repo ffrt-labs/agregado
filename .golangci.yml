@@ -1,5 +1,10 @@
 version: "2"
 
+run:
+  # Lint the integration tier (ADR-0016) too; linting it needs no Docker.
+  build-tags:
+    - integration
+
 # `make lint` runs this; `make check` includes it. The `standard` set is
 # errcheck, govet, ineffassign, staticcheck and unused.
 linters:

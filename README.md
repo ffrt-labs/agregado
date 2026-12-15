@@ -132,7 +132,8 @@ once and falls back to its Summary.
 ### Production
 
 `docker compose --profile prod up -d agregado` builds and starts the app. The
-deploy workflow (`.github/workflows/deploy.yml`) does this on the home server.
+deploy workflow (`.github/workflows/deploy.yml`) does this on the home server,
+for a commit on main, once CI (`make check`) has passed for that commit.
 The external `edge` and `langfuse-ingest` Docker networks must already exist.
 
 ### Operator steps for the PWA (#252)

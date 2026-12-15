@@ -142,7 +142,7 @@ func TestTheDigestTraceCountsStoriesAndHeadlines(t *testing.T) {
 	}
 	got := map[string]string{}
 	for _, kv := range spans.GetSpans()[0].Attributes {
-		got[string(kv.Key)] = kv.Value.Emit()
+		got[string(kv.Key)] = kv.Value.String()
 	}
 	if got["langfuse.trace.metadata.story_count"] != "2" || got["langfuse.trace.metadata.headline_count"] != "1" {
 		t.Fatalf("story_count %q, headline_count %q; want 2 and 1",

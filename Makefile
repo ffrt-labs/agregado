@@ -1,7 +1,41 @@
-include .env
+-include .env
 export
 
-.PHONY: dev-deps dev-deps-down dev bridge-admin build migrate-up migrate-down migrate-ownership migrate-ownership-apply legacy-dump seed-langfuse-prompts experiment experiment-test seed digest-preview story-check outlet-stats
+.PHONY: check fmt-check vet lint test test-n8n test-worker dev-deps dev-deps-down dev bridge-admin build migrate-up migrate-down migrate-ownership migrate-ownership-apply legacy-dump seed-langfuse-prompts experiment experiment-test seed digest-preview story-check outlet-stats
+
+# The one green/red verdict for the repo (#268). The Claude Code Stop hook in
+# .claude/settings.json runs it, so a turn cannot end while it is red. Stops at
+# the first failing step; `make -k check` runs every step.
+check: fmt-check vet lint test test-n8n test-worker
+
+fmt-check:
+	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "gofmt: these files need gofmt -w:"; echo "$$out"; exit 1; fi
+
+vet:
+	go vet ./...
+
+# golangci-lint is pinned and built into bin/ on first use, so a fresh
+# worktree needs only Go and later runs stay offline. v2.12 is the last line
+# that builds with go 1.25; newer ones need a 1.26 toolchain.
+GOLANGCI_LINT_VERSION := v2.12.2
+GOLANGCI_LINT := bin/golangci-lint-$(GOLANGCI_LINT_VERSION)
+$(GOLANGCI_LINT):
+	GOBIN="$(CURDIR)/bin" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	mv bin/golangci-lint $@
+
+lint: $(GOLANGCI_LINT)
+	$(GOLANGCI_LINT) run ./...
+
+test:
+	go test ./...
+
+test-n8n:
+	@[ -d n8n/node_modules ] || (cd n8n && npm ci --no-audit --no-fund)
+	cd n8n && npm test
+
+test-worker:
+	@[ -d email-worker/node_modules ] || (cd email-worker && npm ci --no-audit --no-fund)
+	cd email-worker && npm test
 
 dev-deps:
 	docker-compose up -d

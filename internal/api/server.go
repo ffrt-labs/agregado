@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -105,7 +106,7 @@ func (s *Server) Start(ctx context.Context, port string) error {
 
 	go func() {
 		if err := s.httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			// add logging in the future
+			slog.Error("http server stopped", "component", "api", "err", err)
 		}
 	}()
 

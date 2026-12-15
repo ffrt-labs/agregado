@@ -44,7 +44,7 @@ func ParseSections(names []string) ([]string, error) {
 			return nil, fmt.Errorf("unknown Write-up section %q", n)
 		}
 		if seen[n] {
-			return nil, fmt.Errorf("Write-up section %q given twice", n)
+			return nil, fmt.Errorf("the Write-up section %q is given twice", n)
 		}
 		seen[n] = true
 		out = append(out, n)

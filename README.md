@@ -101,8 +101,10 @@ SMTP or Resend to stub. The app also gets `HTTP(S)_PROXY` on a closed local
 port, so a stray non-loopback HTTP request fails instead of leaving the
 machine. `DEV_SAFE_HTTP_PORT` and `DEV_SAFE_DB_PORT` pick other ports when
 8080 or 5432 is taken (on the home server the production containers hold
-both); it refuses to start when the app's port is already in use, rather
-than seed whatever listens there. Settings lists only the seeded Sources,
+both); it refuses to start when the app's port or the database port is
+already in use (unless by its own database from an earlier run), rather
+than seed or migrate whatever listens there. `.claude/launch.json` starts it
+on 18081 and 15433, clear of production and of `make e2e`. Settings lists only the seeded Sources,
 since Miniflux is not configured.
 
 **Against your own `.env`.** `make dev-deps` starts only the database

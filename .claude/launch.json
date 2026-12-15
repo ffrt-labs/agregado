@@ -4,8 +4,8 @@
     {
       "name": "agregado (dev-safe)",
       "runtimeExecutable": "make",
-      "runtimeArgs": ["dev-safe"],
-      "port": 8080
+      "runtimeArgs": ["dev-safe", "DEV_SAFE_HTTP_PORT=18081", "DEV_SAFE_DB_PORT=15433"],
+      "port": 18081
     }
   ]
 }

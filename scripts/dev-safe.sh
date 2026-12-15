@@ -28,9 +28,15 @@ export PUBLIC_BASE_URL="http://localhost:$http_port" SEED_BASE_URL="http://local
 . scripts/lib/ports.sh
 compose=(docker compose -f docker-compose.dev.yml -p "$project")
 
-# Something else on the app's port would get the seed's posts, so refuse
-# rather than seed it.
+# Something else on the app's port would get the seed's posts, and something
+# else on the database port (production's Postgres on the home server) would
+# be migrated, so refuse both. The database port may be held by this
+# project's own database, left up by an earlier run.
 refuse_taken_ports dev-safe DEV_SAFE_HTTP_PORT "$http_port"
+own_db="$("${compose[@]}" port db 5432 2>/dev/null || true)"
+if ! grep -q ":$db_port\$" <<<"$own_db"; then
+	refuse_taken_ports dev-safe DEV_SAFE_DB_PORT "$db_port"
+fi
 
 echo "dev-safe: starting the database (compose project $project, port $db_port)"
 "${compose[@]}" up -d --wait db

@@ -2,7 +2,9 @@ package scripts_test
 
 import (
 	"net"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -74,5 +76,56 @@ func TestTheProductionPortsAreRefused(t *testing.T) {
 	}
 	if code, stderr := ports(t, `refuse_production_ports e2e "E2E_HTTP_PORT" 18080 15432`); code != 0 {
 		t.Errorf("non-production ports: exit %d, stderr %q", code, stderr)
+	}
+}
+
+// dev-safe refuses a taken database port before it starts anything, unless
+// the port is its own database's from an earlier run (the database stays up
+// between runs). docker is a stub: it records its calls and publishes the
+// dev-safe database on ownPort.
+func TestDevSafeRefusesATakenDatabasePort(t *testing.T) {
+	taken := listen(t)
+	for name, tc := range map[string]struct {
+		ownPort  string
+		wantExit bool
+	}{
+		"taken by something else": {ownPort: "", wantExit: true},
+		"its own database":        {ownPort: taken, wantExit: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bin := t.TempDir()
+			calls := filepath.Join(t.TempDir(), "calls")
+			published := ""
+			if tc.ownPort != "" {
+				published = "0.0.0.0:" + tc.ownPort
+			}
+			// The stub answers `compose ... port db 5432` and fails anything
+			// else, so the script stops right after its port checks.
+			stub := `#!/bin/sh
+echo "$*" >>"` + calls + `"
+case "$*" in
+*" port db 5432") [ -n "` + published + `" ] && echo "` + published + `"; exit 0 ;;
+esac
+exit 3
+`
+			if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(stub), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("bash", "dev-safe.sh")
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"),
+				"DEV_SAFE_HTTP_PORT="+freePort(t), "DEV_SAFE_DB_PORT="+taken, "DEV_SAFE_PROJECT=agregado-test")
+			out, err := cmd.CombinedOutput()
+			refused := strings.Contains(string(out), "dev-safe: port "+taken+" is taken")
+			if tc.wantExit && (err == nil || !refused) {
+				t.Errorf("err %v, output %q; want the taken database port refused", err, out)
+			}
+			if !tc.wantExit && refused {
+				t.Errorf("its own database's port was refused: %q", out)
+			}
+			b, _ := os.ReadFile(calls)
+			if tc.wantExit && strings.Contains(string(b), " up ") {
+				t.Errorf("docker calls %q; want no database started before the port checks", b)
+			}
+		})
 	}
 }

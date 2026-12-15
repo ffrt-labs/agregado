@@ -1,0 +1,40 @@
+# The offline dev stack of `make dev-safe` (#272): a throwaway pgvector
+# Postgres and a one-shot migrate. Apart from docker-compose.yml on purpose:
+# no container_name, no external networks and no prod profile, so it never
+# collides with (or reaches) the production containers on the same host.
+# Credentials are the dev-only ones in dev-safe.env.
+#
+#   docker compose -f docker-compose.dev.yml -p agregado-dev-safe up -d --wait db
+#   docker compose -f docker-compose.dev.yml -p agregado-dev-safe run --rm migrate
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    shm_size: 128mb
+    environment:
+      POSTGRES_USER: agregado
+      POSTGRES_PASSWORD: agregado-dev-safe
+      POSTGRES_DB: agregado
+    volumes:
+      - dev_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${DEV_SAFE_DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agregado -d agregado"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    image: migrate/migrate:v4.18.3
+    profiles: ["tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://agregado:agregado-dev-safe@db:5432/agregado?sslmode=disable
+      - up
+volumes:
+  dev_data:

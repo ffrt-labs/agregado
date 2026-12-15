@@ -118,8 +118,10 @@ func (a *agregado) Complete(_ context.Context, r articleindex.Record) error {
 	a.records[r.CanonicalURL] = r
 	return nil
 }
-func (a *agregado) CompleteIssue(_ context.Context, id string) error { return a.set(id, articleindex.Complete) }
-func (a *agregado) Fail(_ context.Context, id, _ string) error       { return a.set(id, articleindex.Failed) }
+func (a *agregado) CompleteIssue(_ context.Context, id string) error {
+	return a.set(id, articleindex.Complete)
+}
+func (a *agregado) Fail(_ context.Context, id, _ string) error { return a.set(id, articleindex.Failed) }
 func (a *agregado) set(id string, s articleindex.Status) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()

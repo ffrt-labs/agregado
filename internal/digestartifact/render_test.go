@@ -210,3 +210,22 @@ func TestRenderPaintsNoPageBackground(t *testing.T) {
 		t.Fatalf("html paints a background:\n%s", h)
 	}
 }
+
+// An Article is named by its canonical URL's host. The seed (#271) parks every
+// URL on a closed loopback port with the real host as its first path segment,
+// so a seeded Article still reads as its Outlet, not as "127.0.0.1" (#274).
+func TestHostNamesTheOriginOfAnArticle(t *testing.T) {
+	for _, tc := range []struct{ url, author, want string }{
+		{"https://www.dw.com/en/heating-law/a-1001", "DW staff", "dw.com"},
+		{"https://theguardian.com/world/x", "", "theguardian.com"},
+		{"http://127.0.0.1:9/www.dw.com/en/heating-law/a-1001", "DW staff", "dw.com"},
+		{"http://127.0.0.1:9/www.lemonde.fr/en/europe/article", "", "lemonde.fr"},
+		{"http://127.0.0.1:9/", "DW staff", "127.0.0.1"},
+		{"http://127.0.0.1:8080/r/42", "", "127.0.0.1"},
+		{"", "Simon", "Simon"},
+	} {
+		if got := Host(tc.url, tc.author); got != tc.want {
+			t.Errorf("Host(%q, %q) = %q; want %q", tc.url, tc.author, got, tc.want)
+		}
+	}
+}

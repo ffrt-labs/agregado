@@ -152,7 +152,22 @@ var notConfig = []string{
 
 func TestEnvDrift_EnvExampleListsWhatTheConfigsRead(t *testing.T) {
 	want := union(envVars(reflect.TypeFor[Config]()), envVars(reflect.TypeFor[BridgeAdmin]()), notConfig)
-	f, err := os.Open(filepath.Join(repoRoot, ".env.example"))
+	assertSameVars(t, ".env.example", want, readEnvFile(t, ".env.example"))
+}
+
+// dev-safe.env (#272) is sourced over an exported .env, so it must set every
+// variable Agregado and the seed read, blanks included: one it missed would
+// be filled from a real .env (a key, a prod database, Langfuse).
+func TestEnvDrift_DevSafeEnvSetsEveryVariableAgregadoReads(t *testing.T) {
+	want := union(envVars(reflect.TypeFor[Config]()), []string{"SEED_BASE_URL"})
+	assertSameVars(t, "dev-safe.env", want, readEnvFile(t, "dev-safe.env"))
+}
+
+// readEnvFile lists the variable names of a NAME=value file, comments and
+// blank lines skipped.
+func readEnvFile(t *testing.T, path string) []string {
+	t.Helper()
+	f, err := os.Open(filepath.Join(repoRoot, path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,12 +181,12 @@ func TestEnvDrift_EnvExampleListsWhatTheConfigsRead(t *testing.T) {
 		}
 		name, _, ok := strings.Cut(line, "=")
 		if !ok {
-			t.Fatalf(".env.example: not NAME=value: %q", line)
+			t.Fatalf("%s: not NAME=value: %q", path, line)
 		}
 		got = append(got, name)
 	}
 	if err := sc.Err(); err != nil {
 		t.Fatal(err)
 	}
-	assertSameVars(t, ".env.example", want, got)
+	return got
 }

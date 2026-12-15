@@ -153,12 +153,13 @@ Running it again duplicates nothing: Articles are claimed by canonical URL
 and an Edition is built once per date. It refuses to start unless the
 database host is loopback, `SEED_BASE_URL` (default
 `http://localhost:$HTTP_PORT`) is loopback, every model route is `fake:`, and
-Langfuse and Miniflux, when Agregado would use them, are local. No call
-leaves the machine: every seeded URL is moved onto `http://127.0.0.1:9`, a
-closed loopback port, so a Write-up's fetch of a Story's Article fails at
-once and falls back to its Summary. The real host stays as the URL's first path segment
-(`http://127.0.0.1:9/www.dw.com/...`), and the PWA names the Article by it
-(`dw.com`), as it would a live one.
+Langfuse and Miniflux, when Agregado would use them, are local. Seeded
+Articles keep the fixtures' real URLs, so the PWA names each by its Outlet
+(`dw.com`), as it would a live one. Each carries its content as
+`bridge_content`, so Enrichment never fetches. A Write-up does fetch a
+Story's Article, which is why the seed should run against `make dev-safe`:
+its app has `HTTP(S)_PROXY` on a closed local port, so that fetch fails at
+once, with no DNS lookup, and the Write-up falls back to the Summary.
 
 ### Browser smoke tests (#274)
 

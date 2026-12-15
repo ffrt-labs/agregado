@@ -85,7 +85,7 @@ test("/r/{id} records the read and redirects to the Article's canonical URL", as
   const res = await request.get(`/r/${id}`, { maxRedirects: 0 });
   expect(res.status()).toBe(302);
   const location = new URL(res.headers()["location"]);
-  expect(location.pathname).toMatch(/^\/(www\.)?theguardian\.com\//);
+  expect(location.hostname).toBe("www.theguardian.com");
 
   await page.reload();
   await expect(item).toHaveClass(/\bread\b/);

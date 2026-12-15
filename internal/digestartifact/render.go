@@ -5,7 +5,6 @@ import (
 	"embed"
 	"fmt"
 	htmltemplate "html/template"
-	"net"
 	"net/url"
 	"strings"
 	texttemplate "text/template"
@@ -122,18 +121,10 @@ func Host(canonicalURL, author string) string { return host(canonicalURL, author
 
 // host names where an Article came from. Agregado knows a Source by its
 // Miniflux feed id only (#252), not its title, so the canonical URL's host
-// stands in for a Source. A loopback URL whose first path segment is a host
-// is a seeded one (internal/seed parks every URL on a closed local port and
-// keeps the real host there), so that host names it instead.
+// stands in for a Source.
 func host(canonicalURL, author string) string {
 	if u, err := url.Parse(canonicalURL); err == nil && u.Hostname() != "" {
-		name := u.Hostname()
-		if ip := net.ParseIP(name); ip != nil && ip.IsLoopback() {
-			if first, _, _ := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/"); strings.Contains(first, ".") {
-				name = first
-			}
-		}
-		return strings.TrimPrefix(name, "www.")
+		return strings.TrimPrefix(u.Hostname(), "www.")
 	}
 	return author
 }

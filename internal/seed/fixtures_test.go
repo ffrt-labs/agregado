@@ -2,7 +2,7 @@ package seed
 
 import (
 	"net/url"
-	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/felipeafreitas/agregado/internal/sources"
@@ -36,7 +36,7 @@ func TestLoadTakesTheNewslettersAndFeedsAsTheyArrive(t *testing.T) {
 		}
 	}
 	// The archived-at newsletter keeps its web home's path.
-	if got := titles["Weekly Dispatch #42 — the archived-at case"].URL; got != LinkOrigin+"/dispatch.example.com/p/weekly-dispatch-42" {
+	if got := titles["Weekly Dispatch #42 — the archived-at case"].URL; got != "https://dispatch.example.com/p/weekly-dispatch-42" {
 		t.Errorf("archived-at URL = %q", got)
 	}
 
@@ -61,27 +61,32 @@ func TestLoadTakesTheNewslettersAndFeedsAsTheyArrive(t *testing.T) {
 	}
 }
 
-// Every URL the server could fetch (an Entry's canonical URL, a link in its
-// content) is on a closed loopback port, so neither Enrichment nor a Write-up
-// leaves the machine, not even for a DNS lookup.
-func TestLoadKeepsEveryURLOnTheMachine(t *testing.T) {
+// Seeded Articles keep their fixtures' real URLs, so the PWA names each by
+// its Outlet's host as it would a live one. Every Entry carries its content
+// (bridge_content), so Enrichment never fetches; a Write-up's fetch goes
+// through dev-safe's HTTP(S)_PROXY to a closed local port and fails on the
+// machine (internal/ingestion/fetch's proxy test).
+func TestLoadKeepsTheFixturesRealURLs(t *testing.T) {
 	set, err := Load(newsletters)
 	if err != nil {
 		t.Fatal(err)
 	}
-	link := regexp.MustCompile(`https?://[^\s)\]"'<>]+`)
 	seen := map[string]bool{}
 	for _, e := range set.Entries {
 		if seen[e.URL] {
 			t.Errorf("two Entries share %s", e.URL)
 		}
 		seen[e.URL] = true
-		for _, raw := range append([]string{e.URL}, link.FindAllString(e.Content, -1)...) {
-			u, err := url.Parse(raw)
-			if err != nil || u.Host != "127.0.0.1:9" {
-				t.Errorf("%q: URL %q is not on %s", e.Title, raw, LinkOrigin)
-			}
+		u, err := url.Parse(e.URL)
+		if err != nil || u.Scheme != "https" || !strings.Contains(u.Hostname(), ".") {
+			t.Errorf("%q: URL %q is not a real https URL", e.Title, e.URL)
 		}
+		if strings.TrimSpace(e.Content) == "" {
+			t.Errorf("%q has no content; Enrichment would fetch it", e.Title)
+		}
+	}
+	if got := set.Entries[0].URL; got != "https://www.dw.com/en/bundestag-passes-heating-law/a-1001" {
+		t.Errorf("first Entry's URL = %q; want the fixture's own", got)
 	}
 }
 

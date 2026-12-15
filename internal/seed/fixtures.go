@@ -4,10 +4,8 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,12 +13,6 @@ import (
 	"github.com/felipeafreitas/agregado/internal/ingestion/email"
 	"github.com/felipeafreitas/agregado/internal/sources"
 )
-
-// LinkOrigin replaces the scheme and host of every seeded URL. Port 9
-// (discard) on loopback refuses at once, so a fetch of a seeded Article (by
-// Enrichment or a Write-up) fails on the machine and falls back to the
-// content seed sent, with no DNS lookup and no outbound request.
-const LinkOrigin = "http://127.0.0.1:9"
 
 // newsletterSourceBase numbers the newsletter Sources, one per fixture file,
 // and newsletterEntryBase their entries; both stay clear of feeds.json.
@@ -69,7 +61,7 @@ func (s Set) typeOf(sourceID string) sources.Type {
 
 // Load reads the feed-style fixtures and every newsletter fixture in dir
 // (internal/ingestion/email/testdata/newsletters), each newsletter its own
-// Voice Source, and moves every URL onto LinkOrigin.
+// Voice Source. URLs stay as the fixtures have them.
 func Load(dir string) (Set, error) {
 	raw, err := fixtures.ReadFile("fixtures/feeds.json")
 	if err != nil {
@@ -118,26 +110,5 @@ func Load(dir string) (Set, error) {
 			Title: article.Title, Author: sender.Name, Content: content,
 		})
 	}
-	for i, e := range set.Entries {
-		set.Entries[i].URL = local(e.URL)
-		set.Entries[i].Content = links.ReplaceAllStringFunc(e.Content, local)
-	}
 	return set, nil
-}
-
-var links = regexp.MustCompile(`https?://[^\s)\]"'<>]+`)
-
-// local moves a URL onto LinkOrigin, keeping its host as the first path
-// segment so seeded Articles stay distinct and readable, and the PWA still
-// names their Outlet (digestartifact.Host) rather than 127.0.0.1.
-func local(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return LinkOrigin + "/invalid"
-	}
-	out := LinkOrigin + "/" + u.Host + u.EscapedPath()
-	if u.RawQuery != "" {
-		out += "?" + u.RawQuery
-	}
-	return out
 }

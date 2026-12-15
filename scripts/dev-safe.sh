@@ -40,8 +40,10 @@ echo "dev-safe: migrating"
 "${compose[@]}" run --rm migrate
 
 go build -o bin/agregado-dev-safe ./cmd/agregado
-# Belt and braces: every HTTP client on Go's default proxy rules sends a
-# non-loopback request to a closed local port instead of the internet.
+# Every HTTP client on Go's default proxy rules sends a non-loopback
+# request to a closed local port instead of the internet, with no DNS lookup
+# (internal/ingestion/fetch's proxy test). The seed keeps real URLs, so a
+# Write-up's fetch of a seeded Article relies on this to stay on the machine.
 HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1,::1 \
 	bin/agregado-dev-safe &
 app=$!

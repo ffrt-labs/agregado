@@ -1,0 +1,73 @@
+- text: "Agregado · Daily Digest Saturday, November 14, 2026 7 of 37 stories cleared the bar Headlines The stories your Sources covered most widely 01 · Covered by 3 Sources · politics · News · ●●●●○ high Matches your interests Update to:"
+- link "the earlier story":
+  - /url: https://agregado.example/e/2026-11-13/s/story-0
+- link "German parliament passes the heating law after months of coalition fights":
+  - /url: https://agregado.example/e/2026-11-14/s/story-1
+- text: The Bundestag passed the building energy law on Friday, ending months of coalition fights over heat pumps.
+- link "More like this":
+  - /url: https://agregado.example/e/2026-11-14/s/story-1/vote/up
+  - text: ▲
+- link "Less like this":
+  - /url: https://agregado.example/e/2026-11-14/s/story-1/vote/down
+  - text: ▼
+- text: 02 · Covered by 6 Sources · world · News · ●○○○○ low
+- link "Earthquake of magnitude 7.1 strikes off the coast of Chile":
+  - /url: https://agregado.example/e/2026-11-14/s/story-2
+- text: A magnitude 7.1 earthquake struck off the coast of central Chile early on Sunday, prompting a brief tsunami warning.
+- link "More like this":
+  - /url: https://agregado.example/e/2026-11-14/s/story-2/vote/up
+  - text: ▲
+- link "Less like this":
+  - /url: https://agregado.example/e/2026-11-14/s/story-2/vote/down
+  - text: ▼
+- text: For you Picked for your taste 03 · Covered by 2 Sources · tech · News · ●●●●○ high
+- link "EU opens an inquiry into app store fees":
+  - /url: https://agregado.example/e/2026-11-14/s/story-3
+- text: The Commission will examine fees charged to developers.
+- link "More like this":
+  - /url: https://agregado.example/e/2026-11-14/s/story-3/vote/up
+  - text: ▲
+- link "Less like this":
+  - /url: https://agregado.example/e/2026-11-14/s/story-3/vote/down
+  - text: ▼
+- text: 04 · example.com · Analysis · AI, industry, research · ●●●●● top
+- link "Frontier labs quietly shift from scale to post-training":
+  - /url: https://agregado.example/articles/1
+- text: Three of the four largest labs now spend more on post-training than on pre-training runs. The shift shows up first in release notes, not in benchmarks.
+- link "More like this":
+  - /url: https://agregado.example/f/1/up
+  - text: ▲
+- link "Less like this":
+  - /url: https://agregado.example/f/1/down
+  - text: ▼
+- text: 05 · news.example.org · News · data · ●●●●○ high
+- link "Postgres 18 ships asynchronous I/O & <virtual> generated columns":
+  - /url: https://agregado.example/articles/2
+- text: Async I/O lands behind a setting that defaults to worker mode. Virtual generated columns become the default.
+- link "More like this":
+  - /url: https://agregado.example/f/2/up
+  - text: ▲
+- link "Less like this":
+  - /url: https://agregado.example/f/2/down
+  - text: ▼
+- text: 06 · blog.example.net · ●●●○○ mid
+- 'link "Weeknotes: rebuilding the garden shed"':
+  - /url: https://agregado.example/articles/3
+- text: The old roof finally gave in. This week was mostly about choosing between felt and metal sheets.
+- link "More like this":
+  - /url: https://agregado.example/f/3/up
+  - text: ▲
+- link "Less like this":
+  - /url: https://agregado.example/f/3/down
+  - text: ▼
+- text: Exploration · 07 · Jane Doe · Opinion · history, engineering · ●●○○○ low
+- link "Why medieval bridges outlast modern ones":
+  - /url: https://agregado.example/articles/4
+- text: Masonry arches carry load in compression, which stone handles for centuries.
+- link "More like this":
+  - /url: https://agregado.example/f/4/up
+  - text: ▲
+- link "Less like this":
+  - /url: https://agregado.example/f/4/down
+  - text: ▼
+- text: Your votes retune tomorrow’s digest. Exploration picks sit outside your usual pattern, so the digest doesn’t narrow over time.

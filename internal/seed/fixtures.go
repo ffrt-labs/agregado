@@ -128,7 +128,8 @@ func Load(dir string) (Set, error) {
 var links = regexp.MustCompile(`https?://[^\s)\]"'<>]+`)
 
 // local moves a URL onto LinkOrigin, keeping its host as the first path
-// segment so seeded Articles stay distinct and readable.
+// segment so seeded Articles stay distinct and readable, and the PWA still
+// names their Outlet (digestartifact.Host) rather than 127.0.0.1.
 func local(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {

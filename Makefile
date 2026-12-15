@@ -1,7 +1,7 @@
 -include .env
 export
 
-.PHONY: check fmt-check vet lint test test-integration test-n8n test-worker dev-deps dev-deps-down dev bridge-admin build migrate-up migrate-down migrate-ownership migrate-ownership-apply legacy-dump seed-langfuse-prompts experiment experiment-test seed dev-safe dev-safe-down digest-preview story-check outlet-stats
+.PHONY: check fmt-check vet lint test test-integration test-n8n test-worker dev-deps dev-deps-down dev bridge-admin build migrate-up migrate-down migrate-ownership migrate-ownership-apply legacy-dump seed-langfuse-prompts experiment experiment-test seed dev-safe dev-safe-down e2e digest-preview story-check outlet-stats
 
 # The one green/red verdict for the repo (#268). The Claude Code Stop hook in
 # .claude/settings.json runs it, so a turn cannot end while it is red. Stops at
@@ -109,6 +109,14 @@ seed:
 # "Development Setup".
 dev-safe:
 	scripts/dev-safe.sh
+
+# Playwright smoke tests of the PWA (#274): boots dev-safe on its own compose
+# project and ports (E2E_HTTP_PORT 18080, E2E_DB_PORT 15432, E2E_PROJECT
+# agregado-e2e; refuses taken ones), runs e2e/ with traces off, then removes
+# the stack. Needs Docker and Node, so it is not part of `make check`.
+# ARGS go to `playwright test`, e.g. ARGS=--update-snapshots.
+e2e:
+	scripts/e2e.sh $(ARGS)
 
 # Removes dev-safe's database and its volume.
 dev-safe-down:

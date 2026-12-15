@@ -13,10 +13,18 @@ env:
 
   HTTP_PORT: ${{ vars.HTTP_PORT }}
 
+  # Tuning knobs below are repository variables; an unset one is blank, and
+  # blank keeps the config default (.env.example). The env-drift test
+  # (internal/config/envdrift_test.go) keeps this block in step with
+  # internal/config (agregado#269).
+  LOG_LEVEL: ${{ vars.LOG_LEVEL }}
+  LOG_FORMAT: ${{ vars.LOG_FORMAT }}
+
   # n8n-to-Agregado article enrichment ingress (agregado#144).
   ENRICHMENT_SECRET: ${{ secrets.ENRICHMENT_SECRET }}
 
   PUBLIC_BASE_URL: ${{ secrets.PUBLIC_BASE_URL }}
+  DIGEST_MIN_SCORE: ${{ vars.DIGEST_MIN_SCORE }}
 
   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -28,6 +36,8 @@ env:
   ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
   OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
   OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+  AI_REQUEST_TIMEOUT: ${{ vars.AI_REQUEST_TIMEOUT }}
+  AI_MAX_CONTENT_CHARS: ${{ vars.AI_MAX_CONTENT_CHARS }}
   STORY_MAX_DISTANCE: ${{ vars.STORY_MAX_DISTANCE }}
   STORY_NEIGHBOURS: ${{ vars.STORY_NEIGHBOURS }}
   # Threads (agregado#257).
@@ -36,6 +46,13 @@ env:
   # Write-ups (agregado#256). BRIDGE_ORIGIN below is read by Agregado too.
   WRITEUP_CONCURRENCY: ${{ vars.WRITEUP_CONCURRENCY }}
   WRITEUP_BUDGET: ${{ vars.WRITEUP_BUDGET }}
+
+  # Article content fetching (Phase 17).
+  FETCH_TIMEOUT: ${{ vars.FETCH_TIMEOUT }}
+  FETCH_MAX_BYTES: ${{ vars.FETCH_MAX_BYTES }}
+  FETCH_MIN_CONTENT_CHARS: ${{ vars.FETCH_MIN_CONTENT_CHARS }}
+  FETCH_USER_AGENT: ${{ vars.FETCH_USER_AGENT }}
+  DISTILL_MAX_CHARS: ${{ vars.DISTILL_MAX_CHARS }}
 
   LANGFUSE_BASE_URL: ${{ vars.LANGFUSE_BASE_URL }}
   LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}

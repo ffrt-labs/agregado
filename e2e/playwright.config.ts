@@ -16,12 +16,14 @@ export default defineConfig({
   retries: 0,
   // A missing snapshot is written locally and fails; CI never writes one.
   updateSnapshots: process.env.CI ? "none" : "missing",
-  reporter: process.env.CI ? [["list"], ["github"]] : "list",
+  // In CI (#276) the HTML report and the failure screenshots in test-results/
+  // are uploaded as an artifact when the job fails.
+  reporter: process.env.CI ? [["list"], ["github"], ["html", { open: "never" }]] : "list",
   expect: { toMatchAriaSnapshot: { pathTemplate: "{testDir}/__snapshots__/{arg}{ext}" } },
   use: {
     baseURL,
     trace: "off",
-    screenshot: "off",
+    screenshot: process.env.CI ? "only-on-failure" : "off",
     video: "off",
     // The service worker would answer some requests from its cache, out of
     // sight of the off-host guard; block it so every request goes past it.

@@ -26,7 +26,7 @@ func main() {
 	date := flag.String("date", "", "the Edition's date, YYYY-MM-DD (default today, UTC)")
 	flag.Parse()
 	if err := run(*newsletters, *date); err != nil {
-		fmt.Fprintln(os.Stderr, "seed:", err)
+		slog.Error("seed: refused or failed", "component", "seed", "err", err)
 		os.Exit(1)
 	}
 }
@@ -78,7 +78,7 @@ func run(newsletters, date string) error {
 	if err != nil {
 		return err
 	}
-	slog.Info("seed: done", "sources", report.Sources, "articles_created", report.Created, "articles_existing", report.Existing,
+	slog.Info("seed: done", "component", "seed", "sources", report.Sources, "articles_created", report.Created, "articles_existing", report.Existing,
 		"votes", report.Votes, "profile_stored", report.ProfileStored, "edition", report.Edition,
 		"edition_created", report.EditionCreated, "selected", report.Selected)
 	return nil

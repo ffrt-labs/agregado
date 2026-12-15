@@ -68,7 +68,8 @@ type backend interface {
 // RouterConfig is the model layer's configuration (internal/config's AI).
 // Chat is the default route of every chat operation; Operations overrides it
 // per operation (ParseOperationRoutes); Embedding is the embedding route, ""
-// for none. A provider is usable only with its credentials.
+// for none. A provider is usable only with its credentials; the fake
+// provider needs none.
 type RouterConfig struct {
 	Chat, Embedding, Operations string
 

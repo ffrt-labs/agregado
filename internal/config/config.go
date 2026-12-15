@@ -57,11 +57,11 @@ type Karakeep struct {
 // route is "provider:model", optionally "|provider:model" for a fallback used
 // when the primary is rate-limited or out of quota; a bare model id is
 // Workers AI's. Providers: cloudflare, openrouter, anthropic (chat only), and
-// openai (any OpenAI-compatible endpoint at OPENAI_BASE_URL). A provider is
-// usable once its credentials are set; boot fails if a route names one that
-// is not.
+// openai (any OpenAI-compatible endpoint at OPENAI_BASE_URL), and fake
+// (offline, deterministic answers for dev and test; no credentials). A
+// provider is usable once its credentials are set; boot fails if a route
+// names one that is not.
 type AI struct {
-	Provider            string `env:"AI_PROVIDER" envDefault:"cloudflare"`
 	CloudflareAccountID string `env:"CLOUDFLARE_ACCOUNT_ID"`
 	CloudflareAPIToken  string `env:"CLOUDFLARE_API_TOKEN"`
 	// Model is the default route of every chat operation.

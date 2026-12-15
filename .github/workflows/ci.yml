@@ -1,26 +1,30 @@
 name: CI
 
-# Checks every pull request before it can reach main, where deploy.yml takes
-# over. Push on other branches gives feedback before a PR is opened.
+# The final gate (#269): runs `make check` on every pull request, on pushes to
+# other branches (feedback before a PR is opened) and on pushes to main, where
+# a green run is what triggers deploy.yml (its workflow_run trigger names this
+# workflow, so renaming "CI" means updating deploy.yml too).
 on:
   pull_request:
   push:
-    branches-ignore: ['main']
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
+  # On main a newer push cancels the older run, so only the newest commit is
+  # deployed; deploy.yml skips cancelled runs.
   cancel-in-progress: true
 
 jobs:
   go:
-    # This name is the status check selected in branch protection; renaming it
-    # means re-selecting the required check.
+    # This name is the status check selected in branch protection. It is kept
+    # from before the job ran all of `make check`, so the required check needs
+    # no re-selecting; renaming it means re-selecting the required check.
     name: Go build, vet and test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,14 +34,31 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            n8n/package-lock.json
+            email-worker/package-lock.json
+
+      # `make lint` builds the pinned golangci-lint into bin/ on first use.
+      - name: Cache golangci-lint
+        uses: actions/cache@v4
+        with:
+          path: bin/golangci-lint-*
+          key: golangci-lint-${{ runner.os }}-${{ hashFiles('Makefile', 'go.mod') }}
+
       - name: Build
         run: go build ./...
 
-      - name: Vet
-        run: go vet ./...
-
+      # gofmt, go vet, golangci-lint, go test (including the env-drift test),
+      # the n8n node --test suite and the email-worker vitest suite. -k runs
+      # every step, so one red run reports every failure.
+      #
       # No services: per ADR-0002 there are no database-backed tests. Making
       # this check required creates CI-gated merges, one of that ADR's
       # "revisit if" triggers.
-      - name: Test
-        run: go test ./...
+      - name: make check
+        run: make -k check

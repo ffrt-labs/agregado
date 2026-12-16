@@ -11,5 +11,17 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.env.*.local)",
+      "Read(./.env.prod*)",
+      "Read(./**/.env)",
+      "Read(./**/.dev.vars)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)"
+    ]
   }
 }

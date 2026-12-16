@@ -192,7 +192,12 @@ func (p *CloudflareProvider) call(ctx context.Context, operation, systemPrompt, 
 	_, span := p.tracer.Start(ctx, operation, trace.WithAttributes(generationAttrs(operation, route.Primary.Model, systemPrompt, userPrompt, opts, from)...))
 	defer span.End()
 
-	result, err := p.router.Chat(callCtx, operation, ChatRequest{System: systemPrompt, User: userPrompt, MaxTokens: opts.MaxCompletionTokens, DisableThinking: opts.DisableThinking})
+	req := ChatRequest{System: systemPrompt, User: userPrompt, MaxTokens: opts.MaxCompletionTokens, DisableThinking: opts.DisableThinking}
+	c := Call{Operation: operation}
+	if from != nil {
+		c.Vars = from.vars
+	}
+	result, err := p.router.Chat(callCtx, c, req)
 	if result.Served != route.Primary {
 		span.SetAttributes(attribute.String(telemetry.AttrGenAIModel, result.Served.Model))
 	}
@@ -262,7 +267,7 @@ func decodeCompletion(r io.Reader) (string, usage, error) {
 	}
 
 	if err := json.NewDecoder(r).Decode(&result); err != nil {
-		return "", usage{}, fmt.Errorf("Error decoding result")
+		return "", usage{}, fmt.Errorf("decoding result: %w", err)
 	}
 
 	if !result.Success {

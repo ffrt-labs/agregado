@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
@@ -122,5 +123,10 @@ func (r *DigestArtifactRepo) Save(ctx context.Context, a digestartifact.Artifact
 	if err != pgx.ErrNoRows {
 		return digestartifact.Artifact{}, false, err
 	}
-	return r.Find(ctx, a.Date)
+	// Another build saved this day first: return its Edition, not created.
+	existing, found, err := r.Find(ctx, a.Date)
+	if err == nil && !found {
+		err = fmt.Errorf("digest artifact for %s conflicted but is not stored", a.Date.Format("2006-01-02"))
+	}
+	return existing, false, err
 }

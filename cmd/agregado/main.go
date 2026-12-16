@@ -194,8 +194,17 @@ func main() {
 	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil, "semantic_search", queryEmbedder != nil)
 
 	server := api.NewServer(db, articleIndexHandler, digestArtifactHandler, preferenceExportHandler, articleIndexOpenHandler, preferencesHandler, scores, web.Register)
+	// The seed posts only to a server whose /health says dev_safe (#262).
+	if cfg.DevSafe && !router.Offline() {
+		slog.Warn("DEV_SAFE is set but a model route is not fake:; /health will not report dev_safe", "component", "main")
+	}
+	server.SetDevSafe(cfg.DevSafe && router.Offline())
 
-	go server.Start(ctx, cfg.Http.Port)
+	go func() {
+		if err := server.Start(ctx, cfg.Http.Port); err != nil {
+			slog.Error("http server stopped with an error", "component", "main", "err", err)
+		}
+	}()
 
 	<-ctx.Done()
 
@@ -203,7 +212,9 @@ func main() {
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer shutdownCancel()
 
-	server.Shutdown(shutdownCtx)
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		slog.Warn("http server shutdown failed", "component", "main", "err", err)
+	}
 	// After the server, so spans of requests that just finished are flushed too.
 	if err := tracing.Shutdown(shutdownCtx); err != nil {
 		slog.Warn("langfuse: flushing spans at shutdown failed", "component", "langfuse", "err", err)

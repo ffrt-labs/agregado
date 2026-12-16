@@ -1,0 +1,47 @@
+version: "2"
+
+run:
+  # Lint the integration tier (ADR-0016) too; linting it needs no Docker.
+  build-tags:
+    - integration
+
+# `make lint` runs this; `make check` includes it. The `standard` set is
+# errcheck, govet, ineffassign, staticcheck and unused.
+linters:
+  default: standard
+  settings:
+    errcheck:
+      # Errors with nothing useful to do: an optional .env, a Rollback after a
+      # Commit, and writes to an http.ResponseWriter whose client has gone.
+      exclude-functions:
+        - github.com/joho/godotenv.Load
+        - (*database/sql.Tx).Rollback
+        - (github.com/jackc/pgx/v5.Tx).Rollback
+        - (net/http.ResponseWriter).Write
+        - (*encoding/json.Encoder).Encode
+        - io.WriteString
+        - io.Copy
+    staticcheck:
+      checks:
+        - all
+        # Style quickfixes the codebase does not follow: spelling out the
+        # embedded config section (cfg.AI.Model) reads better here.
+        - -QF1001
+        - -QF1008
+        # The rest of the defaults golangci-lint leaves off.
+        - -ST1000
+        - -ST1003
+        - -ST1016
+        - -ST1020
+        - -ST1021
+        - -ST1022
+  exclusions:
+    presets:
+      # Unchecked Close, Flush, fmt.Print* and friends.
+      - std-error-handling
+    rules:
+      # Tests discard errors from fixtures and test servers on purpose; a
+      # broken fixture fails the assertion that follows.
+      - path: _test\.go
+        linters:
+          - errcheck

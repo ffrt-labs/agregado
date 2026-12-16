@@ -125,7 +125,7 @@ func wantAttr(t *testing.T, s tracetest.SpanStub, key, want string) {
 	if !ok {
 		t.Fatalf("span %q has no %s attribute", s.Name, key)
 	}
-	if got := v.Emit(); got != want {
+	if got := v.String(); got != want {
 		t.Fatalf("span %q %s = %q, want %q", s.Name, key, got, want)
 	}
 }

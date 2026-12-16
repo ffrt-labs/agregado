@@ -1,6 +1,9 @@
 package telemetry
 
-import "testing"
+import (
+	"encoding/hex"
+	"testing"
+)
 
 // Expected values come from `printf %s <key> | sha256sum | cut -c1-32`, the
 // same digest the Langfuse Python SDK's create_trace_id(seed=<key>) returns,
@@ -19,8 +22,8 @@ func TestTraceIDHashesNamespacedKey(t *testing.T) {
 				t.Fatalf("TraceIDHex(%q) = %s, want %s", tc.key, got, tc.want)
 			}
 			id := TraceID(tc.key)
-			if len(id) != 16 {
-				t.Fatalf("TraceID length = %d, want 16", len(id))
+			if got := hex.EncodeToString(id[:]); got != tc.want {
+				t.Fatalf("TraceID(%q) = %s, want %s", tc.key, got, tc.want)
 			}
 		})
 	}

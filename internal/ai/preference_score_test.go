@@ -137,7 +137,7 @@ func (r scoreRun) generationOf(t *testing.T, op string) map[string]string {
 	}
 	attrs := map[string]string{}
 	for _, kv := range spans[0].Attributes {
-		attrs[string(kv.Key)] = kv.Value.Emit()
+		attrs[string(kv.Key)] = kv.Value.String()
 	}
 	return attrs
 }

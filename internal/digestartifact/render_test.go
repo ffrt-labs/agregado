@@ -210,3 +210,20 @@ func TestRenderPaintsNoPageBackground(t *testing.T) {
 		t.Fatalf("html paints a background:\n%s", h)
 	}
 }
+
+// An Article is named by its canonical URL's host, without www., else by
+// its author. A loopback URL is named as it is: nothing here knows the seed
+// (#271), which keeps the fixtures' real URLs.
+func TestHostNamesTheOriginOfAnArticle(t *testing.T) {
+	for _, tc := range []struct{ url, author, want string }{
+		{"https://www.dw.com/en/heating-law/a-1001", "DW staff", "dw.com"},
+		{"https://theguardian.com/world/x", "", "theguardian.com"},
+		{"http://127.0.0.1:9/www.dw.com/en/heating-law/a-1001", "DW staff", "127.0.0.1"},
+		{"http://localhost:8080/r/42", "", "localhost"},
+		{"", "Simon", "Simon"},
+	} {
+		if got := Host(tc.url, tc.author); got != tc.want {
+			t.Errorf("Host(%q, %q) = %q; want %q", tc.url, tc.author, got, tc.want)
+		}
+	}
+}

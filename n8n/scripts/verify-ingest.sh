@@ -2,6 +2,12 @@
 # Live verification of newsletter ingestion (agregado#138): sends the 4 crafted
 # fixtures through Resend -> n8n -> R2/D1 -> Bridge and checks each outcome.
 #
+# This is the LIVE check: it sends real email and writes to production R2, D1
+# and the Bridge. Run it only to verify a deployed pipeline. The default way
+# to verify the pipeline is `make e2e` from the repo root, whose offline
+# pipeline test (e2e/tests/pipeline.spec.ts, agregado#275) plays n8n against
+# a throwaway dev-safe stack with no credentials and no outbound calls.
+#
 # Required env:
 #   RESEND_API_KEY   key allowed to send from FROM_ADDR
 #   FROM_ADDR        verified Resend sender, e.g. "Agregado Test <test@send.example.com>"

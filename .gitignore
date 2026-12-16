@@ -2,7 +2,10 @@
 *.exe
 /bin/
 .DS_Store
-.claude/
+# Local Claude state and worktrees; the shared project settings are tracked.
+.claude/*
+!.claude/settings.json
+!.claude/launch.json
 docs/STUDY_LOG.md
 /agregado
 /backups/

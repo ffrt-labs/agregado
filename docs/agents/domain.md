@@ -18,7 +18,8 @@ Single-context repo:
 ├── CONTEXT.md
 ├── docs/adr/
 │   ├── 0001-tunnel-ingress-is-the-auth-boundary.md
-│   └── 0002-no-database-backed-tests.md
+│   ├── ...
+│   └── 0016-repository-sql-and-migrations-are-tested-against-a-real-postgres.md
 └── internal/
 ```
 

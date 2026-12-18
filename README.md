@@ -1,5 +1,7 @@
 # Agregado
 
+**Rise above the noise.**
+
 A single-user service that enriches and scores Articles, builds the daily
 Digest, and serves the PWA where each day's Edition is read, for a personal
 reading workflow.

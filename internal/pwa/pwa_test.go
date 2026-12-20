@@ -241,6 +241,12 @@ func TestTheManifestMakesTheEditionAnInstallableStandaloneApp(t *testing.T) {
 	if raw["start_url"] != "/" || raw["display"] != "standalone" || raw["name"] == "" {
 		t.Fatalf("manifest = %v", raw)
 	}
+	// Chrome on Android paints the installed app's navigation bar from the
+	// manifest's theme_color alone; it must be the dark paper, or the bar
+	// shows as a white strip under the dark page.
+	if raw["theme_color"] != "#121212" {
+		t.Fatalf("theme_color = %v, want the dark paper #121212", raw["theme_color"])
+	}
 	_ = json.Unmarshal(w.Body.Bytes(), &m)
 	sizes := map[string]bool{}
 	for _, icon := range m.Icons {

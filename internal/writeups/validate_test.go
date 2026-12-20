@@ -194,3 +194,40 @@ func assertCitationsResolve(t *testing.T, story Story, w WriteUp) {
 		t.Fatal("citations must be Article ids, not the model's refs")
 	}
 }
+
+// The model sometimes repeats its refs in the text as well as in cites; the
+// reader sees the citations, so the inline markers are noise.
+func TestValidateStripsRefsWrittenIntoTheText(t *testing.T) {
+	story, input := heatingLaw()
+	highlights := threeHighlights()
+	highlights[0].Text = "395 to 270 [A2]."
+	draft := Draft{
+		Summary: [][]DraftClaim{{
+			{Text: "The Bundestag passed the heating law [A1, A2].", Cites: []string{"A1", "A2"}},
+			{Text: "The vote was 395 to 270 (A2), after a long debate [A1][A2]", Cites: []string{"A2"}},
+			{Text: "[A1]", Cites: []string{"A1"}},
+		}},
+		Highlights: highlights,
+		Timeline: []DraftEvent{
+			{Date: "2026-06-01", Text: "The bill was drafted [A1].", Cites: []string{"A1"}},
+			{Date: "2026-12-17", Text: "Parliament passed it [A2; A1].", Cites: []string{"A2"}},
+		},
+	}
+	w, err := Validate(story, input, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Claim{
+		{Text: "The Bundestag passed the heating law.", Cites: []string{"dw-1", "nyt-1"}},
+		{Text: "The vote was 395 to 270, after a long debate", Cites: []string{"nyt-1"}},
+	}
+	if !reflect.DeepEqual(w.Summary, [][]Claim{want}) {
+		t.Fatalf("summary = %+v, want %+v", w.Summary, [][]Claim{want})
+	}
+	if got := w.Highlights[0].Text; got != "395 to 270." {
+		t.Errorf("highlight = %q, want %q", got, "395 to 270.")
+	}
+	if got := []string{w.Timeline[0].Text, w.Timeline[1].Text}; !reflect.DeepEqual(got, []string{"The bill was drafted.", "Parliament passed it."}) {
+		t.Errorf("timeline = %q", got)
+	}
+}

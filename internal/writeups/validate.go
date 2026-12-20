@@ -1,6 +1,7 @@
 package writeups
 
 import (
+	"regexp"
 	"strings"
 )
 
@@ -101,7 +102,7 @@ func Validate(story Story, in Input, d Draft) (WriteUp, error) {
 		return out
 	}
 	claim := func(text string, cites []string) (Claim, bool) {
-		text = strings.TrimSpace(text)
+		text = stripRefs(text)
 		ids := resolve(cites)
 		return Claim{Text: text, Cites: ids}, text != "" && len(ids) > 0
 	}
@@ -180,6 +181,16 @@ func Validate(story Story, in Input, d Draft) (WriteUp, error) {
 		w.Images = append(w.Images, Image{URL: img.URL, Alt: img.Alt, ArticleID: a.ArticleID, Credit: a.Source})
 	}
 	return w, nil
+}
+
+// inlineRefRe matches refs the model wrote into a claim's text, "[A1]",
+// "[A1, A2]" or "(A2)", with the space before them. They belong in cites only:
+// the reader sees the resolved citations, so inline markers are noise.
+var inlineRefRe = regexp.MustCompile(`\s*[\[(]\s*A\d+(?:\s*[,;]\s*A\d+)*\s*[\])]`)
+
+// stripRefs is text without inline refs, trimmed.
+func stripRefs(text string) string {
+	return strings.TrimSpace(inlineRefRe.ReplaceAllString(text, ""))
 }
 
 // verbatim reports whether quote appears in content, ignoring surrounding

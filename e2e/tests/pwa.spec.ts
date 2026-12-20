@@ -106,6 +106,9 @@ test("a vote on an Article is saved and shows after a reload", async ({ page }) 
   await expect(up).toHaveAttribute("aria-pressed", "false");
 
   await up.click();
+  // The vote posts and redirects back: wait for that page before reloading,
+  // or the reload races the navigation and Chrome detaches the page.
+  await expect(up).toHaveAttribute("aria-pressed", "true");
   await page.reload();
   await expect(up).toHaveAttribute("aria-pressed", "true");
   await expect(down).toHaveAttribute("aria-pressed", "false");

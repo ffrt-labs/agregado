@@ -4,7 +4,8 @@
     {"id": "9002", "title": "The Guardian", "type": "outlet"},
     {"id": "9003", "title": "Le Monde in English", "type": "outlet"},
     {"id": "9004", "title": "Simon's Weblog", "type": "voice"},
-    {"id": "9005", "title": "Morning Brief", "type": "roundup"}
+    {"id": "9005", "title": "Morning Brief", "type": "roundup"},
+    {"id": "9006", "title": "Berlin This Week", "type": "listings"}
   ],
   "entries": [
     {
@@ -70,6 +71,12 @@
       "url": "https://morningbrief.example.net/p/issue-212",
       "title": "Morning Brief #212",
       "content": "Good morning. Three things today.\n\n- [Bundestag passes the heating law](https://www.dw.com/en/bundestag-passes-heating-law/a-1001): Germany's parliament passed the heating law on Friday after months of debate.\n- [Rust 2027 edition planning starts](https://blog.rust-lang.example.org/2026/12/15/edition-2027): The Rust project opened the call for proposals for its next edition.\n- [A field guide to winter birds](https://birds.example.com/winter-field-guide): Twelve species you can see from a city window this month."
+    },
+    {
+      "entry_id": 990011, "source_id": "9006", "author": "Berlin This Week",
+      "url": "https://berlinthisweek.example.net/p/issue-51",
+      "title": "Berlin This Week: what's on",
+      "content": "This week in Berlin.\n\n- [Organ music by candlelight](https://lindenkirche.example.org/orgel) | {+0} 19:30 | Lindenkirche | Friedenau | An hour of Bach and Buxtehude, played without electric light.\n- [Vintage print fair](https://druckmarkt.example.org/messe) | {+0}, {+1}, {+2} 11:00 | Alte Münze | Mitte | Sixty small presses sell posters, zines and etchings.\n- [Silent film with live piano](https://kino.example.org/stummfilm) | {+1} 20:00 | Zeughauskino | Mitte | Murnau's Sunrise, scored on the spot.\n- [Neighbourhood repair café](https://repair.example.org/kiez) | {+1}, {+3} 14:00 | Nachbarschaftshaus | Kreuzberg | Bring a lamp, a toaster or a torn coat.\n- [Ice rink on the square](https://eisbahn.example.org) | {+3} to {+40} | Bebelplatz | Mitte | Skates for hire, mulled wine beside it.\n- [Lantern garden](https://botanischer-garten.example.org/lichter) | {-20} to {+9} 17:00 | Botanischer Garten | Dahlem | A two-kilometre walk through lit glasshouses.\n- [Photographs of the Wall, 1961 to 1989](https://museum.example.org/mauer) | {-60} to {+120} | Museum für Fotografie | Charlottenburg | Two hundred prints, many shown for the first time.\n- [Flea market in the old tram depot](https://troedel.example.org) | an einem der nächsten Wochenenden | Tramdepot | Moabit | Furniture, records and a waffle stand."
     }
   ]
 }

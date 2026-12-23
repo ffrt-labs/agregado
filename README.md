@@ -24,7 +24,7 @@ it is one component of a larger Reader workflow:
   votes.
 - **The PWA** (`internal/pwa`, ADR-0013) is Agregado's reading surface: the
   current Edition and past ones with search, each Article's page (which records the Open and takes
-  Votes), and Settings for Source types and the PREFERENCES.md editor
+  Votes), Coming Up, and Settings for Source types and the PREFERENCES.md editor
   (ADR-0015). It is server-rendered Go with a web app manifest and a service
   worker, so it installs on a phone and the current Edition reads offline.
 
@@ -57,7 +57,7 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET /` | PWA | the current Edition (the newest Digest) |
 | `GET /editions`, `GET /e/{date}` | PWA | past Editions by date, each rendered from its stored selection like today's |
 | `GET /search?q=` | PWA | search past Editions' Stories and Articles (never Bookmarks); records no Open |
-| `GET /coming-up` | PWA | the stored Happenings by date, each linking to its own page; records no Open |
+| `GET /coming-up` | PWA | the Happenings still ahead, live: by day, then runs still going, then date unclear; each links to its own page and records no Open |
 | `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
 | `GET /e/{date}/s/{id}`, `POST /e/{date}/s/{id}/vote` | Digest link, PWA | a Story's page in one Edition: the Write-up that Edition's email quoted and its Thread up to then; records the Story's first Open; its one Vote |
 | `GET /e/{date}/s/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the Edition's page |
@@ -135,7 +135,7 @@ local Agregado, the way n8n does: the newsletter fixtures
 (`internal/seed/fixtures/feeds.json`) are posted to
 `/api/private/articles/enrich`, feedback votes go to `/f/{id}/{vote}`, and
 today's Edition is built by `POST /api/private/digests/{date}`. The Edition,
-Story, Search and past Editions pages then have content. Source types are
+Story, Search, past Editions and Coming Up pages then have content. Source types are
 written straight to `source_types`, since Settings can only type a Source
 Miniflux lists. A preference profile is stored only if there is none.
 
@@ -154,6 +154,10 @@ make dev-deps && make migrate-up
 make dev    # in another shell
 make seed   # DATE=2026-12-14 builds that day's Edition instead
 ```
+
+The seeded Listings issue counts its days from the day it is first seeded
+(`{+3}` in `feeds.json`), so every group of Coming Up is filled then and
+empties as those days pass; `make dev-safe-down` starts over.
 
 Running it again duplicates nothing: Articles are claimed by canonical URL
 and an Edition is built once per date. It refuses to start unless the
@@ -186,7 +190,8 @@ make e2e ARGS=--update-snapshots      # rewrite the digest-preview snapshot
 ```
 
 It covers the Edition (`/`), Past Editions (`/editions`, `/e/{date}`),
-Search, an Article page, a Story page, Settings, the `/r/{id}` redirect and a
+Search, Coming Up (its three groups, its tab, and reading it offline), an
+Article page, a Story page, Settings, the `/r/{id}` redirect and a
 vote that survives a reload, plus an aria snapshot of `make digest-preview`'s
 email (`e2e/tests/__snapshots__/digest-preview.aria.yml`). After those, the
 offline pipeline test (#275, `e2e/tests/pipeline.spec.ts`) plays n8n: it
@@ -198,7 +203,7 @@ and in the Digest HTML. It is the default pipeline check;
 `n8n/scripts/verify-ingest.sh` is the live one against production. Every
 test fails on any browser request whose host is not the app's (`e2e/fixtures.ts`), so
 the PWA keeps no CDN or third-party dependency; the service worker is
-blocked so its cache cannot hide one. Defaults stay clear of a production
+blocked so its cache cannot hide one, except in the offline test. Defaults stay clear of a production
 Agregado and of `make dev-safe` on the same host: `E2E_HTTP_PORT` 18080,
 `E2E_DB_PORT` 15432, `E2E_PROJECT` `agregado-e2e`. It refuses 8080, 5432, a
 port already in use and the `agregado` / `agregado-dev-safe` projects. It is
@@ -444,6 +449,21 @@ address without tracking parameters: 5 seconds and 5 redirects per link, 30
 seconds per issue, and only to public addresses, never the home network or the
 tailnet. If that fails the issue's own link is stored.
 
+**Coming Up** (`/coming-up`, #289) is worked out at each visit from the stored
+Happenings and Berlin's day (`happenings.ComingUp`), so one that is over goes
+with no job, and stays stored. In order:
+
+- dated Happenings by day. One on several days is under its next one, with all
+  its dates. A run not open yet is under its opening day;
+- **Still running**: open runs, the one ending soonest first;
+- **Date unclear**: the newsletter's own words, until its issue's period ends.
+
+Happenings have no end time, so each lasts to the end of its last day. Each
+names every Listings Source that announced it, once. The tab after today's
+Edition's tag tabs links to the page; it is not part of the stored Edition, so
+past Editions have none. The service worker keeps the page as of its last
+visit, whose day it states.
+
 The issue row (`kind = 'listings_issue'`) is only the claim that makes a
 re-delivery a no-op; it reaches no Digest, Story, search, page or preference
 evidence. As for a Roundup, a failed issue is not retried.
@@ -459,7 +479,7 @@ These need a person:
    `operation=listings_extract`.
 
 `make test-integration` covers 000035 up and down, Happenings saved once and
-together with their issue, their order, and the issue row staying out of
+together with their issue, their order and Sources, and the issue row staying out of
 Digest candidates, Stories, search, pages, Opens and signals. Still live-only:
 a real issue's dates at `/coming-up` against the newsletter.
 

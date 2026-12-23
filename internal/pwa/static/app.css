@@ -121,12 +121,17 @@ ol.edition { list-style: none; padding: 0; margin: 0; }
 ol.edition > li { display: flex; flex-direction: column; gap: .625rem; padding: 1.5rem 0; border-bottom: 1px solid var(--hair); scroll-margin-top: 1rem; }
 ol.edition > li:last-child { border-bottom: 0; }
 ol.edition > li:target { background: var(--mark); box-shadow: 0 0 0 .75rem var(--mark); border-radius: 1px; }
-a.title { font: 700 1.25rem/1.3 var(--serif); color: var(--ink); text-wrap: pretty; overflow-wrap: break-word; }
-@media (min-width: 40rem) { a.title { font-size: 1.375rem; } }
+a.title, p.title { font: 700 1.25rem/1.3 var(--serif); color: var(--ink); text-wrap: pretty; overflow-wrap: break-word; }
+@media (min-width: 40rem) { a.title, p.title { font-size: 1.375rem; } }
 a.title.read { color: var(--meta); font-weight: 400; }
 li.read .claim { color: var(--meta); }
 .claim { color: var(--text); text-wrap: pretty; }
 .claim + .claim { margin-top: 0; }
+
+/* Coming Up: Happenings under their day, set like an Edition's items. */
+.happenings ol.edition > li:first-child { padding-top: 1rem; }
+.empty { margin-top: 1.5rem; }
+.empty a { text-decoration: underline; text-underline-offset: .15em; }
 
 /* The end of the Edition: it is finite, and says so. */
 .endmark { margin-top: .5rem; padding-top: 1.5rem; border-top: 1px solid var(--ink); display: flex; flex-direction: column; gap: .5rem; font-size: .875rem; color: var(--ink); }

@@ -33,7 +33,8 @@ type Source struct {
 
 // Entry is one Reader entry as n8n would hand it to the enrich endpoint:
 // Content goes as bridge_content, so Enrichment never fetches. Vote is the
-// feedback vote cast on its Article afterwards ("up", "down" or "").
+// feedback vote cast on its Article afterwards ("up", "down" or ""). A
+// Listings issue's Content counts its days from the seed's ("{+3}").
 type Entry struct {
 	EntryID  int64  `json:"entry_id"`
 	SourceID string `json:"source_id"`

@@ -1,7 +1,7 @@
 // Package pwa is Agregado's reading surface (ADR-0013): a server-rendered,
-// installable web app with the current Edition, each Article's page, and
-// Settings for Source types and PREFERENCES.md (ADR-0015). Like the /r and /f
-// links it is tailnet-only and has no accounts (ADR-0008).
+// installable web app with the current Edition, each Article's page,
+// Coming Up, and Settings for Source types and PREFERENCES.md (ADR-0015). Like
+// the /r and /f links it is tailnet-only and has no accounts (ADR-0008).
 package pwa
 
 import (
@@ -111,6 +111,8 @@ type Deps struct {
 	Search Searcher
 	// Happenings are what Coming Up lists.
 	Happenings Happenings
+	// Now is the clock; nil is time.Now.
+	Now func() time.Time
 }
 
 // ReadState says which of ids, Article or Story ids, have been opened, on
@@ -122,7 +124,12 @@ type ReadState interface {
 
 type App struct{ Deps }
 
-func New(d Deps) *App { return &App{Deps: d} }
+func New(d Deps) *App {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	return &App{Deps: d}
+}
 
 // Register adds the PWA's routes to r.
 func (a *App) Register(r chi.Router) {

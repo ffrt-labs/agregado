@@ -111,6 +111,18 @@ func TestTheFakeServesEveryChatOperationOffline(t *testing.T) {
 		listings.Period != (ListingsPeriod{Start: "2026-12-17", End: "2026-12-23"}) {
 		t.Errorf("listings_extract = %+v, %v; want one entry per link, on successive days from publication", listings, err)
 	}
+	// A link followed by "| when | venue | district | description" is that
+	// entry: days, a range, or words with no date in them.
+	listings, err = p.ExtractListings(ctx, "Weekend", "- [Organ](https://example.com/organ) | 2026-12-19, 2026-12-20 16:00 | Lindenkirche | Friedenau | Baroque.\n"+
+		"- [Rink](https://example.com/rink) | 2026-12-01 to 2027-01-03 | Platz\n- [Market](https://example.com/market) | some weekend soon",
+		time.Date(2026, 12, 17, 8, 0, 0, 0, time.UTC))
+	if want := []ListingsEntry{
+		{Title: "Organ", Headline: "Organ", Description: "Baroque.", DateText: "2026-12-19, 2026-12-20 16:00", Dates: []string{"2026-12-19", "2026-12-20"}, Time: "16:00", Venue: "Lindenkirche", District: "Friedenau", Link: "https://example.com/organ"},
+		{Title: "Rink", Headline: "Rink", DateText: "2026-12-01 to 2027-01-03", From: "2026-12-01", Until: "2027-01-03", Venue: "Platz", Link: "https://example.com/rink"},
+		{Title: "Market", Headline: "Market", DateText: "some weekend soon", Link: "https://example.com/market"},
+	}; err != nil || !reflect.DeepEqual(listings.Entries, want) {
+		t.Errorf("listings_extract = %+v, %v; want %+v", listings.Entries, err, want)
+	}
 
 	in := writeups.Input{Articles: []writeups.InputArticle{
 		{Ref: "A1", ArticleID: "a1", Source: "DW", Title: title, Content: content},

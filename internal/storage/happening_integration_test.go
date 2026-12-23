@@ -57,7 +57,7 @@ func TestComingUpListsTheStoredHappeningsByDate(t *testing.T) {
 		t.Fatal(err)
 	}
 	var order []string
-	byTitle := map[string]happenings.Happening{}
+	byTitle := map[string]happenings.Listed{}
 	for _, h := range got {
 		order = append(order, h.Title)
 		byTitle[h.Title] = h
@@ -81,6 +81,44 @@ func TestComingUpListsTheStoredHappeningsByDate(t *testing.T) {
 	again, isNew, err := NewArticleIndexRepo(db).Create(ctx, articleindex.Record{MinifluxEntryID: 42, CanonicalURL: issue.CanonicalURL, Title: "x", Kind: articleindex.KindListingsIssue})
 	if err != nil || isNew || again.Status != articleindex.Complete || again.Kind != articleindex.KindListingsIssue {
 		t.Errorf("re-delivery = %+v, new=%v, %v", again, isNew, err)
+	}
+}
+
+// A Happening several issues announced is listed once, naming each Source
+// once, the first to announce it first, with its newest announcement.
+func TestComingUpNamesEachSourceThatAnnouncedAHappeningOnce(t *testing.T) {
+	ctx := context.Background()
+	db := migratedDB(t)
+	typed(t, db, map[string]sources.Type{"7": sources.Listings, "8": sources.Listings, "9": sources.Listings})
+	exec(t, db, `UPDATE source_types SET title = CASE source_id WHEN '7' THEN 'visitBerlin' WHEN '8' THEN 'Rausgegangen' ELSE '' END`)
+	repo := NewHappeningRepo(db)
+	first := listingsIssue(t, db, "https://bridge.example/p/weekend-51")
+	if err := repo.SaveHappenings(ctx, first.ID, []happenings.Happening{dated("Organ music", "16:00", day(20)), dated("Brunch", "17:00", day(20))}); err != nil {
+		t.Fatal(err)
+	}
+	// Later issues announce the first again: visitBerlin's next one, and two
+	// other Sources', one of them with no title stored.
+	for i, source := range []string{"7", "8", "9"} {
+		exec(t, db, `
+			WITH issue AS (
+			    INSERT INTO article_index (source_id, canonical_url, title, kind, processing_status, created_at)
+			    VALUES ($1, $2, 'Next', 'listings_issue', 'complete', NOW() + make_interval(hours => $3)) RETURNING id
+			)
+			INSERT INTO happening_announcements (issue_id, position, happening_id, headline, date_text, period_start, period_end)
+			SELECT issue.id, 1, h.id, 'Again ' || $1, 'So', '2026-12-20', '2026-12-26'::date + $3 FROM issue, happenings h WHERE h.title = 'Organ music'`,
+			source, "https://bridge.example/p/next-"+source, i+1)
+	}
+
+	got, err := repo.ComingUp(ctx)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%d Happenings, %v; want 2", len(got), err)
+	}
+	if organ := got[0]; organ.Title != "Organ music" || !equal(organ.Sources, []string{"visitBerlin", "Rausgegangen", "Source 9"}) ||
+		organ.Announced.Headline != "Again 9" || organ.Announced.Period.End.Format(time.DateOnly) != "2026-12-29" {
+		t.Errorf("organ = %+v, want it to name three Sources and carry its newest announcement", organ)
+	}
+	if brunch := got[1]; !equal(brunch.Sources, []string{"visitBerlin"}) {
+		t.Errorf("brunch = %+v, want visitBerlin alone", brunch)
 	}
 }
 

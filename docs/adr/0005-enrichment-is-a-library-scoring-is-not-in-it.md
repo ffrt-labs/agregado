@@ -46,10 +46,9 @@ Two facts constrain the answer:
    duplicated and genuinely uninteresting.
 
 3. **Scoring stays in Agregado**, outside the library, and `PREFERENCES.md` is
-   an explicit runtime input to it. Google Drive holds the authoritative personal
-   document; n8n hands it to Agregado's private API, and Agregado keeps it in its
-   own database (amended by ADR-0010; this originally said a `PREFERENCES_PATH`
-   file cache). The profile is personal editable data,
+   an explicit runtime input to it. Agregado keeps the only copy in
+   its own database, edited in the PWA (amended by ADR-0010 and ADR-0015; this
+   originally said a Google Drive document and a `PREFERENCES_PATH` file cache). The profile is personal editable data,
    not application source. The library never loads, parses, or knows about the
    preference profile.
 

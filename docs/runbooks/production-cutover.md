@@ -88,7 +88,8 @@ never touches it.
 accepted after the issue was written, removed the review gate. The nightly
 `preferences-sync` regenerates the profile, validates it, and writes it back
 to the Google Doc. Review happens afterwards: the n8n alert shows what
-changed, and the Doc's revision history is the rollback.
+changed, and the Doc's revision history is the rollback. (Since 2026-12-09 the
+Doc is gone: the profile is edited and rolled back in the PWA, ADR-0015.)
 
 ---
 

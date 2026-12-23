@@ -1,6 +1,10 @@
 # ADR 0010: The preference profile lives in Agregado's database
 
-**Status:** Accepted
+**Status:** Accepted, superseded in part by
+[ADR-0015](0015-the-pwa-is-where-preferences-md-is-edited.md) (2026-12-09): the
+Google Doc is dropped, `PREFERENCES.md` is edited in the PWA, and
+`preference_profiles` is the only copy. Read every mention of the Doc below as
+history.
 
 **Date:** 2026-10-29
 

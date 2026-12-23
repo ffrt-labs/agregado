@@ -27,11 +27,9 @@ flowchart LR
     SMTP --> INBOX[Personal inbox]
     INBOX -->|Open or vote over tailnet| AGG
 
-    DRIVE[(Google Drive PREFERENCES.md)] -->|poll, validate, atomic cache sync| N8N
-    N8N --> CACHE[(Homelab preference cache)]
-    CACHE -->|read only| AGG
-    AGG -->|bounded Opens and votes| N8N
-    N8N -->|validated nightly replacement| DRIVE
+    PWA[Agregado PWA Settings] -->|edit or restore PREFERENCES.md| AGG
+    AGG --> PREF[(preference_profiles in Postgres)]
+    N8N -->|nightly regenerate call| AGG
 
     TELEGRAM[Telegram URL] --> N8N
     N8N --> KEEP[Karakeep]
@@ -49,10 +47,8 @@ data in v1.
 |---|---|---|---|
 | Miniflux | Sources and the Reader copy of Article content | Poll, parse, deduplicate, retain and prune Articles | Scoring, daily reading UI, preference learning |
 | Bridge | Newsletter conversion and email-only permalink content | Resend receives; n8n verifies, extracts, captures assets and writes; D1/R2 store; Worker serves Atom and permanent UUID permalinks | Enrichment, scoring, Bookmarks |
-| n8n | Orchestration state | Event routing, reconciliation, retries, schedules, profile synchronization/regeneration, email delivery, failure notification, Telegram capture | Article content authority, Score policy |
-| Agregado | Article Enrichment and Reader behavioral history | Fetch/extract, summarize, tag, Score, Article Index, Open/vote evidence, immutable Digest artifacts | Sources, Article bodies, Bookmarks, SMTP scheduling |
-| Google Drive | Accepted `PREFERENCES.md` | Editable authoritative profile and revision rollback | Runtime serving to Agregado |
-| Preference cache | Last validated runtime snapshot | Atomic local file read by Agregado | Independent edits or policy authority |
+| n8n | Orchestration state | Event routing, reconciliation, retries, schedules, the nightly preference-regeneration call, email delivery, failure notification, Telegram capture | Article content authority, Score policy |
+| Agregado | Article Enrichment and Reader behavioral history | Fetch/extract, summarize, tag, Score, Article Index, Open/vote evidence, every accepted `PREFERENCES.md` version (the only copy, edited in the PWA, ADR-0015), immutable Digest artifacts | Sources, Article bodies, Bookmarks, SMTP scheduling |
 | Karakeep | Bookmarks and the Pile | Immutable readable archive, read/unread lifecycle, capture clients | Reader Enrichment, Reader feedback, profile learning in v1 |
 | SMTP/email provider | Digest transport | Deliver exactly the artifact supplied by n8n | Selection or rendering policy |
 | Cloudflare Tunnel | Public Bridge webhook ingress | Route the random Resend path to n8n and apply a scoped rate limit | Agregado access after cutover |
@@ -65,7 +61,6 @@ flowchart TB
     subgraph Internet[Internet and SaaS]
         RSS[RSS publishers]
         RESEND[Resend inbound email]
-        DRIVE[Google Drive]
         SMTP[SMTP or email provider]
         TG[Telegram]
     end
@@ -82,11 +77,9 @@ flowchart TB
         N8N[n8n]
         AGG[Agregado]
         PG[(Agregado PostgreSQL)]
-        CACHE[(Validated preference cache)]
         KEEP[Karakeep]
         N8N -->|shared-secret API| AGG
         AGG --> PG
-        CACHE --> AGG
     end
 
     RESEND -->|Svix-signed webhook| TUNNEL
@@ -95,7 +88,6 @@ flowchart TB
     WORKER -->|Basic-auth Atom feed| MF
     RSS --> MF
     MF --> N8N
-    DRIVE <--> N8N
     N8N --> SMTP
     TG --> N8N
     N8N --> KEEP
@@ -162,33 +154,26 @@ sequenceDiagram
     Note over A: Article body is never persisted in Agregado
 ```
 
-### Preference synchronization and learning
+### Preference editing and learning
+
+`PREFERENCES.md` lives only in Agregado's database (ADR-0010, ADR-0015).
 
 ```mermaid
 sequenceDiagram
-    participant D as Google Drive
+    participant U as Reader in the PWA
     participant N as n8n
-    participant C as Local cache
     participant A as Agregado
+    participant P as preference_profiles
 
-    loop Every five minutes
-        N->>D: Read accepted PREFERENCES.md
-        N->>N: Validate required sections and 8 KiB bound
-        alt valid
-            N->>C: Atomic replacement
-        else invalid or unavailable
-            N->>C: Preserve last valid file
-            Note over N: Notify after sustained staleness
-        end
-    end
-
-    A->>C: Read profile for scoring
+    U->>A: Save or restore in Settings
+    A->>A: Validate required sections and 8 KiB bound
+    A->>P: Store a manual version
+    A->>P: Read the newest version for scoring
     loop Nightly
-        N->>A: Export bounded first Opens and current votes
-        A-->>N: Preference evidence
-        N->>N: Generate and validate complete replacement
-        N->>D: Replace accepted document
-        Note over D: Revision history is rollback
+        N->>A: POST /api/private/preferences/regenerate
+        A->>A: Rewrite from first Opens and current votes, then validate
+        A->>P: Store a regenerated version
+        Note over P: Restoring an earlier version is the rollback
     end
 ```
 
@@ -223,7 +208,6 @@ n8n/workflows/
 ├── article-reconciliation.json
 ├── daily-digest.json
 ├── preferences-sync.json
-├── preferences-regeneration.json
 └── error-handler.json
 ```
 

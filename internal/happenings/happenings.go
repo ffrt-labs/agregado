@@ -6,6 +6,8 @@ package happenings
 // Happening is one announced thing to go to. A When that is unclear keeps
 // the issue's own words in Announced.
 type Happening struct {
+	// ID is the stored Happening's, "" for one not stored yet.
+	ID string
 	// Title is short and in English, proper names untouched; Description is
 	// one line in English.
 	Title, Description string
@@ -20,9 +22,11 @@ type Happening struct {
 }
 
 // Announcement is how one issue announced a Happening: its original
-// headline, the exact words its dates were read from, and the period that
-// issue covers, which is as long as an unclear date is worth showing.
+// headline, the exact words its dates were read from, the link it gave, and
+// the period that issue covers, which is as long as an unclear date is worth
+// showing.
 type Announcement struct {
 	Headline, DateText string
+	URL                string
 	Period             Period
 }

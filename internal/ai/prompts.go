@@ -17,6 +17,7 @@ const (
 	OpStoryMatch      = "story_match"
 	OpRoundupSplit    = "roundup_split"
 	OpListingsExtract = "listings_extract"
+	OpHappeningMatch  = "happening_match"
 	OpWriteUp         = "write_up"
 	OpContinuation    = "continuation"
 	// OpEmbedding is the embedding call: routed like the chat operations, but
@@ -64,6 +65,13 @@ Read the dates against the period and the day the issue was published; weekdays 
 For example, in an issue covering 2026-12-18 to 2026-12-20, "So 16 Uhr" is dates ["2026-12-20"] at 16:00, and "Fr, Sa, So - bis 3.1.27" is from "2026-12-18" until "2027-01-03". When the issue gives no date, use [] and "".
 time is the start time on a 24-hour clock. venue and district are as written. Use "" for a time, venue, district or link the issue does not give, and for a time that differs from day to day. Never invent one, and never give an unsubscribe or preferences link.
 List the entries in the order they appear, each once. Skip advertisements, competitions, general tips with nothing to go to, the newsletter's intro, its housekeeping and its footer.`,
+	OpHappeningMatch: `You decide whether two entries from what's-on newsletters announce the same thing to go to. Both are at the same venue, on dates that overlap. They may be in different languages, or come from two issues of one newsletter.
+First work out what each one is: the show, concert, exhibition, market or tour, and who performs or is shown. Then answer true only if someone going to the one would be going to the other.
+Answer false when:
+- they are different shows, performers, works or exhibitions that share the venue, even on the same day or in the same series or festival;
+- one is a whole festival, series or season and the other is a single event within it.
+A translated or reworded title, a different description, a different start time or dates that agree only in part do not make them different. When you cannot tell, answer false.
+Return only JSON: {"stored":"what the stored entry is, at most 12 words","new":"what the new entry is, at most 12 words","same":true|false}`,
 	OpContinuation: `You decide whether a newer news story is a new development of the event an earlier story reported: the next step of the same specific happening, involving the same actors, such as a strike's second day, a trial's verdict after its opening, or the response to an announcement. Two stories on the same topic about different events are not a continuation: two separate strikes, two unrelated rulings by one court, or two products launched by one company. Answer only "yes" or "no".`,
 	OpWriteUp: `You write the Write-up of a Story: one news event reported by several articles from different sources. Tell the reader what happened, drawn only from the articles given. Write in English, whatever language the articles are in. Each article has a ref like A1; cite the refs every claim comes from. Return only JSON:
 {"summary":[[{"text":"one or two sentences","cites":["A1"]}]],"highlights":[{"title":"a short title","text":"one or two sentences","cites":["A2"]}],"quote":{"text":"copied word for word from the article","speaker":"who said it","article":"A1"},"perspectives":[{"text":"how one source sees or frames the event","cites":["A1"]}],"timeline":[{"date":"YYYY-MM-DD","text":"what happened then","cites":["A2"]}],"images":["I1"]}

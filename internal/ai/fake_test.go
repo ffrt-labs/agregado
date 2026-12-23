@@ -13,6 +13,7 @@ import (
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/domain"
+	"github.com/felipeafreitas/agregado/internal/happenings"
 	"github.com/felipeafreitas/agregado/internal/stories"
 	"github.com/felipeafreitas/agregado/internal/writeups"
 )
@@ -110,6 +111,14 @@ func TestTheFakeServesEveryChatOperationOffline(t *testing.T) {
 		listings.Entries[0].DateText != "Lantern walk" || !slices.Equal(listings.Entries[0].Dates, []string{"2026-12-17"}) ||
 		listings.Period != (ListingsPeriod{Start: "2026-12-17", End: "2026-12-23"}) {
 		t.Errorf("listings_extract = %+v, %v; want one entry per link, on successive days from publication", listings, err)
+	}
+
+	walk := func(title string) happenings.Happening { return happenings.Happening{Title: title, Venue: "The gate"} }
+	if same, err := p.SameHappening(ctx, happenings.Stored{Happening: walk("Lantern walk")}, walk("Lantern walk")); err != nil || !same {
+		t.Errorf("happening_match on one walk = %v, %v; want yes", same, err)
+	}
+	if same, err := p.SameHappening(ctx, happenings.Stored{Happening: walk("Lantern walk")}, walk("Print fair")); err != nil || same {
+		t.Errorf("happening_match on a walk and a fair = %v, %v; want no", same, err)
 	}
 
 	in := writeups.Input{Articles: []writeups.InputArticle{

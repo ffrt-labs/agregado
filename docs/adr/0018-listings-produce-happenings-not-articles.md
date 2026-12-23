@@ -68,3 +68,22 @@ else.** Terms are in `CONTEXT.md`.
   Happening links to, is the authority.
 - Following an entry's link once, to store the organiser's address without the
   newsletter's tracking redirect, registers as a click with the newsletter.
+
+## Amendment, 2026-12-23: how a match is made and what it changes
+
+Built in #290. ADR-0014's pairwise "yes" chained different events together, so:
+
+- The judge (`happening_match`) reads the whole stored Happening, with every
+  headline it was announced under, names both before answering, and answers
+  "no" when it cannot tell.
+- An issue lists a thing once: its entries are never compared with each other,
+  and a stored Happening is matched by at most one of them.
+- An entry with no venue has no candidates, and a "date unclear" one neither.
+- **A match widens the stored dates to those of both.** An issue that gives no
+  end is read as running to the end of its own period, so taking the newest
+  dates would cut a run short; taking the first would miss an extension. The
+  cost is that a run that closes early stays until its first end, which the
+  organiser's page has to say.
+- The stored title, link and time stay; a match only fills in what is missing.
+- Whatever fails keeps both, and nothing merges them later: a duplicate is
+  better than a lost Happening.

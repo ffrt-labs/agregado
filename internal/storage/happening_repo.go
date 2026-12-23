@@ -17,9 +17,32 @@ type HappeningRepo struct{ db *DB }
 
 func NewHappeningRepo(db *DB) *HappeningRepo { return &HappeningRepo{db: db} }
 
+// Overlapping are the stored Happenings on at some time from from to until,
+// the oldest first, each with its headlines in the order they arrived.
+func (r *HappeningRepo) Overlapping(ctx context.Context, from, until time.Time) ([]happenings.Stored, error) {
+	rows, err := r.db.pool.Query(ctx, `
+		SELECT h.id, h.title, h.description, h.venue, h.district, COALESCE(h.url, ''), h.starts_on, h.ends_on, h.days,
+		       COALESCE(to_char(h.start_time, 'HH24:MI'), ''),
+		       ARRAY(SELECT a.headline FROM happening_announcements a JOIN article_index i ON i.id = a.issue_id
+		             WHERE a.happening_id = h.id AND a.headline <> ''
+		             GROUP BY a.headline ORDER BY MIN(i.created_at), a.headline)
+		FROM happenings h
+		WHERE h.ends_on >= $1::date AND h.starts_on <= $2::date
+		ORDER BY h.created_at, h.id`, from, until)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (happenings.Stored, error) {
+		var h happenings.Stored
+		err := row.Scan(&h.ID, &h.Title, &h.Description, &h.Venue, &h.District, &h.URL, &h.When.Start, &h.When.End, &h.When.Days, &h.Time, &h.Headlines)
+		return h, err
+	})
+}
+
 // SaveHappenings stores the Happenings a Listings issue announced and
-// completes the issue in one transaction. An issue no longer being processed
-// is refused, so none is ever stored twice.
+// completes the issue in one transaction. One with an ID is stored already:
+// it is updated, and the issue's announcement added to it. An issue no longer
+// being processed is refused, so none is ever stored twice.
 func (r *HappeningRepo) SaveHappenings(ctx context.Context, issueID string, found []happenings.Happening) error {
 	return pgx.BeginFunc(ctx, r.db.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
@@ -37,19 +60,28 @@ func (r *HappeningRepo) SaveHappenings(ctx context.Context, issueID string, foun
 			if !h.When.Unclear() {
 				starts, ends = &h.When.Start, &h.When.End
 			}
-			var id string
-			err := tx.QueryRow(ctx, `
-				INSERT INTO happenings (title, description, venue, district, url, starts_on, ends_on, days, start_time)
-				VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6::date, $7::date, $8::date[], NULLIF($9, '')::time)
-				RETURNING id`,
-				h.Title, h.Description, h.Venue, h.District, h.URL, starts, ends, h.When.Days, h.Time).Scan(&id)
+			id := h.ID
+			values := []any{h.Title, h.Description, h.Venue, h.District, h.URL, starts, ends, h.When.Days, h.Time}
+			if id == "" {
+				err = tx.QueryRow(ctx, `
+					INSERT INTO happenings (title, description, venue, district, url, starts_on, ends_on, days, start_time)
+					VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6::date, $7::date, $8::date[], NULLIF($9, '')::time)
+					RETURNING id`, values...).Scan(&id)
+			} else {
+				err = tx.QueryRow(ctx, `
+					UPDATE happenings
+					SET title = $1, description = $2, venue = $3, district = $4, url = NULLIF($5, ''),
+					    starts_on = $6::date, ends_on = $7::date, days = $8::date[], start_time = NULLIF($9, '')::time
+					WHERE id = $10
+					RETURNING id`, append(values, id)...).Scan(&id)
+			}
 			if err != nil {
 				return fmt.Errorf("happening %q: %w", h.Title, err)
 			}
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO happening_announcements (issue_id, position, happening_id, headline, date_text, url, period_start, period_end)
 				VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7::date, $8::date)`,
-				issueID, i+1, id, h.Announced.Headline, h.Announced.DateText, h.URL, h.Announced.Period.Start, h.Announced.Period.End); err != nil {
+				issueID, i+1, id, h.Announced.Headline, h.Announced.DateText, h.Announced.URL, h.Announced.Period.Start, h.Announced.Period.End); err != nil {
 				return fmt.Errorf("announce happening %q: %w", h.Title, err)
 			}
 		}

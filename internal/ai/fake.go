@@ -26,7 +26,8 @@ type fake struct{}
 const fakeDimensions = 256
 
 // fakeSimilar is the token overlap (Jaccard) above which the fake judges
-// two reports one event, or one Story a continuation of another.
+// two reports one event, one Story a continuation of another, or two
+// Listings entries one Happening.
 const fakeSimilar = 0.5
 
 func (fake) chat(_ context.Context, _ string, call Call, req ChatRequest) (string, usage, error) {
@@ -50,6 +51,8 @@ func (fake) chat(_ context.Context, _ string, call Call, req ChatRequest) (strin
 		return fakeRoundup(v["content"])
 	case OpListingsExtract:
 		return fakeListings(v["published"], v["content"])
+	case OpHappeningMatch:
+		return fmt.Sprintf(`{"stored":"fake","new":"fake","same":%t}`, similar(field(v["stored"], "Title: "), field(v["new"], "Title: "))), usage{}, nil
 	case OpWriteUp:
 		return fakeWriteUp(v["articles"])
 	case OpSummarize:

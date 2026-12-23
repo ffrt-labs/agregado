@@ -18,6 +18,9 @@ func runFrom(title, from, until string) Listed {
 	return Listed{Happening: Happening{Title: title, When: When{Start: date(from), End: date(until)}}}
 }
 
+func noStart(h Listed) Listed { h.When.NoStart = true; return h }
+func noEnd(h Listed) Listed   { h.When.NoEnd = true; return h }
+
 func unclearUntil(title, end string) Listed {
 	return Listed{Happening: Happening{Title: title, Announced: Announcement{Period: Period{Start: date("2026-12-18"), End: date(end)}}}}
 }
@@ -58,6 +61,9 @@ func TestComingUpGroupsWhatIsAhead(t *testing.T) {
 		"runs still going once each, the one ending soonest first": {noon,
 			[]Listed{runFrom("Long", "2026-11-01", "2027-02-01"), runFrom("Short", "2026-12-10", "2026-12-23"), runFrom("Opens today", "2026-12-19", "2027-01-03")},
 			[]string{"running", "Short", "Opens today", "Long"}},
+		"runs with no end given are last, and go when their last listed day is over": {noon,
+			[]Listed{noEnd(runFrom("Open B", "2026-11-05", "2026-12-20")), noEnd(runFrom("Open A", "2026-11-05", "2026-12-27")), noEnd(runFrom("Lapsed", "2026-11-05", "2026-12-18")), runFrom("Long", "2026-11-01", "2027-02-01")},
+			[]string{"running", "Long", "Open A", "Open B"}},
 		"a run not open yet is under its opening day": {noon,
 			[]Listed{runFrom("Ice rink", "2026-12-21", "2027-01-10"), datedOn("Concert", "20:00", "2026-12-21")},
 			[]string{"2026-12-21", "Ice rink", "Concert"}},

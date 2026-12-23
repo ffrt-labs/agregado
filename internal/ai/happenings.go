@@ -40,16 +40,27 @@ func (p *CloudflareProvider) SameHappening(ctx context.Context, stored happening
 }
 
 func describeHappening(h happenings.Happening, headlines []string) string {
-	when := h.When.Start.Format(time.DateOnly) + " to " + h.When.End.Format(time.DateOnly)
-	if !h.When.Run() {
+	first, last := h.When.Start.Format(time.DateOnly), h.When.End.Format(time.DateOnly)
+	at := ""
+	if h.Time != "" {
+		at = " at " + h.Time
+	}
+	var when string
+	switch {
+	case !h.When.Run():
 		days := make([]string, len(h.When.Days))
 		for i, d := range h.When.Days {
 			days[i] = d.Format(time.DateOnly)
 		}
-		when = strings.Join(days, ", ")
-	}
-	if h.Time != "" {
-		when += " at " + h.Time
+		when = strings.Join(days, ", ") + at
+	case h.When.NoStart && h.When.NoEnd:
+		when = "on since " + first + " or earlier" + at + ", no opening or end date given"
+	case h.When.NoStart:
+		when = "until " + last + at + ", no opening date given"
+	case h.When.NoEnd:
+		when = "from " + first + at + ", no end date given"
+	default:
+		when = first + " to " + last + at
 	}
 	return fmt.Sprintf("Title: %s\nOriginal headline: %s\nDescription: %s\nWhen: %s\nVenue: %s",
 		h.Title, strings.Join(headlines, "; "), h.Description, when, h.Venue)

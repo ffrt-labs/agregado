@@ -135,3 +135,46 @@ func TestAMatchKeepsTheStoredHappeningAndWidensItsDates(t *testing.T) {
 		t.Errorf("time = %q, want the stored one", got.Time)
 	}
 }
+
+// What an issue leaves unsaid is no evidence against what another says. Each
+// case is the words of two issues, a week apart, about one thing.
+func TestAMatchPrefersStatedDatesToAssumedOnes(t *testing.T) {
+	next := Period{Start: date("2026-12-25"), End: date("2026-12-27")}
+	read := func(period Period, c Claim) When {
+		t.Helper()
+		w, err := Check(c, c.Quote, period)
+		if err != nil {
+			t.Fatalf("Check(%q): %v", c.Quote, err)
+		}
+		return w
+	}
+	from19 := read(weekend, Claim{Quote: "19.12. - 3.1.27", From: "2026-12-19", Until: "2027-01-03"})
+	from18 := read(weekend, Claim{Quote: "18. bis 31. Dezember", From: "2026-12-18", Until: "2026-12-31"})
+	until := read(weekend, Claim{Quote: "bis 3.1.27", Until: "2027-01-03"})
+	weekdays := read(weekend, Claim{Quote: "Fr, Sa, So - bis 3.1.27", From: "2026-12-18", Until: "2027-01-03"})
+	thisWeekend := read(weekend, Claim{Quote: "noch bis So", Until: "2026-12-20"})
+	since := read(weekend, Claim{Quote: "seit 5. November, täglich", From: "2026-11-05"})
+	sinceAgain := read(next, Claim{Quote: "seit 5. November, täglich", From: "2026-11-05"})
+	opened := read(weekend, Claim{Quote: "ab 18.12.", From: "2026-12-18"})
+	sunday := read(weekend, Claim{Quote: "So 16 Uhr", Dates: []string{"2026-12-20"}})
+	for name, tt := range map[string]struct {
+		a, b When
+		want string
+	}{
+		"no start does not move an opening":               {from19, until, "2026-12-19..2027-01-03"},
+		"weekdays it is on do not either":                 {from19, weekdays, "2026-12-19..2027-01-03"},
+		"nor do days counted from the issue's period":     {from19, thisWeekend, "2026-12-19..2027-01-03"},
+		"a stated earlier opening does":                   {from19, from18, "2026-12-18..2027-01-03"},
+		"of two with no end the later listing holds":      {since, sinceAgain, "2026-11-05..2026-12-27?"},
+		"a stated end is adopted":                         {since, until, "2026-11-05..2027-01-03"},
+		"a stated end is adopted when it is a short stay": {sinceAgain, thisWeekend, "2026-11-05..2026-12-20"},
+		"an end that leaves three days makes it dated":    {opened, thisWeekend, "2026-12-18 2026-12-19 2026-12-20"},
+		"a day it is on is not its end":                   {since, sunday, "2026-11-05..2026-12-20?"},
+	} {
+		for _, w := range [][2]When{{tt.a, tt.b}, {tt.b, tt.a}} {
+			if got := show(Merge(Stored{Happening: Happening{When: w[0]}}, Happening{When: w[1]}).When); got != tt.want {
+				t.Errorf("%s: %s and %s = %s, want %s", name, show(w[0]), show(w[1]), got, tt.want)
+			}
+		}
+	}
+}

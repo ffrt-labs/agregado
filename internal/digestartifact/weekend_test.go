@@ -22,7 +22,7 @@ type fakeListings struct {
 	happeningReads int
 }
 
-func (f *fakeListings) ComingUp(context.Context) ([]happenings.Listed, error) {
+func (f *fakeListings) Stored(context.Context) ([]happenings.Listed, error) {
 	f.happeningReads++
 	return f.stored, f.err
 }
@@ -94,8 +94,10 @@ func TestTheWeekendBlockSaysWhatWhenAndWhere(t *testing.T) {
 	linked := onDays("Punk & <Jazz>", "20:00", "SO36", 18)
 	linked.URL = "https://so36.example/jazz"
 	unclear := happenings.Listed{Happening: happenings.Happening{Title: "Some day", Announced: happenings.Announcement{Period: happenings.Period{Start: dec(18), End: dec(20)}}}}
+	noEnd, noStart := aRun("Toys", "", 1, 20), aRun("Ending", "Ufer", 18, 20)
+	noEnd.When.NoEnd, noStart.When.NoStart = true, true
 	a := weekendDigest(t, &fakeListings{day: time.Friday, stored: []happenings.Listed{
-		unclear, linked, onDays("Fair", "11:00", "Arena", 18, 19, 20), onDays("Film", "", "", 17, 19, 20),
+		noEnd, noStart, aRun("Rink", "Eisstadion", 18, 31), unclear, linked, onDays("Fair", "11:00", "Arena", 18, 19, 20), onDays("Film", "", "", 17, 19, 20),
 		aRun("Klimt", "Neue Nationalgalerie", 1, 20), aRun("Lights", "Zoo", 19, 31), aRun("Too long", "", 1, 21),
 	}}, dec(18))
 
@@ -103,8 +105,8 @@ func TestTheWeekendBlockSaysWhatWhenAndWhere(t *testing.T) {
 	at := -1
 	for _, want := range []string{
 		"The weekend Fri, Dec 18 to Sun, Dec 20",
-		"Fair · Fri to Sun, 11:00 · Arena", "Punk & <Jazz> · Fri, 20:00 · SO36",
-		"Film · Sat and Sun", "Lights · Opens Sat · Zoo", "Klimt · Until Sun, Dec 20 · Neue Nationalgalerie",
+		"Rink · Opens Fri · Eisstadion", "Fair · Fri to Sun, 11:00 · Arena", "Punk & <Jazz> · Fri, 20:00 · SO36",
+		"Film · Sat and Sun", "Lights · Opens Sat · Zoo", "Ending · Until Sun, Dec 20 · Ufer", "Klimt · Until Sun, Dec 20 · Neue Nationalgalerie",
 		"See everything in Coming Up",
 	} {
 		i := strings.Index(seen, want)
@@ -119,7 +121,7 @@ func TestTheWeekendBlockSaysWhatWhenAndWhere(t *testing.T) {
 	at = -1
 	for _, want := range []string{
 		"— The weekend · Fri, Dec 18 to Sun, Dec 20",
-		"\n- Fair · Fri to Sun, 11:00 · Arena\n", "\n- Punk & <Jazz> · Fri, 20:00 · SO36\n",
+		"\n- Rink · Opens Fri · Eisstadion\n", "\n- Fair · Fri to Sun, 11:00 · Arena\n", "\n- Punk & <Jazz> · Fri, 20:00 · SO36\n",
 		"\n- Film · Sat and Sun\n", "\n- Lights · Opens Sat · Zoo\n", "\n- Klimt · Until Sun, Dec 20 · Neue Nationalgalerie\n",
 		"See everything in Coming Up: " + comingUpLink,
 	} {
@@ -129,7 +131,7 @@ func TestTheWeekendBlockSaysWhatWhenAndWhere(t *testing.T) {
 		}
 		at = i
 	}
-	for _, not := range []string{"Some day", "Too long"} {
+	for _, not := range []string{"Some day", "Too long", "Toys"} {
 		if strings.Contains(a.HTML+a.Text, not) {
 			t.Errorf("the block names %q", not)
 		}

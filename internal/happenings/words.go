@@ -17,12 +17,14 @@ func (s weekdaySet) has(d time.Weekday) bool { return s&(1<<d) != 0 }
 func (s *weekdaySet) add(d time.Weekday) { *s |= 1 << d }
 
 // namedDate is a date as the words spell it out: a day and month, a year
-// (0 when left out) and the weekdays beside it.
+// (0 when left out), the weekdays beside it, and whether it is given as an
+// opening ("ab 27.12.").
 type namedDate struct {
 	day      int
 	month    time.Month
 	year     int
 	weekdays weekdaySet
+	opening  bool
 }
 
 func (n namedDate) is(d time.Time) bool {
@@ -51,10 +53,13 @@ func (n namedDate) String() string {
 // or English.
 type words struct {
 	dates []namedDate
+	// bareDays are the days that share the month of the date after them, as
+	// the 18 of "18.-20.12." or "18. bis 23. Dezember".
+	bareDays []int
 	// all are every weekday named. Of those not beside a date, opening are
-	// the days it is on ("Fr, Sa, So - bis 3.1."), and last is the day it
-	// ends ("bis So").
-	all, opening, last weekdaySet
+	// the days it is on ("Fr, Sa, So - bis 3.1."), first is the day it opens
+	// ("ab Sa"), and last is the day it ends ("bis So").
+	all, opening, first, last weekdaySet
 	// maybeDate marks digits that could be a date ("Sa 20.12").
 	maybeDate bool
 }
@@ -64,6 +69,19 @@ func (w words) onlyWeekdays() bool { return w.all != 0 && len(w.dates) == 0 && !
 
 // loose are the weekdays not beside a date.
 func (w words) loose() weekdaySet { return w.opening | w.last }
+
+// opensFrom reports whether the words give d as an opening ("ab 27.12.") and
+// name no other date.
+func (w words) opensFrom(d time.Time) bool {
+	return len(w.dates) == 1 && w.dates[0].opening && w.dates[0].is(d)
+}
+
+// opensOn reports whether the words say it opens on d, the first day claimed.
+// Weekdays it is on do not: "Fr, Sa, So - bis 3.1." may have opened long ago.
+func (w words) opensOn(d time.Time) bool {
+	return w.first.has(d.Weekday()) || slices.Contains(w.bareDays, d.Day()) ||
+		slices.ContainsFunc(w.dates, func(n namedDate) bool { return n.is(d) })
+}
 
 const monthNames = `jan(?:uary|uar)?|feb(?:ruary|ruar)?|mar(?:ch)?|märz?|maerz|apr(?:il)?|may|mai|june?|juni|july?|juli|` +
 	`aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?|dez(?:ember)?`
@@ -86,11 +104,17 @@ var (
 	// days it is on.
 	closedRe = regexp.MustCompile(`(?i)außer|ausser|geschlossen|ruhetag|except|closed`)
 
+	// dailyRe marks a weekday beside it as one with other hours ("täglich
+	// 10-18 Uhr, Do bis 20 Uhr"), not as the day it is on.
+	dailyRe = regexp.MustCompile(`(?i)täglich|\bdaily\b|\bevery day\b|\bjeden tag\b`)
+
+	bareDaysRe  = regexp.MustCompile(`(?i)(?:\b\d{1,2}(?:\.|st|nd|rd|th)?\s*(?:-|,|/|\+|&|bis|to|until|und|and)\s*)+(?:zum\s+)?$`)
+	numberRe    = regexp.MustCompile(`\d+`)
 	listedRe    = regexp.MustCompile(`(?i)^[\s,/+&]*(?:und|and|oder|or|u\.)?\s*$`)
 	throughRe   = regexp.MustCompile(`(?i)^\s*(?:-|bis|to|through|till|until)\s*$`)
 	besideRe    = regexp.MustCompile(`(?i)^[\s,]*(?:(?:den|der|dem|the|am|on)\s+)?(?:the\s+)?$`)
 	untilRe     = regexp.MustCompile(`(?i)\b(?:bis|until|till|through|to)\s+(?:einschließlich\s+|zum\s+)?$`)
-	fromRe      = regexp.MustCompile(`(?i)\b(?:ab|from|since|seit|starting)\s+$`)
+	fromRe      = regexp.MustCompile(`(?i)\b(?:ab|from|since|seit|starting)\s+(?:(?:dem|den|the)\s+)?$`)
 	parenRe     = regexp.MustCompile(`^\s*\(\s*$`)
 	weekdayKeys = map[string]time.Weekday{
 		"mo": time.Monday, "di": time.Tuesday, "tu": time.Tuesday, "mi": time.Wednesday, "we": time.Wednesday,
@@ -132,12 +156,20 @@ func readWords(quote string) words {
 		if tokens[i].date == nil {
 			continue
 		}
+		start := tokens[i].start
 		if i > 0 && tokens[i-1].date == nil && besideRe.MatchString(quote[tokens[i-1].end:tokens[i].start]) {
 			tokens[i].date.weekdays, used[i-1] = tokens[i-1].weekdays, true
+			start = tokens[i-1].start
 		} else if i+1 < len(tokens) && tokens[i+1].date == nil && parenRe.MatchString(quote[tokens[i].end:tokens[i+1].start]) {
 			tokens[i].date.weekdays, used[i+1] = tokens[i+1].weekdays, true
 		}
+		tokens[i].date.opening = fromRe.MatchString(quote[:start])
+		for _, n := range numberRe.FindAllString(bareDaysRe.FindString(quote[:tokens[i].start]), -1) {
+			day, _ := strconv.Atoi(n)
+			out.bareDays = append(out.bareDays, day)
+		}
 	}
+	daily := dailyRe.MatchString(quote)
 	for i, t := range tokens {
 		if t.date != nil {
 			out.dates = append(out.dates, *t.date)
@@ -145,9 +177,12 @@ func readWords(quote string) words {
 		}
 		out.all |= t.weekdays
 		switch before := quote[:t.start]; {
-		case used[i], fromRe.MatchString(before):
+		case used[i]:
+		case fromRe.MatchString(before):
+			out.first |= t.weekdays
 		case untilRe.MatchString(before):
 			out.last |= t.weekdays
+		case daily:
 		default:
 			out.opening |= t.weekdays
 		}

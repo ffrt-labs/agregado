@@ -50,8 +50,10 @@ func Candidates(entry Happening, stored []Stored) []Stored {
 
 // Merge is the stored Happening once entry, confirmed to be the same, has
 // announced it too. It keeps what is stored and fills in what is missing.
-// Its dates are those of both: an issue that gives no end, or an earlier
-// one, never shortens a run, and one that names a later end extends it.
+// Its dates are those of both: a stated opening or end takes the place of one
+// the other issue does not state, an issue that gives no end, or an earlier
+// one, never shortens a run with a stated end, and one that names a later end
+// extends it.
 func Merge(stored Stored, entry Happening) Happening {
 	h := stored.Happening
 	h.Description = cmp.Or(h.Description, entry.Description)
@@ -82,21 +84,39 @@ func (w When) overlaps(o When) bool {
 	})
 }
 
-// and is every day of w and of o.
+// and is every day of w and of o. What only one of them states, when it opens
+// or that it ends, is that one's: the other's is a guess from its issue's
+// period.
 func (w When) and(o When) When {
-	if w.Run() || o.Run() {
-		first, last := w.Start, w.End
-		if o.Start.Before(first) {
-			first = o.Start
-		}
-		if o.End.After(last) {
-			last = o.End
-		}
-		return When{Start: first, End: last}
+	start, noStart := w.Start, w.NoStart && o.NoStart
+	if (w.NoStart && !o.NoStart) || (w.NoStart == o.NoStart && o.Start.Before(start)) {
+		start = o.Start
 	}
 	days := slices.Concat(w.Days, o.Days)
+	days = slices.DeleteFunc(days, func(d time.Time) bool { return d.Before(start) })
 	slices.SortFunc(days, time.Time.Compare)
-	return on(slices.Compact(days))
+	days = slices.Compact(days)
+	if !w.Run() && !o.Run() {
+		both := on(days)
+		both.NoStart = noStart
+		both.NoEnd = w.NoEnd && o.NoEnd && !both.Run()
+		return both
+	}
+
+	end, noEnd := w.End, w.NoEnd && o.NoEnd
+	if (w.NoEnd && !o.NoEnd) || (w.NoEnd == o.NoEnd && o.End.After(end)) {
+		end = o.End
+	}
+	if n := len(days); n > 0 {
+		end = later(end, days[n-1]) // it is on that day, whatever its end
+	}
+	both := When{Start: start, End: end, NoStart: noStart, NoEnd: noEnd}
+	if !noEnd && end.Before(start.AddDate(0, 0, MaxDays)) {
+		for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
+			both.Days = append(both.Days, d)
+		}
+	}
+	return both
 }
 
 // venue is a venue as written, as the names it gives: "Großer Saal,

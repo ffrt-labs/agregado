@@ -14,8 +14,9 @@ type Listed struct {
 }
 
 // Over reports whether the Happening is behind day, a day as Day gives it.
-// Happenings have no end time, so each lasts to the end of its last day; one
-// date unclear, to the end of its issue's period.
+// Happenings have no end time, so each lasts to the end of its last day; a run
+// with no stated end, to the last day it is listed; one date unclear, to the
+// end of its issue's period.
 func (h Happening) Over(day time.Time) bool {
 	if h.When.Unclear() {
 		return h.Announced.Period.End.Before(day)
@@ -49,7 +50,8 @@ type Upcoming struct {
 	// Days hold the dated Happenings by the next day they are on, and the
 	// runs not open yet by their opening day.
 	Days []UpcomingDay
-	// Running are the runs open now, the one ending soonest first.
+	// Running are the runs open now, the one ending soonest first, those with
+	// no stated end last.
 	Running []Listed
 	// Unclear are those whose date is unclear, the one whose issue's period
 	// ends soonest first.
@@ -97,7 +99,16 @@ func byTime(a, b Listed) int {
 	return cmp.Or(cmp.Compare(a.Time, b.Time), cmp.Compare(a.Title, b.Title))
 }
 
-// byEnd orders runs, the one ending soonest first.
+// byEnd orders runs, the one ending soonest first, those with no stated end
+// last.
 func byEnd(a, b Listed) int {
+	switch {
+	case a.When.NoEnd && b.When.NoEnd:
+		return cmp.Compare(a.Title, b.Title)
+	case a.When.NoEnd:
+		return 1
+	case b.When.NoEnd:
+		return -1
+	}
 	return cmp.Or(a.When.End.Compare(b.When.End), cmp.Compare(a.Title, b.Title))
 }

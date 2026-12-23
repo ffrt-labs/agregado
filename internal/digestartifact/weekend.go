@@ -13,7 +13,7 @@ import (
 // Happenings reads every stored Happening; which of them the weekend block
 // names is happenings.WeekendAfter's to say.
 type Happenings interface {
-	ComingUp(ctx context.Context) ([]happenings.Listed, error)
+	Stored(ctx context.Context) ([]happenings.Listed, error)
 }
 
 // WeekendSettings keeps the day whose Digest carries the weekend block.
@@ -54,7 +54,7 @@ func (s *Service) weekend(ctx context.Context, day time.Time) *WeekendBlock {
 	if day.Weekday() != set {
 		return nil
 	}
-	stored, err := s.happenings.ComingUp(ctx)
+	stored, err := s.happenings.Stored(ctx)
 	if err != nil {
 		return failed("read the Happenings", err)
 	}
@@ -95,22 +95,18 @@ func newWeekendView(b *WeekendBlock) *weekendView {
 // Sun", "Opens Sat" or, for a run already open, "Until Sun, Dec 20". That one
 // leaves the time out, which would read as when it closes.
 func weekendWhen(h happenings.Happening, w happenings.Weekend) string {
-	var when string
+	var days []string
+	for _, d := range w.On(h.When) {
+		days = append(days, d.Format("Mon"))
+	}
+	if h.When.Run() && len(days) == 0 {
+		return "Until " + h.When.End.Format("Mon, Jan 2")
+	}
+	when := strings.Join(days, " and ")
 	if h.When.Run() {
-		if h.When.Start.Before(w.Friday) {
-			return "Until " + h.When.End.Format("Mon, Jan 2")
-		}
-		when = "Opens " + h.When.Start.Format("Mon")
-	} else {
-		var days []string
-		for _, d := range h.When.Days {
-			if !d.Before(w.Friday) && !d.After(w.Sunday) {
-				days = append(days, d.Format("Mon"))
-			}
-		}
-		if when = strings.Join(days, " and "); len(days) == 3 {
-			when = fmt.Sprintf("%s to %s", days[0], days[2])
-		}
+		when = "Opens " + when
+	} else if len(days) == 3 {
+		when = fmt.Sprintf("%s to %s", days[0], days[2])
 	}
 	if h.Time != "" {
 		when += ", " + h.Time

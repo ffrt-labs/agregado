@@ -18,13 +18,18 @@ func date(s string) time.Time {
 	return d
 }
 
-// show is a When as text: its days, "start..end" for a run, "" when unclear.
+// show is a When as text: its days, "start..end" for a run, with "?" when no
+// end is stated, "" when unclear.
 func show(w When) string {
 	if w.Unclear() {
 		return ""
 	}
 	if w.Run() {
-		return w.Start.Format(time.DateOnly) + ".." + w.End.Format(time.DateOnly)
+		s := w.Start.Format(time.DateOnly) + ".." + w.End.Format(time.DateOnly)
+		if w.NoEnd {
+			s += "?"
+		}
+		return s
 	}
 	var days []string
 	for _, d := range w.Days {
@@ -62,7 +67,18 @@ func TestCheckDates(t *testing.T) {
 		{name: "a time is not a date", quote: "So 20.10 Uhr", dates: d("2026-12-20"), want: "2026-12-20"},
 		{name: "a run until a weekday", quote: "noch bis So", until: "2026-12-20", want: "2026-12-18 2026-12-19 2026-12-20"},
 		{name: "closing days are not opening days", quote: "täglich außer Mo, bis 3.1.27", from: "2026-12-18", until: "2027-01-03", want: "2026-12-18..2027-01-03"},
-		{name: "an opening with no end is its first day", quote: "ab 5.1.27", from: "2027-01-05", want: "2027-01-05"},
+		{name: "weekdays until a date are their days", quote: "So bis 27.12.", from: "2026-12-20", until: "2026-12-27", want: "2026-12-20 2026-12-27"},
+		{name: "three weekdays until a date are still dated", quote: "So bis 3.1.27", until: "2027-01-03", want: "2026-12-20 2026-12-27 2027-01-03"},
+		{name: "a fourth weekday until a date makes a run", quote: "So bis 10.1.27", from: "2026-12-20", until: "2027-01-10", want: "2026-12-20..2027-01-10"},
+		{name: "longer hours on a weekday are not its only day", quote: "täglich 10-18 Uhr, Sa bis 20 Uhr, bis 3.1.27", from: "2026-12-18", until: "2027-01-03", want: "2026-12-18..2027-01-03"},
+
+		// No end stated: a run listed to the later of the period's end and
+		// six days after its opening.
+		{name: "a run already going with no end", quote: "seit 5. November, täglich", from: "2026-11-05", want: "2026-11-05..2026-12-20?"},
+		{name: "an opening with no end", quote: "ab 27.12.", from: "2026-12-27", want: "2026-12-27..2027-01-02?"},
+		{name: "an opening given as its only day", quote: "ab So, 27.12.", dates: d("2026-12-27"), want: "2026-12-27..2027-01-02?"},
+		{name: "an opening on a weekday with no end", quote: "ab Sa", from: "2026-12-19", want: "2026-12-19..2026-12-25?"},
+		{name: "an end the words give and the claim lacks", quote: "ab 27.12. bis 1.1.27", from: "2026-12-27"},
 		{name: "dates partly over", quote: "12.12. und 19.12.", dates: d("2026-12-12", "2026-12-19"), want: "2026-12-12 2026-12-19"},
 
 		// Weekdays with no end date count only for the issue's period.

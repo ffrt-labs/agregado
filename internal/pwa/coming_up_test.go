@@ -15,7 +15,7 @@ import (
 
 type fakeHappenings []happenings.Listed
 
-func (f fakeHappenings) ComingUp(context.Context) ([]happenings.Listed, error) { return f, nil }
+func (f fakeHappenings) Stored(context.Context) ([]happenings.Listed, error) { return f, nil }
 
 // on is the When of a dated Happening's days, "2006-01-02".
 func on(days ...string) happenings.When {
@@ -50,6 +50,25 @@ func inOrder(t *testing.T, body string, want ...string) {
 			t.Fatalf("page has no %q after %q:\n%s", w, text[:at], text[at:])
 		}
 		at += i + len(w)
+	}
+}
+
+// A run whose issue gives no end says so, and shows no date as its end.
+func TestARunWithNoEndGivenSaysSo(t *testing.T) {
+	f := comingUpFixture()
+	going, opening := run("2026-11-05", "2026-12-20"), run("2026-12-21", "2026-12-27")
+	going.NoEnd, opening.NoEnd = true, true
+	f.happenings = append(fakeHappenings{
+		{Happening: happenings.Happening{Title: "Toy museum", When: going}},
+		{Happening: happenings.Happening{Title: "Curling", When: opening}},
+	}, f.happenings...)
+	body := f.serve(get("/coming-up")).Body.String()
+	inOrder(t, body, "Monday, December 21", "No end date given", "Curling", "Mon, Dec 21 to Wed, Dec 30", "Ice rink",
+		"Still running", "Until Sun, Jan 3, 2027", "Lantern garden", "No end date given", "Toy museum", "Date unclear")
+	for _, invented := range []string{"Dec 27<", "Until Sun, Dec 20"} {
+		if strings.Contains(body[strings.Index(body, "Still running"):], invented) {
+			t.Errorf("the page has the invented end %q", invented)
+		}
 	}
 }
 

@@ -81,7 +81,7 @@ func TestARunInConsecutiveIssuesOfOneNewsletterIsStoredOnce(t *testing.T) {
 	}
 
 	// The page goes by the later end: still open once the first issue's is past.
-	listed, err := repo.ComingUp(context.Background())
+	listed, err := repo.Stored(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +91,38 @@ func TestARunInConsecutiveIssuesOfOneNewsletterIsStoredOnce(t *testing.T) {
 	if up := happenings.ComingUp(listed, day(31).AddDate(0, 0, 1)); len(up.Running) != 0 {
 		t.Errorf("after its later end the page still has %+v", up.Running)
 	}
+}
+
+// What an issue leaves unsaid is stored, so a later issue that says it is
+// believed: here an end, then nothing about the opening.
+func TestWhatAnIssueDoesNotSayOfARunIsStoredUntilAnotherDoes(t *testing.T) {
+	ctx := context.Background()
+	db := migratedDB(t)
+	repo := NewHappeningRepo(db)
+	since := runAt("Toys", "Museum am Ostpark", "", day(1), day(20))
+	since.When.NoEnd = true
+	saveMatching(t, repo, issueOf(t, db, "7", "https://bridge.example/p/51"), since)
+	check := func(noEnd bool, end time.Time) {
+		t.Helper()
+		listed, err := repo.Stored(ctx)
+		if err != nil || len(listed) != 1 {
+			t.Fatalf("stored %+v, %v; want one", listed, err)
+		}
+		matching, err := repo.Overlapping(ctx, day(1), day(1))
+		if err != nil || len(matching) != 1 {
+			t.Fatalf("overlapping %+v, %v; want one", matching, err)
+		}
+		for _, w := range []happenings.When{listed[0].When, matching[0].When} {
+			if w.NoStart || w.NoEnd != noEnd || !w.Start.Equal(day(1)) || !w.End.Equal(end) {
+				t.Errorf("stored %+v, want it open since the 1st, listed to %s, no end given = %v", w, end, noEnd)
+			}
+		}
+	}
+	check(true, day(20))
+	until := runAt("Toys", "Museum am Ostpark", "", day(18), day(31))
+	until.When.NoStart = true
+	saveMatching(t, repo, issueOf(t, db, "8", "https://bridge.example/q/9"), until)
+	check(false, day(31))
 }
 
 // A second issue naming more days, or none that can be read, leaves the page
@@ -108,7 +140,7 @@ func TestAHappeningAnnouncedAgainWithOtherDatesIsGroupedByAllOfThem(t *testing.T
 	show.When, show.Time, show.Announced.DateText = happenings.When{}, "", "soon"
 	saveMatching(t, repo, issueOf(t, db, "9", "https://bridge.example/r/3"), show)
 
-	listed, err := repo.ComingUp(context.Background())
+	listed, err := repo.Stored(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +175,7 @@ func TestAHappeningNamesEveryNewsletterThatAnnouncedIt(t *testing.T) {
 		t.Errorf("stored %+v, %v; want the 20th at 20:00", got, err)
 	}
 
-	listed, err := repo.ComingUp(context.Background())
+	listed, err := repo.Stored(context.Background())
 	if err != nil || len(listed) != 1 {
 		t.Fatalf("the page lists %+v, %v; want the show once", listed, err)
 	}

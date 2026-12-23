@@ -12,7 +12,7 @@ import (
 // Happenings reads every stored Happening; which of them are still ahead is
 // happenings.ComingUp's to say.
 type Happenings interface {
-	ComingUp(ctx context.Context) ([]happenings.Listed, error)
+	Stored(ctx context.Context) ([]happenings.Listed, error)
 }
 
 type comingUpView struct {
@@ -37,7 +37,7 @@ type happeningRow struct {
 // Happenings are not judged: no Score or Vote, and following one's link
 // records no Open.
 func (a *App) comingUp(w http.ResponseWriter, r *http.Request) {
-	stored, err := a.Happenings.ComingUp(r.Context())
+	stored, err := a.Happenings.Stored(r.Context())
 	if err != nil {
 		a.fail(w, "load Coming Up", err)
 		return
@@ -62,7 +62,7 @@ func newComingUpView(up happenings.Upcoming, today time.Time) comingUpView {
 		add(longDay(d.Day, today), "", d.Happenings, func(h happenings.Listed) string { return dateRange(h.When, today) })
 	}
 	add("Still running", "Already open, the first to end first", up.Running,
-		func(h happenings.Listed) string { return "Until " + shortDay(h.When.End, today) })
+		func(h happenings.Listed) string { return runEnd(h.When, today) })
 	add("Date unclear", "As the newsletter put it", up.Unclear, func(h happenings.Listed) string {
 		if h.Announced.DateText == "" {
 			return ""
@@ -72,9 +72,21 @@ func newComingUpView(up happenings.Upcoming, today time.Time) comingUpView {
 	return view
 }
 
+// runEnd is when a run ends, as far as its issue says.
+func runEnd(run happenings.When, today time.Time) string {
+	if run.NoEnd {
+		return "No end date given"
+	}
+	return "Until " + shortDay(run.End, today)
+}
+
 // dateRange is a Happening's full dates when it is on more than one day:
-// "Fri, Dec 18 to Sun, Dec 20", or each day when there are gaps.
+// "Fri, Dec 18 to Sun, Dec 20", or each day when there are gaps. A run
+// whose issue leaves out its opening or its end shows only that end.
 func dateRange(when happenings.When, today time.Time) string {
+	if when.Run() && (when.NoStart || when.NoEnd) {
+		return runEnd(when, today)
+	}
 	if when.Start.Equal(when.End) {
 		return ""
 	}

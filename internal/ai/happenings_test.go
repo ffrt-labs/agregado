@@ -43,6 +43,24 @@ func TestSameHappeningReadsTheModelsAnswer(t *testing.T) {
 	}
 }
 
+// An assumed date is not put to the model as one the newsletter gave.
+func TestSameHappeningSaysWhichDatesAreNotGiven(t *testing.T) {
+	stored, entry := storedLanterns, newLanterns
+	stored.When.NoStart = true
+	entry.When = happenings.When{Start: decemberDay(27), End: decemberDay(31), NoEnd: true}
+	run := newRun(t, nil)
+	run.stub.answer = `{"stored":"a","new":"b","same":false}`
+	if _, err := run.provider.SameHappening(context.Background(), stored, entry); err != nil {
+		t.Fatal(err)
+	}
+	_, user := run.stub.messages()
+	for _, part := range []string{"When: until 2026-12-31, no opening date given\n", "When: from 2026-12-27 at 17:00, no end date given\n"} {
+		if !strings.Contains(user, part) {
+			t.Errorf("user message lacks %q: %q", part, user)
+		}
+	}
+}
+
 func TestSameHappeningRejectsAnAnswerWithoutAVerdict(t *testing.T) {
 	for _, answer := range []string{"yes, probably", `{"stored":"a","new":"a"}`} {
 		run := newRun(t, nil)

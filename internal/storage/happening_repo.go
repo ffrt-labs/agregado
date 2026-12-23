@@ -18,12 +18,29 @@ type HappeningRepo struct{ db *DB }
 
 func NewHappeningRepo(db *DB) *HappeningRepo { return &HappeningRepo{db: db} }
 
+// happeningColumns are a Happening h's own columns, for scanHappening.
+const happeningColumns = `h.id, h.title, h.description, h.venue, h.district, COALESCE(h.url, ''),
+	h.starts_on, h.ends_on, h.days, NOT h.start_stated, NOT h.end_stated, COALESCE(to_char(h.start_time, 'HH24:MI'), '')`
+
+// scanHappening reads happeningColumns into h, and the columns after them
+// into rest.
+func scanHappening(row pgx.Row, h *happenings.Happening, rest ...any) error {
+	var starts, ends *time.Time
+	if err := row.Scan(append([]any{&h.ID, &h.Title, &h.Description, &h.Venue, &h.District, &h.URL,
+		&starts, &ends, &h.When.Days, &h.When.NoStart, &h.When.NoEnd, &h.Time}, rest...)...); err != nil {
+		return err
+	}
+	if starts != nil && ends != nil {
+		h.When.Start, h.When.End = *starts, *ends
+	}
+	return nil
+}
+
 // Overlapping are the stored Happenings on at some time from from to until,
 // the oldest first, each with its headlines in the order they arrived.
 func (r *HappeningRepo) Overlapping(ctx context.Context, from, until time.Time) ([]happenings.Stored, error) {
 	rows, err := r.db.pool.Query(ctx, `
-		SELECT h.id, h.title, h.description, h.venue, h.district, COALESCE(h.url, ''), h.starts_on, h.ends_on, h.days,
-		       COALESCE(to_char(h.start_time, 'HH24:MI'), ''),
+		SELECT `+happeningColumns+`,
 		       ARRAY(SELECT a.headline FROM happening_announcements a JOIN article_index i ON i.id = a.issue_id
 		             WHERE a.happening_id = h.id AND a.headline <> ''
 		             GROUP BY a.headline ORDER BY MIN(i.created_at), a.headline)
@@ -35,7 +52,7 @@ func (r *HappeningRepo) Overlapping(ctx context.Context, from, until time.Time) 
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (happenings.Stored, error) {
 		var h happenings.Stored
-		err := row.Scan(&h.ID, &h.Title, &h.Description, &h.Venue, &h.District, &h.URL, &h.When.Start, &h.When.End, &h.When.Days, &h.Time, &h.Headlines)
+		err := scanHappening(row, &h.Happening, &h.Headlines)
 		return h, err
 	})
 }
@@ -62,18 +79,19 @@ func (r *HappeningRepo) SaveHappenings(ctx context.Context, issueID string, foun
 				starts, ends = &h.When.Start, &h.When.End
 			}
 			id := h.ID
-			values := []any{h.Title, h.Description, h.Venue, h.District, h.URL, starts, ends, h.When.Days, h.Time}
+			values := []any{h.Title, h.Description, h.Venue, h.District, h.URL, starts, ends, h.When.Days, h.Time, !h.When.NoStart, !h.When.NoEnd}
 			if id == "" {
 				err = tx.QueryRow(ctx, `
-					INSERT INTO happenings (title, description, venue, district, url, starts_on, ends_on, days, start_time)
-					VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6::date, $7::date, $8::date[], NULLIF($9, '')::time)
+					INSERT INTO happenings (title, description, venue, district, url, starts_on, ends_on, days, start_time, start_stated, end_stated)
+					VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6::date, $7::date, $8::date[], NULLIF($9, '')::time, $10, $11)
 					RETURNING id`, values...).Scan(&id)
 			} else {
 				err = tx.QueryRow(ctx, `
 					UPDATE happenings
 					SET title = $1, description = $2, venue = $3, district = $4, url = NULLIF($5, ''),
-					    starts_on = $6::date, ends_on = $7::date, days = $8::date[], start_time = NULLIF($9, '')::time
-					WHERE id = $10
+					    starts_on = $6::date, ends_on = $7::date, days = $8::date[], start_time = NULLIF($9, '')::time,
+					    start_stated = $10, end_stated = $11
+					WHERE id = $12
 					RETURNING id`, append(values, id)...).Scan(&id)
 			}
 			if err != nil {
@@ -90,14 +108,13 @@ func (r *HappeningRepo) SaveHappenings(ctx context.Context, issueID string, foun
 	})
 }
 
-// ComingUp lists every stored Happening, over or not, by first day and time,
+// Stored lists every stored Happening, over or not, by first day and time,
 // those date unclear last. Each has its newest announcement and the Sources
 // that announced it, the first to do so first. What is still ahead is
 // happenings.ComingUp's to say.
-func (r *HappeningRepo) ComingUp(ctx context.Context) ([]happenings.Listed, error) {
+func (r *HappeningRepo) Stored(ctx context.Context) ([]happenings.Listed, error) {
 	rows, err := r.db.pool.Query(ctx, `
-		SELECT h.id, h.title, h.description, h.venue, h.district, COALESCE(h.url, ''), h.starts_on, h.ends_on, h.days,
-		       COALESCE(to_char(h.start_time, 'HH24:MI'), ''), a.headline, a.date_text, COALESCE(a.url, ''),
+		SELECT `+happeningColumns+`, a.headline, a.date_text, COALESCE(a.url, ''),
 		       a.period_start, a.period_end, s.names
 		FROM happenings h
 		JOIN LATERAL (
@@ -119,21 +136,12 @@ func (r *HappeningRepo) ComingUp(ctx context.Context) ([]happenings.Listed, erro
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []happenings.Listed
-	for rows.Next() {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (happenings.Listed, error) {
 		var h happenings.Listed
-		var starts, ends *time.Time
-		if err := rows.Scan(&h.ID, &h.Title, &h.Description, &h.Venue, &h.District, &h.URL, &starts, &ends, &h.When.Days, &h.Time,
-			&h.Announced.Headline, &h.Announced.DateText, &h.Announced.URL, &h.Announced.Period.Start, &h.Announced.Period.End, &h.Sources); err != nil {
-			return nil, err
-		}
-		if starts != nil && ends != nil {
-			h.When.Start, h.When.End = *starts, *ends
-		}
-		out = append(out, h)
-	}
-	return out, rows.Err()
+		a := &h.Announced
+		err := scanHappening(row, &h.Happening, &a.Headline, &a.DateText, &a.URL, &a.Period.Start, &a.Period.End, &h.Sources)
+		return h, err
+	})
 }
 
 var (

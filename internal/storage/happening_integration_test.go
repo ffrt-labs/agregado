@@ -52,7 +52,7 @@ func TestComingUpListsTheStoredHappeningsByDate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := repo.ComingUp(ctx)
+	got, err := repo.Stored(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestComingUpNamesEachSourceThatAnnouncedAHappeningOnce(t *testing.T) {
 			source, "https://bridge.example/p/next-"+source, i+1)
 	}
 
-	got, err := repo.ComingUp(ctx)
+	got, err := repo.Stored(ctx)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("%d Happenings, %v; want 2", len(got), err)
 	}
@@ -133,7 +133,7 @@ func TestAnIssuesHappeningsAreSavedOnceAndTogether(t *testing.T) {
 	if err := repo.SaveHappenings(ctx, issue.ID, []happenings.Happening{dated("Fine", "", day(20)), broken}); err == nil {
 		t.Fatal("a Happening ending before it starts was stored")
 	}
-	if got, err := repo.ComingUp(ctx); err != nil || len(got) != 0 {
+	if got, err := repo.Stored(ctx); err != nil || len(got) != 0 {
 		t.Errorf("after a failed save, %d Happenings are stored, %v; want none", len(got), err)
 	}
 	if err := repo.SaveHappenings(ctx, issue.ID, []happenings.Happening{dated("Fine", "", day(20))}); err != nil {
@@ -142,7 +142,7 @@ func TestAnIssuesHappeningsAreSavedOnceAndTogether(t *testing.T) {
 	if err := repo.SaveHappenings(ctx, issue.ID, []happenings.Happening{dated("Fine", "", day(20))}); err == nil {
 		t.Error("an issue already read was saved again")
 	}
-	if got, err := repo.ComingUp(ctx); err != nil || len(got) != 1 {
+	if got, err := repo.Stored(ctx); err != nil || len(got) != 1 {
 		t.Errorf("%d Happenings, %v; want 1", len(got), err)
 	}
 }

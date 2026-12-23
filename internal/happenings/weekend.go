@@ -11,13 +11,30 @@ type Weekend struct {
 	Friday, Sunday time.Time
 	// Happenings are at most MaxWeekend, each once: what is on from Friday to
 	// Sunday by day, then the runs ending by that Sunday, the one ending
-	// soonest first. More is how many are left out.
+	// soonest first. A run with no stated end is never one of those. More is how many are left out.
 	Happenings []Listed
 	More       int
 }
 
 // MaxWeekend is the most Happenings a weekend block names.
 const MaxWeekend = 10
+
+// On is the days of the weekend that a Happening is on, or that a run opens;
+// none for a run already open, or whose issue does not say when it opened.
+func (w Weekend) On(when When) []time.Time {
+	days := when.Days
+	if when.Run() && !when.NoStart {
+		days = []time.Time{when.Start}
+	}
+	weekend := Period{Start: w.Friday, End: w.Sunday}
+	var on []time.Time
+	for _, d := range days {
+		if weekend.holds(d) {
+			on = append(on, d)
+		}
+	}
+	return on
+}
 
 // WeekendAfter picks from the stored Happenings those of the first weekend to
 // start on day or after it: from a Saturday or Sunday it is the next one.
@@ -36,9 +53,9 @@ func WeekendAfter(stored []Listed, day time.Time) Weekend {
 		if h.When.Unclear() || h.Over(day) {
 			continue
 		}
-		if next, ok := h.When.Next(friday); ok && !next.After(w.Sunday) {
-			dated = append(dated, onDay{next, h})
-		} else if h.When.Run() && !h.When.End.After(w.Sunday) {
+		if days := w.On(h.When); len(days) > 0 {
+			dated = append(dated, onDay{days[0], h})
+		} else if h.When.Run() && !h.When.NoEnd && !h.When.End.After(w.Sunday) {
 			ending = append(ending, h)
 		}
 	}

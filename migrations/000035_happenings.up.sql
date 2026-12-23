@@ -11,19 +11,24 @@ ALTER TABLE article_index
 
 -- A Happening is dated (days: its one to three specific days), a run (first
 -- to last day, no days) or date unclear (neither). Dates are Berlin's. url
--- is its own page, NULL for none.
+-- is its own page, NULL for none. start_stated and end_stated say whether an
+-- issue states that it opens on starts_on and that ends_on is its last day:
+-- starts_on is otherwise the first day it is known to be on, and a run's
+-- ends_on the last day it is listed for want of an end.
 CREATE TABLE happenings (
-    id          UUID      PRIMARY KEY DEFAULT gen_random_uuid(),
-    title       TEXT      NOT NULL,
-    description TEXT      NOT NULL DEFAULT '',
-    venue       TEXT      NOT NULL DEFAULT '',
-    district    TEXT      NOT NULL DEFAULT '',
-    url         TEXT,
-    starts_on   DATE,
-    ends_on     DATE,
-    days        DATE[]    CHECK (cardinality(days) BETWEEN 1 AND 3),
-    start_time  TIME,
-    created_at  TIMESTAMP NOT NULL DEFAULT NOW(),
+    id           UUID      PRIMARY KEY DEFAULT gen_random_uuid(),
+    title        TEXT      NOT NULL,
+    description  TEXT      NOT NULL DEFAULT '',
+    venue        TEXT      NOT NULL DEFAULT '',
+    district     TEXT      NOT NULL DEFAULT '',
+    url          TEXT,
+    starts_on    DATE,
+    ends_on      DATE,
+    days         DATE[]    CHECK (cardinality(days) BETWEEN 1 AND 3),
+    start_stated BOOLEAN   NOT NULL DEFAULT TRUE,
+    end_stated   BOOLEAN   NOT NULL DEFAULT TRUE,
+    start_time   TIME,
+    created_at   TIMESTAMP NOT NULL DEFAULT NOW(),
     CHECK ((starts_on IS NULL) = (ends_on IS NULL)),
     CHECK (starts_on <= ends_on),
     CHECK (starts_on IS NOT NULL OR (days IS NULL AND start_time IS NULL))

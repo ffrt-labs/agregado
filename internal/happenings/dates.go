@@ -64,12 +64,21 @@ func IssuePeriod(start, end string, published time.Time) (p Period, stated bool)
 // one that goes on longer is a run (CONTEXT.md: Happening).
 const MaxDays = 3
 
+// openRunDays is how many days a run with no stated end stays listed from its
+// opening at least.
+const openRunDays = 7
+
 // When is a Happening's checked dates, from its first day to its last.
 // Days are a dated Happening's one to three days; a run has none. The zero
 // When is date unclear.
 type When struct {
 	Start, End time.Time
 	Days       []time.Time
+	// NoStart: the issue does not say that it opens on Start, only that it is
+	// on by then. NoEnd: it does not say that End is the last day. A run is
+	// then listed until End for want of a better day, and a dated Happening is
+	// on that day, and may be on later ones.
+	NoStart, NoEnd bool
 }
 
 func (w When) Unclear() bool { return w.Start.IsZero() }
@@ -110,6 +119,8 @@ func Check(c Claim, issue string, period Period) (When, error) {
 
 	var w When
 	switch {
+	case len(days) == 1 && until.IsZero() && words.opensFrom(days[0]):
+		w, err = checkRange(days[0], until, words, period) // "ab 27.12." is no single day
 	case len(days) > 0 && until.IsZero():
 		w, err = checkDays(days, words, period)
 	case len(days) > 0:
@@ -180,20 +191,22 @@ func checkDays(days []time.Time, words words, period Period) (When, error) {
 			return When{}, errors.New("a weekday with no date, outside the issue's period")
 		}
 	}
-	return on(days), nil
+	w := on(days)
+	// Four weekdays or more are opening days, which say neither when it opened
+	// nor when it ends; four dates say both. A single day is never the end.
+	w.NoStart = w.Run() && words.onlyWeekdays()
+	w.NoEnd = !w.Run() || words.onlyWeekdays()
+	return w, nil
 }
 
 // checkRange checks a range, either end of which may be zero.
 func checkRange(from, until time.Time, words words, period Period) (When, error) {
-	open := until.IsZero()
+	w := When{NoStart: from.IsZero() || !words.opensOn(from), NoEnd: until.IsZero()}
 	if from.IsZero() {
 		from = period.Start // already going
 	}
-	if open {
-		until = period.End
-		if from.After(until) {
-			until = from // its opening is all that is known
-		}
+	if w.NoEnd {
+		until = later(from, period.End)
 	}
 	if until.Before(from) {
 		return When{}, fmt.Errorf("ends on %s, before it starts or before the issue's period", until.Format(time.DateOnly))
@@ -207,7 +220,7 @@ func checkRange(from, until time.Time, words words, period Period) (When, error)
 			return When{}, contradiction(d)
 		}
 	}
-	if !open {
+	if !w.NoEnd {
 		if words.last != 0 && !words.last.has(until.Weekday()) {
 			return When{}, contradiction(until)
 		}
@@ -215,20 +228,24 @@ func checkRange(from, until time.Time, words words, period Period) (When, error)
 			return When{}, fmt.Errorf("ends on %s, which the words do not name", until.Format(time.DateOnly))
 		}
 	}
-	if words.onlyWeekdays() {
-		if from.Before(period.Start) {
-			from = period.Start
-		}
+
+	// "ab Sa" is an opening, as "ab 27.12." is, not a day it is on.
+	opening := words.first.has(from.Weekday()) && words.last == 0 && period.holds(from)
+	weekdaysOnly := words.onlyWeekdays() && !(w.NoEnd && opening)
+	if weekdaysOnly {
+		w.NoEnd = words.last == 0
+		from = later(from, period.Start)
 		if until.After(period.End) {
 			until = period.End
 		}
 		if until.Before(from) {
 			return When{}, errors.New("a weekday with no date, outside the issue's period")
 		}
+	} else if w.NoEnd {
+		w.Start, w.End = from, later(period.End, from.AddDate(0, 0, openRunDays-1))
+		return w, nil
 	}
-	if !words.onlyWeekdays() && !until.Before(from.AddDate(0, 0, MaxDays)) {
-		return When{Start: from, End: until}, nil
-	}
+
 	var days []time.Time
 	for d := from; !d.After(until); d = d.AddDate(0, 0, 1) {
 		if words.opening == 0 || words.opening.has(d.Weekday()) {
@@ -238,7 +255,18 @@ func checkRange(from, until time.Time, words words, period Period) (When, error)
 	if len(days) == 0 {
 		return When{}, errors.New("no named weekday falls in the range")
 	}
-	return on(days), nil
+	w.Start, w.End = from, until
+	if known := on(days); !known.Run() || weekdaysOnly {
+		w.Start, w.End, w.Days = known.Start, known.End, known.Days
+	}
+	return w, nil
+}
+
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 func contradiction(d time.Time) error {

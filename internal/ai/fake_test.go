@@ -44,7 +44,7 @@ func fakeProvider(t *testing.T) *CloudflareProvider {
 }
 
 func TestAFakeRouteNeedsNoCredentials(t *testing.T) {
-	_, err := NewRouter(RouterConfig{Chat: "fake:any", Embedding: "fake:any", Operations: "same_event=fake:judge"})
+	_, err := NewRouter(RouterConfig{Chat: "fake:any", Embedding: "fake:any", Operations: "story_match=fake:judge"})
 	if err != nil {
 		t.Fatalf("NewRouter = %v, want a fake route to need no credentials", err)
 	}
@@ -85,13 +85,13 @@ func TestTheFakeServesEveryChatOperationOffline(t *testing.T) {
 		t.Errorf("digest_select = %+v, %v; want the supplied IDs, highest score first", choices, err)
 	}
 
-	same, err := p.SameEvent(ctx, EventReport{Title: title, Summary: summary}, EventReport{Title: title, Summary: summary})
+	same, err := p.StoryMatch(ctx, EventReport{Title: title, Summary: summary}, []EventReport{{Title: title, Summary: summary}, {Title: title, Summary: summary}})
 	if err != nil || !same {
-		t.Errorf("same_event on one report = %v, %v; want yes", same, err)
+		t.Errorf("story_match on one report = %v, %v; want yes", same, err)
 	}
-	same, err = p.SameEvent(ctx, EventReport{Title: title}, EventReport{Title: "Apple ships a new iPhone"})
+	same, err = p.StoryMatch(ctx, EventReport{Title: title}, []EventReport{{Title: title}, {Title: "Apple ships a new iPhone"}})
 	if err != nil || same {
-		t.Errorf("same_event on unrelated reports = %v, %v; want no", same, err)
+		t.Errorf("story_match on a Story with an unrelated report = %v, %v; want no", same, err)
 	}
 	cont, err := p.Continues(ctx, ThreadReport{Title: title}, ThreadReport{Title: title + ", day two"})
 	if err != nil || !cont {

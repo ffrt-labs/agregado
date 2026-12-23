@@ -59,7 +59,11 @@ type Store interface {
 	// LinkingItems are the completed Roundup items, other than articleID,
 	// that link to one of urls and are in no Story yet.
 	LinkingItems(ctx context.Context, articleID string, urls []string) ([]Member, error)
-	// Verdict is the cached same-event answer for the pair a < b.
+	// StoryOf is the Story articleID is in and all its members, in the order
+	// they joined; "" and no members when it is in none.
+	StoryOf(ctx context.Context, articleID string) (string, []Member, error)
+	// Verdict is the cached answer for the pair a < b: of the two, whether
+	// the later Article belonged to the Story it was found through the other.
 	Verdict(ctx context.Context, a, b string) (same, found bool, err error)
 	SaveVerdict(ctx context.Context, a, b string, same bool) error
 	// Join puts articleID in neighbourID's Story, creating one holding both
@@ -79,10 +83,24 @@ type Report struct {
 	Title, Summary, Published string
 }
 
-// Judge confirms whether two reports are one event: the cheap model call
-// that keeps "same topic, different event" apart (ADR-0014).
+// Judge confirms whether an Article reports the event a Story's Articles
+// share: the cheap model call that keeps "same topic, different event" and
+// roundups of several events out (ADR-0014). An Article in no Story yet is
+// judged as a Story of one.
 type Judge interface {
-	SameEvent(ctx context.Context, a, b Report) (bool, error)
+	Belongs(ctx context.Context, article Report, story []Report) (bool, error)
+}
+
+// Matches reports whether article belongs to story. Two Articles that would
+// start a Story must each belong with the other: the judge keeps a live blog
+// or briefing out of a Story, but accepts an Article that shares one of the
+// blog's several events, and such a Story then ties unrelated events.
+func Matches(ctx context.Context, judge Judge, article Report, story []Report) (bool, error) {
+	yes, err := judge.Belongs(ctx, article, story)
+	if err != nil || !yes || len(story) != 1 {
+		return yes, err
+	}
+	return judge.Belongs(ctx, story[0], []Report{article})
 }
 
 // Config tunes matching; zero values take the defaults.
@@ -103,6 +121,10 @@ const (
 	DefaultNeighbours  = 5
 	DefaultLookback    = 72 * time.Hour
 )
+
+// maxJudgedMembers bounds the Articles of a Story the judge reads. The first
+// ones are kept: they set the event, so a long Story cannot drift from it.
+const maxJudgedMembers = 6
 
 // maxEmbedChars bounds the embedded text: title plus claims fit easily.
 const maxEmbedChars = 2000
@@ -129,8 +151,8 @@ func NewService(store Store, embedder Embedder, judge Judge, cfg Config) *Servic
 }
 
 // Assign embeds a newly enriched Article and, if its Source is an Outlet or
-// a Roundup, puts it in the Story of the nearest neighbour the judge
-// confirms as the same event, then brings in the Roundup items that already
+// a Roundup, puts it in the nearest neighbour's Story that the judge
+// confirms it belongs to, then brings in the Roundup items that already
 // linked to it. It returns the Story's id, "" for none.
 //
 // Every Article is embedded, a Voice's too: typing its Source later lets
@@ -158,8 +180,10 @@ func (s *Service) Assign(ctx context.Context, a Article) (string, error) {
 	return s.joinLinking(ctx, a, storyID)
 }
 
-// place puts a in the Story of the Article it links to, else of the
-// nearest neighbour the judge confirms.
+// place puts a in the Story of the Article it links to, else in the
+// nearest neighbour's Story the judge confirms. Each Story is judged once and
+// as a whole: resembling one member is not enough, so a chain of look-alikes
+// cannot mix two events.
 func (s *Service) place(ctx context.Context, a Article, vector Vector) (string, error) {
 	if storyID, ok, err := s.joinLinked(ctx, a); ok || err != nil {
 		return storyID, err
@@ -169,12 +193,26 @@ func (s *Service) place(ctx context.Context, a Article, vector Vector) (string, 
 		return "", fmt.Errorf("neighbours: %w", err)
 	}
 	report := Report{Title: a.Title, Summary: a.Summary, Published: published(a.PublishedAt)}
+	rejected := map[string]bool{}
 	for _, c := range candidates {
-		same, err := s.sameEvent(ctx, a.ID, report, c)
+		candidateStory, members, err := s.store.StoryOf(ctx, c.ArticleID)
+		if err != nil {
+			return "", fmt.Errorf("story of neighbour: %w", err)
+		}
+		if rejected[candidateStory] {
+			continue
+		}
+		if candidateStory == "" {
+			members = []Member{c.Member}
+		}
+		belongs, err := s.belongs(ctx, a.ID, report, c, members)
 		if err != nil {
 			return "", err
 		}
-		if !same {
+		if !belongs {
+			if candidateStory != "" {
+				rejected[candidateStory] = true
+			}
 			continue
 		}
 		storyID, err := s.store.Join(ctx, a.ID, c.ArticleID)
@@ -232,19 +270,28 @@ func (s *Service) joinLinked(ctx context.Context, a Article) (string, bool, erro
 	return storyID, true, nil
 }
 
-// sameEvent answers from the verdict cache, else asks the judge and caches
-// the answer, so a pair is never judged twice. A failed call is not cached.
-func (s *Service) sameEvent(ctx context.Context, id string, report Report, c Candidate) (bool, error) {
+// belongs answers from the verdict cache, else asks the judge about members
+// and caches the answer under the pair of the Article and c, the neighbour
+// its Story was found through, so a retried Article is not judged again. A
+// failed call is not cached.
+func (s *Service) belongs(ctx context.Context, id string, report Report, c Candidate, members []Member) (bool, error) {
 	a, b := id, c.ArticleID
 	if b < a {
 		a, b = b, a
 	}
 	return Judged(ctx, s.store, a, b, func(ctx context.Context) (bool, error) {
-		same, err := s.judge.SameEvent(ctx, report, Report{Title: c.Title, Summary: c.Summary, Published: published(c.PublishedAt)})
-		if err != nil {
-			return false, fmt.Errorf("same event: %w", err)
+		if len(members) > maxJudgedMembers {
+			members = members[:maxJudgedMembers]
 		}
-		return same, nil
+		story := make([]Report, len(members))
+		for i, m := range members {
+			story[i] = Report{Title: m.Title, Summary: m.Summary, Published: published(m.PublishedAt)}
+		}
+		yes, err := Matches(ctx, s.judge, report, story)
+		if err != nil {
+			return false, fmt.Errorf("story match: %w", err)
+		}
+		return yes, nil
 	})
 }
 

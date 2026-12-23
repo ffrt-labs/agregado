@@ -56,6 +56,20 @@ func (s *vectorStore) Linked(context.Context, string, []string) (stories.Member,
 func (s *vectorStore) LinkingItems(context.Context, string, []string) ([]stories.Member, error) {
 	return nil, nil
 }
+func (s *vectorStore) StoryOf(_ context.Context, id string) (string, []stories.Member, error) {
+	story := s.story[id]
+	if story == "" {
+		return "", nil, nil
+	}
+	var members []stories.Member
+	for other, in := range s.story {
+		if in == story {
+			a := s.articles[other]
+			members = append(members, stories.Member{ArticleID: other, Title: a.Title, Summary: a.Summary})
+		}
+	}
+	return story, members, nil
+}
 func (s *vectorStore) Verdict(_ context.Context, a, b string) (bool, bool, error) {
 	v, ok := s.verdicts[[2]string{a, b}]
 	return v, ok, nil

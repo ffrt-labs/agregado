@@ -39,7 +39,7 @@ included, is reachable only inside the tailnet (ADR-0008).
 | Backend | Go (chi router) |
 | Database | PostgreSQL (golang-migrate migrations) |
 | AI Inference | Workers AI by default; OpenRouter, Anthropic or any OpenAI-compatible endpoint per operation, by config |
-| Stories | pgvector embeddings plus a same-event model call (ADR-0014) |
+| Stories | pgvector embeddings plus a story-match model call (ADR-0014) |
 | Prompt management and tracing | Langfuse (optional) |
 | Orchestration | n8n (separate deployment; workflows in `n8n/`) |
 | Deployment | Docker Compose behind the homelab-edge Caddy proxy |
@@ -253,7 +253,7 @@ Workers AI error 4006). A bare model id is Workers AI's, so an existing
 |---|---|
 | `AI_MODEL` | default route of every chat operation |
 | `AI_EMBEDDING_MODEL` | embedding route for Stories, default `@cf/baai/bge-m3` (multilingual) |
-| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `same_event`, `roundup_split`, `write_up`, `continuation`, `embedding` |
+| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `story_match`, `roundup_split`, `write_up`, `continuation`, `embedding` |
 | `OPENROUTER_API_KEY` | enables `openrouter:` |
 | `ANTHROPIC_API_KEY` | enables `anthropic:` (chat only, no embeddings) |
 | `OPENAI_BASE_URL`, `OPENAI_API_KEY` | enables `openai:` for any OpenAI-compatible endpoint |
@@ -266,7 +266,7 @@ by Score, same-event and continuation "yes" when the reports share most of
 their words, one Roundup item per Markdown link, a cited Write-up, and
 word-hashed embeddings that put near-identical texts close together. For the
 template operations (`article_summary`, `categorize`, `preference_score`,
-`digest_select`, `same_event`, `continuation`, `roundup_split`, `write_up`)
+`digest_select`, `story_match`, `continuation`, `roundup_split`, `write_up`)
 it reads the variables the prompt was compiled from, not the prompt text, so
 a Langfuse-managed prompt changes nothing. The operations built in Go
 (`score`, `summarize`, `digest`, `reason`, `preference_regenerate`) have no
@@ -284,7 +284,7 @@ Workers AI's free tier and spilling to OpenRouter when it runs out:
 
 ```env
 AI_MODEL=@cf/google/gemma-4-26b-a4b-it|openrouter:google/gemma-3-27b-it
-AI_OPERATION_MODELS=same_event=@cf/google/gemma-4-26b-a4b-it|openrouter:google/gemma-3-27b-it
+AI_OPERATION_MODELS=story_match=@cf/google/gemma-4-26b-a4b-it|openrouter:google/gemma-3-27b-it
 OPENROUTER_API_KEY=sk-or-...
 ```
 
@@ -338,7 +338,7 @@ These need a person, and the image swap must be supervised.
    drops the Story tables and the extension.
    Locally: `make dev-deps-down && make dev-deps` gives a fresh pgvector volume.
 3. **Seed the new prompt:** `make seed-langfuse-prompts` creates
-   `agregado/same_event` v1 in Langfuse (it only creates absent prompts).
+   `agregado/story_match` v1 in Langfuse (it only creates absent prompts).
 4. **Type Sources** as Outlets or Roundups in Settings. Every Article is
    embedded, but only Outlets' and Roundups' Articles are matched; untyped
    Sources are Voices, so nothing forms a Story until Sources are typed.
@@ -347,14 +347,17 @@ These need a person, and the image swap must be supervised.
    matches Articles by their vectors.
 5. **Check matching live:** `make story-check` embeds and judges the
    acceptance pairs (a German and an English report of one event; two
-   announcements by one company) with the configured routes. To check real
+   announcements by one company) with the configured routes, then judges real
+   Articles against the Stories they once wrongly joined or must join
+   (`cmd/story-check/testdata/cases.json`). Run it before promoting a changed
+   `story_match` prompt or model. To check real
    Articles, subscribe a German Outlet and look for a Story with it in the
    PWA after the next Digest.
 6. **Budget.** Each new Article costs one embedding (bge-m3: about 1,075
    neurons per million tokens, so a few neurons) and up to `STORY_NEIGHBOURS`
-   (5) same-event calls against recent Outlet/Roundup neighbours within
-   `STORY_MAX_DISTANCE` (0.45). Watch `ai: usage` with `operation=same_event`;
-   if Workers AI's free tier runs out, route `same_event` (or everything) to a
+   (5) story-match calls, plus one when two Articles start a Story, against recent Outlet/Roundup neighbours within
+   `STORY_MAX_DISTANCE` (0.45). Watch `ai: usage` with `operation=story_match`;
+   if Workers AI's free tier runs out, route `story_match` (or everything) to a
    fallback as above.
 
 `make test-integration` covers 000029 up and down, an `article_embeddings`
@@ -391,7 +394,7 @@ These need a person:
 3. **Budget.** A split issue costs one `roundup_split` call (the whole issue
    in, up to 8,192 tokens out) plus, per item, the calls of one Article:
    `article_summary`, `categorize`, `preference_score`, one embedding and the
-   same-event calls (none for an item whose link matched). A 20-item TLDR
+   story-match calls (none for an item whose link matched). A 20-item TLDR
    issue is about 60 chat calls. Watch `ai: usage` with
    `operation=roundup_split`; route it, or the per-item operations, to a
    fallback with `AI_OPERATION_MODELS` if Workers AI's free tier runs out.

@@ -111,6 +111,32 @@ func TestAReEmbeddedArticleIsComparedByItsNewModel(t *testing.T) {
 	}
 }
 
+// A neighbour's Story is read whole, in joining order, for the judge.
+func TestStoryOfIsTheArticlesStoryWithAllItsMembers(t *testing.T) {
+	ctx := context.Background()
+	db := migratedDB(t)
+	typed(t, db, map[string]sources.Type{"o": sources.Outlet, "p": sources.Outlet})
+	repo := NewStoryRepo(db)
+	first := embedded(t, db, "first", "o", model, 1, 0)
+	second := embedded(t, db, "second", "p", model, 1, 0)
+	third := embedded(t, db, "third", "p", model, 1, 0)
+	alone := embedded(t, db, "alone", "p", model, 1, 0)
+	want, err := repo.Join(ctx, second.ID, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Join(ctx, third.ID, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	id, members, err := repo.StoryOf(ctx, second.ID)
+	if err != nil || id != want || len(members) != 3 || members[2].ArticleID != third.ID {
+		t.Errorf("StoryOf = %q, %+v, %v; want %q with 3 members, the third last", id, members, err, want)
+	}
+	if id, members, err := repo.StoryOf(ctx, alone.ID); err != nil || id != "" || len(members) != 0 {
+		t.Errorf("StoryOf an Article in no Story = %q, %v, %v; want none", id, members, err)
+	}
+}
+
 func TestASameEventVerdictIsKeptOnce(t *testing.T) {
 	ctx := context.Background()
 	db := migratedDB(t)

@@ -74,7 +74,7 @@ func knownOperation(op string) bool {
 }
 
 // ParseOperationRoutes reads per-operation overrides, AI_OPERATION_MODELS:
-// "op=route;op=route", e.g. "same_event=openrouter:x|cloudflare:@cf/y".
+// "op=route;op=route", e.g. "story_match=openrouter:x|cloudflare:@cf/y".
 func ParseOperationRoutes(spec string) (map[string]Route, error) {
 	routes := map[string]Route{}
 	for _, entry := range strings.Split(spec, ";") {

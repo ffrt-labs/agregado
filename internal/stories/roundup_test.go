@@ -170,7 +170,7 @@ func TestAnItemLinkingOutsideTheIndexIsMatchedLikeAnyArticle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if storyID != "story-heating" || len(judge.pairs) != 1 {
+	if storyID != "story-heating" || len(judge.pairs) == 0 {
 		t.Errorf("story %q, judge calls %d; want the neighbour confirmed by the model", storyID, len(judge.pairs))
 	}
 }

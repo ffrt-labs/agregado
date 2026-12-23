@@ -147,6 +147,20 @@ func (r *StoryRepo) LinkingItems(ctx context.Context, articleID string, urls []s
 	return out, rows.Err()
 }
 
+// StoryOf is the Story articleID is in, with its members in joining order.
+func (r *StoryRepo) StoryOf(ctx context.Context, articleID string) (string, []stories.Member, error) {
+	var id string
+	err := r.db.pool.QueryRow(ctx, `SELECT story_id FROM story_articles WHERE article_index_id = $1`, articleID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	members, err := r.members(ctx, r.db.pool, []string{id})
+	return id, members[id], err
+}
+
 func (r *StoryRepo) Verdict(ctx context.Context, a, b string) (bool, bool, error) {
 	var same bool
 	err := r.db.pool.QueryRow(ctx, `SELECT same FROM same_event_verdicts WHERE article_a = $1 AND article_b = $2`, a, b).Scan(&same)

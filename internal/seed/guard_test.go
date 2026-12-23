@@ -51,7 +51,7 @@ func TestCheckLocalRefusesAnythingThatLeavesTheMachine(t *testing.T) {
 		"bare workers ai model":   {map[string]string{"AI_MODEL": "@cf/google/gemma-4-26b-a4b-it"}, "AI_MODEL"},
 		"real fallback":           {map[string]string{"AI_MODEL": "fake:chat|openrouter:x"}, "AI_MODEL"},
 		"real embedding":          {map[string]string{"AI_EMBEDDING_MODEL": "cloudflare:@cf/baai/bge-m3"}, "AI_EMBEDDING_MODEL"},
-		"real operation override": {map[string]string{"AI_OPERATION_MODELS": "write_up=fake:x;same_event=anthropic:claude"}, "AI_OPERATION_MODELS"},
+		"real operation override": {map[string]string{"AI_OPERATION_MODELS": "write_up=fake:x;story_match=anthropic:claude"}, "AI_OPERATION_MODELS"},
 		"remote langfuse":         {map[string]string{"LANGFUSE_BASE_URL": "https://cloud.langfuse.com", "LANGFUSE_PUBLIC_KEY": "pk", "LANGFUSE_SECRET_KEY": "sk"}, "LANGFUSE_BASE_URL"},
 		"remote miniflux":         {map[string]string{"MINIFLUX_URL": "https://reader.example.com", "AGREGADO_MINIFLUX_API_KEY": "k"}, "MINIFLUX_URL"},
 		"remote agregado":         {map[string]string{"SEED_BASE_URL": "https://agregado.tailnet.ts.net"}, "SEED_BASE_URL"},

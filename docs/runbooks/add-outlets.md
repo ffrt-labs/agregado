@@ -131,7 +131,7 @@ Health news; fewer events reach Coverage 3 here, so only add it if you want heal
    enriched before the feed was typed stay out of Stories.
 4. **Watch the budget.** Every new Article costs `article_summary`,
    `categorize`, `preference_score`, one embedding, and up to
-   `STORY_NEIGHBOURS` `same_event` calls. Workers AI's free tier is 10,000
+   `STORY_NEIGHBOURS` `story_match` calls. Workers AI's free tier is 10,000
    neurons a day. Watch the `ai: usage` log (`neurons` per call) for a day
    after subscribing. If the day's total nears the limit, drop high-volume
    feeds first, or route operations to a fallback provider with

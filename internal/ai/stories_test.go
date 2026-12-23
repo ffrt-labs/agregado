@@ -26,20 +26,23 @@ func TestEmbedReturnsVectorsWithTheModelThatMadeThem(t *testing.T) {
 	}
 }
 
-func TestSameEventReadsTheModelsYesOrNo(t *testing.T) {
+func TestStoryMatchReadsTheModelsAnswer(t *testing.T) {
 	tests := []struct {
 		answer string
 		want   bool
 	}{
-		{"yes", true}, {"Yes.", true}, {" YES\n", true},
-		{"no", false}, {"No.", false},
+		{`{"story_event":"a","article_event":"a","belongs":true}`, true},
+		{"```json\n{\"story_event\":\"a\",\"article_event\":\"b\",\"belongs\":false}\n```", false},
 	}
 	for _, tt := range tests {
 		run := newRun(t, nil)
 		run.stub.answer = tt.answer
-		got, err := run.provider.SameEvent(context.Background(),
+		got, err := run.provider.StoryMatch(context.Background(),
 			EventReport{Title: "Bundestag beschließt Heizungsgesetz", Summary: `{"kind":"news","claims":["Der Bundestag hat das Gesetz beschlossen."],"entities":["Bundestag"]}`, Published: "2026-12-08"},
-			EventReport{Title: "German parliament passes heating law", Summary: "German parliament passes heating law. The Bundestag voted on Friday.", Published: "2026-12-08"})
+			[]EventReport{
+				{Title: "German parliament passes heating law", Summary: "German parliament passes heating law. The Bundestag voted on Friday.", Published: "2026-12-08"},
+				{Title: "Heating law clears the Bundestag", Published: "2026-12-08"},
+			})
 		if err != nil {
 			t.Fatalf("%q: %v", tt.answer, err)
 		}
@@ -48,28 +51,30 @@ func TestSameEventReadsTheModelsYesOrNo(t *testing.T) {
 		}
 		_, user := run.stub.messages()
 		// The model reads claims as text, not the stored JSON.
-		if !strings.Contains(user, "news: Der Bundestag hat das Gesetz beschlossen.") || !strings.Contains(user, "German parliament passes heating law") {
+		if !strings.Contains(user, "news: Der Bundestag hat das Gesetz beschlossen.") || !strings.Contains(user, "1. German parliament passes heating law") || !strings.Contains(user, "2. Heating law clears the Bundestag") {
 			t.Errorf("user message = %q", user)
 		}
 	}
 }
 
-func TestSameEventRejectsAnAnswerThatIsNeither(t *testing.T) {
-	run := newRun(t, nil)
-	run.stub.answer = "maybe"
-	if _, err := run.provider.SameEvent(context.Background(), EventReport{Title: "a"}, EventReport{Title: "b"}); err == nil {
-		t.Error("an answer that is neither yes nor no was accepted")
+func TestStoryMatchRejectsAnAnswerWithoutAVerdict(t *testing.T) {
+	for _, answer := range []string{"maybe", `{"story_event":"a"}`} {
+		run := newRun(t, nil)
+		run.stub.answer = answer
+		if _, err := run.provider.StoryMatch(context.Background(), EventReport{Title: "a"}, []EventReport{{Title: "b"}}); err == nil {
+			t.Errorf("answer %q was accepted", answer)
+		}
 	}
 }
 
-func TestSameEventIsAShortAnswerCallWithThinkingOff(t *testing.T) {
+func TestStoryMatchIsAShortAnswerCallWithThinkingOff(t *testing.T) {
 	run := newRun(t, nil)
-	run.stub.answer = "no"
-	if _, err := run.provider.SameEvent(context.Background(), EventReport{Title: "a"}, EventReport{Title: "b"}); err != nil {
+	run.stub.answer = `{"belongs":false}`
+	if _, err := run.provider.StoryMatch(context.Background(), EventReport{Title: "a"}, []EventReport{{Title: "b"}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := run.generationOf(t, OpSameEvent)["gen_ai.request.max_tokens"]; got != "32" {
-		t.Errorf("max tokens = %q, want 32", got)
+	if got := run.generationOf(t, OpStoryMatch)["gen_ai.request.max_tokens"]; got != "160" {
+		t.Errorf("max tokens = %q, want 160", got)
 	}
 }
 

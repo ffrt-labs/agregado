@@ -14,7 +14,7 @@ const (
 	OpPreferenceScore = "preference_score"
 	OpDigestSelect    = "digest_select"
 	OpPreferenceRegen = "preference_regenerate"
-	OpSameEvent       = "same_event"
+	OpStoryMatch      = "story_match"
 	OpRoundupSplit    = "roundup_split"
 	OpWriteUp         = "write_up"
 	OpContinuation    = "continuation"
@@ -39,7 +39,16 @@ Be factual: state only what the content says. If the content is a stub or trunca
 	OpReason:          "You are a news analyst. Given an article title and content, explain in one short sentence (max 20 words) why this article matters to a curious reader. Return only that sentence — no preamble, no quotes, no explanation of your reasoning.",
 	OpPreferenceScore: `You are a personal content score giver. Given an article and the reader's PREFERENCES.md, score its relevance from 1 to 5. 1=not relevant, 3=worth reading, 5=essential. Follow the preferences rather than general significance. Also say whether the article is skipped: true only when it is about a topic listed under "## Topics I skip", not merely because it scores low. Return only JSON: {"score":n,"skipped":true|false}`,
 	OpDigestSelect:    "You are a daily Digest editor. Select and order the supplied candidate IDs. Each candidate's summary starts with its kind (news, analysis, tutorial, opinion, announcement, newsletter, other). An Article with kind announcement that is a promotion (webinar, course pitch, product marketing) is dropped unless its score is 4 or higher; genuine announcements (releases, policy changes) stay eligible. Return only JSON: {\"article_ids\":[\"...\"]} with the selected IDs in order. Do not add IDs that were not supplied.",
-	OpSameEvent:       `You decide whether two news reports describe the same event: the same specific happening, at the same time, involving the same actors. The reports may be in different languages. Two reports on the same topic but about different events are not the same event: two separate announcements by one company, two different court rulings, or a story and its later follow-up are different events. Answer only "yes" or "no".`,
+	OpStoryMatch: `You decide whether a new article belongs to a Story. A Story is one news event: one specific happening, at one time, involving the same actors. You are given the Story's articles so far and the new article. They may be in different languages.
+First work out the one event the Story's articles have in common. Then answer "yes" only if that event is what the new article is mainly about.
+Answer "no" when:
+- the new article is about the same topic, company, person or country but a different event: two announcements by one company, two rulings by one court, or an event and a later development of it;
+- the new article's own news is a later happening, such as a launch, a vote or a ruling, even if it also recaps the Story's event or the dispute around it;
+- the new article is a briefing, newsletter, live blog or roundup covering several unrelated events, even if the Story's event is one of them;
+- the Story's only article is itself such a roundup, even if it mentions the new article's event.
+Different wording, detail, angle or outlet does not make it a different event: a report, an analysis and a commentary on one happening belong together.
+Return only JSON: {"story_event":"the one happening the Story's articles share, at most 12 words","article_event":"the happening that is the new article's own news, at most 12 words, or \"several\"","belongs":true|false}
+belongs is true only when both name the same happening.`,
 	OpRoundupSplit: `You split one issue of a roundup newsletter into its items. An item is one piece of news, one article or one link the newsletter recommends, with the short text the newsletter wrote about it. Return only JSON:
 {"items":[{"title":"a short headline for the item, in the item's language","blurb":"the newsletter's own text about the item, as written","links_to":"the URL the item points to, copied exactly from the issue"}]}
 List the items in the order they appear. Skip sponsored items, advertisements, job listings, the newsletter's intro, its housekeeping and its footer. links_to must be a URL that appears in the issue; use "" when the item has no link. Never invent a URL.`,

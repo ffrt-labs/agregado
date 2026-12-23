@@ -173,6 +173,7 @@ var selectOptions = callOptions{MaxCompletionTokens: 1024, DisableThinking: true
 // Summary (the longest stored one is 688 chars, about 200 tokens).
 var (
 	shortAnswerOptions    = callOptions{MaxCompletionTokens: 32, DisableThinking: true}
+	storyMatchOptions     = callOptions{MaxCompletionTokens: 160, DisableThinking: true}
 	articleSummaryOptions = callOptions{MaxCompletionTokens: 512, DisableThinking: true}
 )
 

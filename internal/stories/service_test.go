@@ -3,6 +3,7 @@ package stories
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +18,8 @@ type memoryStore struct {
 	embeddings map[string]Vector
 	candidates []Candidate
 	verdicts   map[[2]string]bool
-	stories    map[string]string // article id -> story id
+	stories    map[string]string   // article id -> story id
+	members    map[string][]Member // story id -> members, when a test sets them
 	nextStory  int
 	query      NeighbourQuery
 }
@@ -49,6 +51,21 @@ func (m *memoryStore) Linked(context.Context, string, []string) (Member, bool, e
 func (m *memoryStore) LinkingItems(context.Context, string, []string) ([]Member, error) {
 	return nil, nil
 }
+func (m *memoryStore) StoryOf(_ context.Context, articleID string) (string, []Member, error) {
+	id := m.stories[articleID]
+	if id == "" {
+		return "", nil, nil
+	}
+	if members := m.members[id]; members != nil {
+		return id, members, nil
+	}
+	for _, c := range m.candidates {
+		if m.stories[c.ArticleID] == id {
+			return id, []Member{c.Member}, nil
+		}
+	}
+	return id, nil, nil
+}
 func (m *memoryStore) Verdict(_ context.Context, a, b string) (bool, bool, error) {
 	v, ok := m.verdicts[[2]string{a, b}]
 	return v, ok, nil
@@ -78,20 +95,27 @@ func (f *fakeEmbedder) Embed(_ context.Context, text string) (Vector, error) {
 	return Vector{Model: "cloudflare:@cf/baai/bge-m3", Values: []float32{1, 0}}, f.err
 }
 
-// fakeJudge says two reports are one event when both titles hold the same
-// event marker, e.g. "[heating-law]", standing in for the model's judgement
-// across languages.
+// fakeJudge says an Article belongs to a Story when every one of the Story's
+// titles holds the Article's event marker, e.g. "[heating-law]", standing in
+// for the model's judgement across languages. A title may hold several.
 type fakeJudge struct {
-	pairs [][2]string
-	err   error
+	pairs   [][2]string // the Article's title and the Story's first
+	stories [][]Report
+	err     error
 }
 
-func (f *fakeJudge) SameEvent(_ context.Context, a, b Report) (bool, error) {
-	f.pairs = append(f.pairs, [2]string{a.Title, b.Title})
+func (f *fakeJudge) Belongs(_ context.Context, a Report, story []Report) (bool, error) {
+	f.pairs = append(f.pairs, [2]string{a.Title, story[0].Title})
+	f.stories = append(f.stories, story)
 	if f.err != nil {
 		return false, f.err
 	}
-	return marker(a.Title) != "" && marker(a.Title) == marker(b.Title), nil
+	for _, r := range story {
+		if marker(a.Title) == "" || !strings.Contains(r.Title, marker(a.Title)) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func marker(title string) string {
@@ -202,8 +226,10 @@ func TestAnArticleJoinsTheNearestConfirmedNeighboursStory(t *testing.T) {
 	if storyID != "story-existing" {
 		t.Errorf("story = %q, want the confirmed neighbour's", storyID)
 	}
-	if len(judge.pairs) != 2 {
-		t.Errorf("judge calls = %d, want 2: stop at the first confirmed neighbour", len(judge.pairs))
+	for _, p := range judge.pairs {
+		if strings.Contains(p[0]+p[1], "Heating law item") {
+			t.Errorf("judged %v, want to stop at the first confirmed neighbour", p)
+		}
 	}
 }
 
@@ -277,5 +303,79 @@ func TestAFailedEmbeddingStopsBeforeMatching(t *testing.T) {
 	}
 	if len(store.embeddings) != 0 || len(judge.pairs) != 0 {
 		t.Error("matching went on without an embedding")
+	}
+}
+
+// The Story of 2026-12-21 that mixed a model launch with the debate over its
+// restrictions: the launch report resembled one member, though not the
+// Story's event, and took the rest of the launch coverage in with it.
+func TestAnArticleThatMatchesOnlyOneMemberDoesNotJoinTheStory(t *testing.T) {
+	store := newMemoryStore()
+	store.types["verge"] = sources.Outlet
+	kneecap := candidate("tc-1", "tc", sources.Outlet, "Is Anthropic restricting research to kneecap rivals? [debate]", 0.17)
+	essay := candidate("tldr-1", "tldr", sources.Roundup, "Who Controls AI? [debate] [launch]", 0.27)
+	store.candidates = []Candidate{kneecap, essay}
+	store.stories["tc-1"], store.stories["tldr-1"] = "story-debate", "story-debate"
+	store.members = map[string][]Member{"story-debate": {kneecap.Member, essay.Member}}
+	judge := &fakeJudge{}
+	svc, _ := newService(store, judge)
+
+	storyID, err := svc.Assign(context.Background(), Article{ID: "verge-1", SourceID: "verge", Title: "Anthropic debuts new models [launch]"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storyID != "" {
+		t.Errorf("story = %q, want none: only one member reports the launch", storyID)
+	}
+	if len(judge.stories) != 1 || len(judge.stories[0]) != 2 {
+		t.Errorf("judged %v, want the Story once, with both members", judge.stories)
+	}
+}
+
+func TestARejectedStoryDoesNotStopALaterOne(t *testing.T) {
+	store := newMemoryStore()
+	store.types["tc"] = sources.Outlet
+	debate := candidate("tc-1", "tc", sources.Outlet, "Kneecap [debate]", 0.1)
+	launch := candidate("verge-1", "verge", sources.Outlet, "New models [launch]", 0.2)
+	store.candidates = []Candidate{debate, launch}
+	store.stories["tc-1"], store.stories["verge-1"] = "story-debate", "story-launch"
+	svc, _ := newService(store, &fakeJudge{})
+	storyID, err := svc.Assign(context.Background(), Article{ID: "tc-2", SourceID: "tc", Title: "3D skills [launch]"})
+	if err != nil || storyID != "story-launch" {
+		t.Errorf("story = %q, %v; want story-launch", storyID, err)
+	}
+}
+
+func TestTheJudgeReadsOnlyALongStorysFirstMembers(t *testing.T) {
+	store := newMemoryStore()
+	store.types["o"] = sources.Outlet
+	c := candidate("m-9", "x", sources.Outlet, "Report 9 [law]", 0.1)
+	store.candidates = []Candidate{c}
+	store.stories["m-9"] = "story-long"
+	var members []Member
+	for i := range 10 {
+		members = append(members, Member{ArticleID: fmt.Sprintf("m-%d", i), Title: fmt.Sprintf("Report %d [law]", i)})
+	}
+	store.members = map[string][]Member{"story-long": members}
+	judge := &fakeJudge{}
+	svc, _ := newService(store, judge)
+	if _, err := svc.Assign(context.Background(), Article{ID: "o-1", SourceID: "o", Title: "New [law]"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(judge.stories) != 1 || len(judge.stories[0]) != maxJudgedMembers || judge.stories[0][0].Title != "Report 0 [law]" {
+		t.Errorf("judged %v, want the first %d members", judge.stories, maxJudgedMembers)
+	}
+}
+
+// A live blog of the Meta outage and BP's sale once tied both into a Story:
+// each report shares an event with the blog, but the blog is about neither.
+func TestALiveBlogOfSeveralEventsStartsNoStory(t *testing.T) {
+	store := newMemoryStore()
+	store.types["bbc"] = sources.Outlet
+	store.candidates = []Candidate{candidate("blog-1", "guardian", sources.Outlet, "Business live [several]: [outage], [bp]", 0.3)}
+	svc, _ := newService(store, &fakeJudge{})
+	storyID, err := svc.Assign(context.Background(), Article{ID: "bbc-1", SourceID: "bbc", Title: "Meta resolves outage [outage]"})
+	if err != nil || storyID != "" || len(store.stories) != 0 {
+		t.Errorf("story = %q, stories %v, %v; want none", storyID, store.stories, err)
 	}
 }

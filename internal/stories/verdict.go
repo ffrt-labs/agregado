@@ -3,7 +3,7 @@ package stories
 import "context"
 
 // VerdictCache keeps a judge's answer per ordered pair of ids, so a pair is
-// never judged twice: same_event's here, continuation's in internal/threads.
+// never judged twice: story_match's here, continuation's in internal/threads.
 type VerdictCache interface {
 	Verdict(ctx context.Context, a, b string) (yes, found bool, err error)
 	SaveVerdict(ctx context.Context, a, b string, yes bool) error

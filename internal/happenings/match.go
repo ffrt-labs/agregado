@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/felipeafreitas/agregado/internal/stories"
 )
 
 // Several issues announcing one thing are one Happening (#290, ADR-0018).
@@ -37,7 +39,7 @@ func Candidates(entry Happening, stored []Stored) []Stored {
 	unlikely := func(s Stored) int {
 		sameHeadline := func(h string) bool { return h != "" && strings.EqualFold(h, entry.Announced.Headline) }
 		switch {
-		case s.URL != "" && s.URL == entry.URL:
+		case stories.SameLink(s.URL, entry.URL):
 			return 0
 		case slices.ContainsFunc(s.Headlines, sameHeadline):
 			return 1
@@ -127,6 +129,7 @@ type venue []venueName
 // the city, which are kept apart in quarters.
 type venueName struct {
 	name     string
+	words    []string // name's, in order
 	quarters []string
 }
 
@@ -142,6 +145,23 @@ var (
 		"tempelhof schöneberg neukölln treptow köpenick marzahn hellersdorf lichtenberg reinickendorf prenzlauerberg " +
 		"wedding moabit tiergarten weißensee gesundbrunnen friedenau lichtenrade dahlem wannsee adlershof tegel " +
 		"rummelsburg schöneweide oberschöneweide niederschöneweide karlshorst hohenschönhausen grunewald westend britz rixdorf")
+	// genericWords say what kind of place a venue is, or where, not which.
+	genericWords = wordSet("theater theatre bühne stage kino cinema museum museen galerie gallery kunsthalle ausstellung halle hall " +
+		"haus house saal säle raum studio studios atelier ateliers werkstatt club klub bar kneipe pub café restaurant biergarten hotel " +
+		"kirche church dom kathedrale cathedral kapelle chapel kloster synagoge moschee tempel rathaus schloss palais palast palace burg " +
+		"turm tower bibliothek library bücherei buchhandlung schule school universität university akademie academy institut institute " +
+		"zentrum center centre kulturhaus kulturzentrum forum arena stadion stadium oper opera konzerthaus philharmonic " +
+		"park garten garden wald see lake insel island ufer kanal hafen hof yard platz square straße street allee brücke bridge markt " +
+		"market markthalle flohmarkt weihnachtsmarkt bahnhof station s u kiez freibad strandbad schwimmbad zoo sankt st saint " +
+		"alt alte altes alter neu neue neues neuer new old groß große großes großer klein kleine kleines kleiner great small " +
+		"nord süd ost west north south east nördlich südlich open air freilichtbühne online verschiedene orte various venues locations " +
+		"für for und and vor bei unter " +
+		// Localities that quarterNames leaves out.
+		"schmargendorf halensee friedrichsfelde plänterwald frohnau kaulsdorf mahlsdorf biesdorf marienfelde mariendorf lankwitz " +
+		"lichterfelde siemensstadt haselhorst gatow kladow staaken buckow rudow gropiusstadt hermsdorf waidmannslust wittenau " +
+		"heiligensee müggelheim grünau altglienicke bohnsdorf johannisthal baumschulenweg karow blankenburg heinersdorf " +
+		"niederschönhausen rosenthal fennpfuhl malchow wartenberg falkenberg nikolassee hansaviertel borsigwalde lübars " +
+		"konradshöhe alexanderplatz")
 )
 
 func wordSet(words string) map[string]bool {
@@ -186,9 +206,10 @@ func readVenueName(s string) venueName {
 		case quarterNames[word]:
 			n.quarters = append(n.quarters, word)
 		case !venueFiller[word]:
-			n.name += word
+			n.words = append(n.words, word)
 		}
 	}
+	n.name = strings.Join(n.words, "")
 	return n
 }
 
@@ -200,9 +221,26 @@ func (v venue) same(o venue) bool {
 	return len(v) > 0 && !slices.ContainsFunc(v, func(n venueName) bool { return !slices.ContainsFunc(o, n.same) })
 }
 
-// same compares two names. Different quarters tell namesakes apart, as in
-// "Rathaus Schöneberg" and "Rathaus Neukölln".
+// same compares two names: one may be the start of the other, as "Volksbühne"
+// is of "Volksbühne am Rosa-Luxemburg-Platz". Different quarters tell
+// namesakes apart, as in "Rathaus Schöneberg" and "Rathaus Neukölln". A name
+// in another language is another name.
 func (n venueName) same(o venueName) bool {
-	return n.name == o.name && (len(n.quarters) == 0 || len(o.quarters) == 0 ||
+	return (n.name == o.name || n.starts(o) || o.starts(n)) && (len(n.quarters) == 0 || len(o.quarters) == 0 ||
 		slices.ContainsFunc(n.quarters, func(q string) bool { return slices.Contains(o.quarters, q) }))
+}
+
+// starts reports whether o's first words are n, unless n is only generic
+// words, which many venues start with.
+func (n venueName) starts(o venueName) bool {
+	if !slices.ContainsFunc(n.words, func(w string) bool { return !genericWords[w] && strings.ContainsFunc(w, unicode.IsLetter) }) {
+		return false
+	}
+	start := ""
+	for _, w := range o.words {
+		if start += w; start == n.name {
+			return true
+		}
+	}
+	return false
 }

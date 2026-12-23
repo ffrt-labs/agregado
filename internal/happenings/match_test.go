@@ -38,6 +38,27 @@ func TestVenuesMatchHoweverANewsletterWritesThem(t *testing.T) {
 		{"Großer Saal, Philharmonie", "Berliner Philharmonie", true},
 		{"The Orangery", "Orangery", true},
 		{"Rathaus Schöneberg", "Rathaus Schöneberg, Berlin", true},
+		// One name may be the start of the other.
+		{"Volksbühne", "Volksbühne am Rosa-Luxemburg-Platz", true},
+		{"Volksbühne, Mitte", "Volksbuehne am Rosa-Luxemburg-Platz (Linienstr. 227)", true},
+		{"SO36", "SO 36 Klub", true},
+		{"Deutsches Theater", "Deutsches Theater Kammerspiele", true},
+
+		{"Bühne am Rosa-Luxemburg-Platz", "Volksbühne am Rosa-Luxemburg-Platz", false},
+		{"Volks", "Volksbühne am Rosa-Luxemburg-Platz", false}, // whole words
+		{"Theater", "Theater am Potsdamer Platz", false},
+		{"Kino", "Kino International", false},
+		{"Haus", "Haus der Kulturen der Welt", false},
+		{"Neue Galerie", "Neue Galerie im Hof", false},
+		{"Museum", "Museum für Naturkunde", false},
+		{"Alt-Treptow", "Alte Münze", false},
+		{"Kreuzberg", "Kreuzberg Museum", false},
+		{"Mitte", "Mittelpunktbibliothek", false},
+		{"Friedrichsfelde", "Friedrichsfelde Schloss", false},
+		{"Theater Köpenick", "Theater am Potsdamer Platz", false},
+		{"Volksbühne Neukölln", "Volksbühne Mitte am Rosa-Luxemburg-Platz", false},
+		// A translated name is another name.
+		{"Botanischer Garten", "Botanical Garden", false},
 
 		{"Tempodrom", "Lindenkirche", false},
 		{"Deutsches Theater", "Theater", false},
@@ -94,7 +115,7 @@ func TestTheLikeliestCandidatesComeFirstAndAreFew(t *testing.T) {
 		all = append(all, stored(id, "Tempodrom", onDays(20)))
 	}
 	sameLink, sameHeadline := stored("link", "Tempodrom", onDays(20)), stored("headline", "Tempodrom", onDays(20))
-	sameLink.URL = entry.URL
+	sameLink.URL = "http://tempodrom.example/show/" // the same page, written otherwise
 	sameHeadline.Headlines = []string{"Other", "DIE LICHTER"}
 	got := Candidates(entry, append(all, sameLink, sameHeadline))
 	if len(got) != MaxCandidates || got[0].ID != "link" || got[1].ID != "headline" || got[2].ID != "1" {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/domain"
+	"github.com/felipeafreitas/agregado/internal/happenings"
 	"github.com/felipeafreitas/agregado/internal/stories"
 	"github.com/felipeafreitas/agregado/internal/writeups"
 )
@@ -122,6 +123,14 @@ func TestTheFakeServesEveryChatOperationOffline(t *testing.T) {
 		{Title: "Market", Headline: "Market", DateText: "some weekend soon", Link: "https://example.com/market"},
 	}; err != nil || !reflect.DeepEqual(listings.Entries, want) {
 		t.Errorf("listings_extract = %+v, %v; want %+v", listings.Entries, err, want)
+	}
+
+	walk := func(title string) happenings.Happening { return happenings.Happening{Title: title, Venue: "The gate"} }
+	if same, err := p.SameHappening(ctx, happenings.Stored{Happening: walk("Lantern walk")}, walk("Lantern walk")); err != nil || !same {
+		t.Errorf("happening_match on one walk = %v, %v; want yes", same, err)
+	}
+	if same, err := p.SameHappening(ctx, happenings.Stored{Happening: walk("Lantern walk")}, walk("Print fair")); err != nil || same {
+		t.Errorf("happening_match on a walk and a fair = %v, %v; want no", same, err)
 	}
 
 	in := writeups.Input{Articles: []writeups.InputArticle{

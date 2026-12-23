@@ -1,0 +1,188 @@
+package happenings
+
+import (
+	"cmp"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+)
+
+// Several issues announcing one thing are one Happening (#290, ADR-0018).
+// The rules here pick the stored Happenings an entry could be; a model
+// confirms each, and Merge joins the two.
+
+// Stored is a stored Happening with every original headline it was
+// announced under, oldest issue first.
+type Stored struct {
+	Happening
+	Headlines []string
+}
+
+// MaxCandidates caps the model calls one entry can cost.
+const MaxCandidates = 5
+
+// Candidates are the stored Happenings entry could be: at the same venue, on
+// overlapping dates. Those with its link or its headline come first. An entry
+// that is date unclear, or whose venue is not known, has none.
+func Candidates(entry Happening, stored []Stored) []Stored {
+	at := readVenue(entry.Venue)
+	var out []Stored
+	for _, s := range stored {
+		if entry.When.overlaps(s.When) && at.same(readVenue(s.Venue)) {
+			out = append(out, s)
+		}
+	}
+	unlikely := func(s Stored) int {
+		sameHeadline := func(h string) bool { return h != "" && strings.EqualFold(h, entry.Announced.Headline) }
+		switch {
+		case s.URL != "" && s.URL == entry.URL:
+			return 0
+		case slices.ContainsFunc(s.Headlines, sameHeadline):
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(out, func(a, b Stored) int { return unlikely(a) - unlikely(b) })
+	return out[:min(len(out), MaxCandidates)]
+}
+
+// Merge is the stored Happening once entry, confirmed to be the same, has
+// announced it too. It keeps what is stored and fills in what is missing.
+// Its dates are those of both: an issue that gives no end, or an earlier
+// one, never shortens a run, and one that names a later end extends it.
+func Merge(stored Stored, entry Happening) Happening {
+	h := stored.Happening
+	h.Description = cmp.Or(h.Description, entry.Description)
+	h.Venue = cmp.Or(h.Venue, entry.Venue)
+	h.District = cmp.Or(h.District, entry.District)
+	h.URL = cmp.Or(h.URL, entry.URL)
+	h.Time = cmp.Or(h.Time, entry.Time)
+	h.When = h.When.and(entry.When)
+	h.Announced = entry.Announced
+	return h
+}
+
+// overlaps reports whether both are on on some day.
+func (w When) overlaps(o When) bool {
+	switch {
+	case w.Unclear() || o.Unclear():
+		return false
+	case w.Run() && o.Run():
+		return !w.Start.After(o.End) && !o.Start.After(w.End)
+	case w.Run():
+		return o.overlaps(w)
+	}
+	return slices.ContainsFunc(w.Days, func(d time.Time) bool {
+		if o.Run() {
+			return Period{Start: o.Start, End: o.End}.holds(d)
+		}
+		return slices.ContainsFunc(o.Days, d.Equal)
+	})
+}
+
+// and is every day of w and of o.
+func (w When) and(o When) When {
+	if w.Run() || o.Run() {
+		first, last := w.Start, w.End
+		if o.Start.Before(first) {
+			first = o.Start
+		}
+		if o.End.After(last) {
+			last = o.End
+		}
+		return When{Start: first, End: last}
+	}
+	days := slices.Concat(w.Days, o.Days)
+	slices.SortFunc(days, time.Time.Compare)
+	return on(slices.Compact(days))
+}
+
+// venue is a venue as written, as the names it gives: "Großer Saal,
+// Philharmonie" is two, and each narrows down the other.
+type venue []venueName
+
+// venueName is a name without spaces, accents, filler words, or the parts of
+// the city, which are kept apart in quarters.
+type venueName struct {
+	name     string
+	quarters []string
+}
+
+var (
+	venueSeparatorRe = regexp.MustCompile(`[,;|/()·•\n]|\s[-–—]\s`)
+	// foldLetters writes ä, ae and a alike, so an English issue's "Koepenick"
+	// is "Köpenick".
+	foldLetters = strings.NewReplacer("ä", "a", "ö", "o", "ü", "u", "ß", "ss", "ae", "a", "oe", "o", "ue", "u",
+		"é", "e", "è", "e", "ê", "e", "á", "a", "à", "a", "â", "a", "ó", "o", "ô", "o", "í", "i", "ç", "c", "ñ", "n")
+	venueFiller = wordSet("the at in of der die das dem den des am an im zu zum zur berlin berliner")
+	// quarterNames are Berlin's boroughs and the quarters newsletters name.
+	quarterNames = wordSet("mitte friedrichshain kreuzberg pankow charlottenburg wilmersdorf spandau steglitz zehlendorf " +
+		"tempelhof schöneberg neukölln treptow köpenick marzahn hellersdorf lichtenberg reinickendorf prenzlauerberg " +
+		"wedding moabit tiergarten weißensee gesundbrunnen friedenau lichtenrade dahlem wannsee adlershof tegel " +
+		"rummelsburg schöneweide oberschöneweide niederschöneweide karlshorst hohenschönhausen grunewald westend britz rixdorf")
+)
+
+func wordSet(words string) map[string]bool {
+	set := map[string]bool{}
+	for _, w := range strings.Fields(words) {
+		set[foldLetters.Replace(w)] = true
+	}
+	return set
+}
+
+// readVenue reads the names a venue is written with. A part that is only a
+// place in the city, or an address after the first part, names nothing.
+func readVenue(s string) venue {
+	var v venue
+	for i, part := range venueSeparatorRe.Split(s, -1) {
+		if i > 0 && strings.ContainsFunc(part, unicode.IsNumber) {
+			continue
+		}
+		if n := readVenueName(part); n.name != "" {
+			v = append(v, n)
+		}
+	}
+	return v
+}
+
+func readVenueName(s string) venueName {
+	s = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1 // the accent of a decomposed letter
+		}
+		return unicode.ToLower(r)
+	}, s)
+	words := strings.FieldsFunc(foldLetters.Replace(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+	var n venueName
+	for i := 0; i < len(words); i++ {
+		word := words[i]
+		if i+1 < len(words) && quarterNames[word+words[i+1]] {
+			word += words[i+1] // "Prenzlauer Berg"
+			i++
+		}
+		switch {
+		case quarterNames[word]:
+			n.quarters = append(n.quarters, word)
+		case !venueFiller[word]:
+			n.name += word
+		}
+	}
+	return n
+}
+
+// same reports whether one gives every name the other does.
+func (v venue) same(o venue) bool {
+	if len(v) > len(o) {
+		v, o = o, v
+	}
+	return len(v) > 0 && !slices.ContainsFunc(v, func(n venueName) bool { return !slices.ContainsFunc(o, n.same) })
+}
+
+// same compares two names. Different quarters tell namesakes apart, as in
+// "Rathaus Schöneberg" and "Rathaus Neukölln".
+func (n venueName) same(o venueName) bool {
+	return n.name == o.name && (len(n.quarters) == 0 || len(o.quarters) == 0 ||
+		slices.ContainsFunc(n.quarters, func(q string) bool { return slices.Contains(o.quarters, q) }))
+}

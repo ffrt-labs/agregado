@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,10 +29,23 @@ func (f *fakeExtractor) ExtractListings(_ context.Context, _, content string, pu
 	return f.listings, f.err
 }
 
-// fakeHappenings keeps the Happenings saved, by issue id.
+// fakeHappenings keeps the Happenings saved, by issue id, and the stored
+// ones as they stand after every issue.
 type fakeHappenings struct {
-	saved map[string][]happenings.Happening
-	err   error
+	saved   map[string][]happenings.Happening
+	stored  []happenings.Stored
+	err     error
+	findErr error
+}
+
+func (f *fakeHappenings) Overlapping(_ context.Context, from, until time.Time) ([]happenings.Stored, error) {
+	var out []happenings.Stored
+	for _, s := range f.stored {
+		if !s.When.Unclear() && !s.When.Start.After(until) && !s.When.End.Before(from) {
+			out = append(out, s)
+		}
+	}
+	return out, f.findErr
 }
 
 func (f *fakeHappenings) SaveHappenings(_ context.Context, issueID string, found []happenings.Happening) error {
@@ -38,6 +53,14 @@ func (f *fakeHappenings) SaveHappenings(_ context.Context, issueID string, found
 		return f.err
 	}
 	f.saved[issueID] = append(f.saved[issueID], found...)
+	for _, h := range found {
+		i := slices.IndexFunc(f.stored, func(s happenings.Stored) bool { return s.ID == h.ID })
+		if i < 0 {
+			h.ID = fmt.Sprint("h", len(f.stored)+1)
+			f.stored, i = append(f.stored, happenings.Stored{}), len(f.stored)
+		}
+		f.stored[i] = happenings.Stored{Happening: h, Headlines: append(f.stored[i].Headlines, h.Announced.Headline)}
+	}
 	return nil
 }
 
@@ -78,6 +101,7 @@ type listingsRun struct {
 	store     *fakeStore
 	extractor *fakeExtractor
 	saved     *fakeHappenings
+	judge     *fakeHappeningJudge
 	model     *fakeModel
 	after     *recordingAfter
 	svc       *Service
@@ -88,11 +112,12 @@ func newListingsRun(typ sources.Type, found Listings, links fakeLinks) listingsR
 		store:     &fakeStore{records: map[string]Record{}},
 		extractor: &fakeExtractor{listings: found},
 		saved:     &fakeHappenings{saved: map[string][]happenings.Happening{}},
+		judge:     &fakeHappeningJudge{},
 		model:     &fakeModel{summary: `{"kind":"news","claims":["c"],"entities":[]}`, tag: "culture", score: 4},
 		after:     &recordingAfter{},
 	}
 	r.svc = NewService(r.store, &fakeFetcher{text: "fetched"}, r.model, fakePreferences{"prefs"}, WithCompleted(r.after),
-		WithRoundups(fakeTypes{"7": typ}, &fakeSplitter{items: tldrItems}), WithListings(fakeTypes{"7": typ}, r.extractor, r.saved, links))
+		WithRoundups(fakeTypes{"7": typ}, &fakeSplitter{items: tldrItems}), WithListings(fakeTypes{"7": typ}, r.extractor, r.saved, r.judge, links))
 	return r
 }
 

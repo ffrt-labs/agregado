@@ -49,7 +49,7 @@ func newAgregado(t *testing.T) *agregado {
 	}
 	provider := ai.NewCloudflareProvider("", "", "", 0, 0, nil, ai.WithRouter(router))
 	model := articleindex.NewCloudflareModel(provider)
-	enrich := articleindex.NewHandler(secret, articleindex.NewService(a, a, model, a, articleindex.WithRoundups(a, model), articleindex.WithListings(a, model, a, a)))
+	enrich := articleindex.NewHandler(secret, articleindex.NewService(a, a, model, a, articleindex.WithRoundups(a, model), articleindex.WithListings(a, model, a, model, a)))
 
 	r := chi.NewRouter()
 	private := func(next http.HandlerFunc) http.HandlerFunc {
@@ -124,6 +124,12 @@ func (a *agregado) CompleteIssue(_ context.Context, id string) error {
 	return a.set(id, articleindex.Complete)
 }
 func (a *agregado) Fail(_ context.Context, id, _ string) error { return a.set(id, articleindex.Failed) }
+
+// Overlapping is articleindex.HappeningStore. The seed has one Listings
+// issue, so nothing is stored before it.
+func (a *agregado) Overlapping(context.Context, time.Time, time.Time) ([]happenings.Stored, error) {
+	return nil, nil
+}
 
 // SaveHappenings is articleindex.HappeningStore.
 func (a *agregado) SaveHappenings(_ context.Context, id string, found []happenings.Happening) error {
@@ -267,6 +273,11 @@ func TestRunSeedsEveryGroupOfComingUp(t *testing.T) {
 		}
 		if !up.Days[0].Day.Equal(happenings.Day(today)) {
 			t.Errorf("on %s the first day is %s, want today", today, up.Days[0].Day)
+		}
+		for _, h := range a.listed {
+			if h.URL == "" || h.Announced.URL != h.URL {
+				t.Errorf("%q links to %q, announced with %q; want the issue's link as both", h.Title, h.URL, h.Announced.URL)
+			}
 		}
 	}
 }

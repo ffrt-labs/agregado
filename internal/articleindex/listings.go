@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,9 +45,19 @@ type ListingsExtractor interface {
 
 // HappeningStore keeps Happenings.
 type HappeningStore interface {
+	// Overlapping are the stored Happenings on at some time from from to
+	// until, never those date unclear.
+	Overlapping(ctx context.Context, from, until time.Time) ([]happenings.Stored, error)
 	// SaveHappenings stores what one issue announced and completes the
-	// issue, both or neither.
+	// issue, both or neither. One with an ID replaces that stored Happening
+	// and adds the issue to those announcing it.
 	SaveHappenings(ctx context.Context, issueID string, found []happenings.Happening) error
+}
+
+// HappeningJudge confirms with one model call that entry is a stored
+// Happening announced again.
+type HappeningJudge interface {
+	SameHappening(ctx context.Context, stored happenings.Stored, entry happenings.Happening) (bool, error)
 }
 
 // LinkResolver follows a link to its final address (internal/ingestion/fetch).
@@ -57,14 +68,18 @@ type LinkResolver interface {
 type listingsDeps struct {
 	extractor ListingsExtractor
 	store     HappeningStore
+	judge     HappeningJudge
 	links     LinkResolver
+	// saving is held from matching an issue until it is saved: two issues
+	// arriving together must find each other's Happenings.
+	saving sync.Mutex
 }
 
 // WithListings turns the issues of Sources typed Listings into Happenings.
 // Without it such an issue is one Article.
-func WithListings(types SourceTypes, extractor ListingsExtractor, store HappeningStore, links LinkResolver) Option {
+func WithListings(types SourceTypes, extractor ListingsExtractor, store HappeningStore, judge HappeningJudge, links LinkResolver) Option {
 	return func(s *Service) {
-		s.types, s.listings = types, &listingsDeps{extractor: extractor, store: store, links: links}
+		s.types, s.listings = types, &listingsDeps{extractor: extractor, store: store, judge: judge, links: links}
 	}
 }
 
@@ -132,16 +147,75 @@ func (s *Service) extractListings(ctx context.Context, issue Record, request Req
 		return fail(fmt.Errorf("listings extract found no entries"))
 	}
 	s.resolveLinks(ctx, out)
+	for i := range out {
+		out[i].Announced.URL = out[i].URL
+	}
 
+	s.listings.saving.Lock()
+	defer s.listings.saving.Unlock()
+	matched := s.matchStored(ctx, issue.ID, out)
 	if err := s.listings.store.SaveHappenings(ctx, issue.ID, out); err != nil {
 		return fail(fmt.Errorf("save happenings: %w", err))
 	}
-	output, _ := json.Marshal(map[string]any{"happenings": len(out), "date_unclear": unclear})
+	output, _ := json.Marshal(map[string]any{"happenings": len(out), "date_unclear": unclear, "matched": matched})
 	span.SetAttributes(attribute.String(telemetry.AttrObsOutput, string(output)))
 	slog.Info("articleindex: Listings issue read", "component", "articleindex", "issue_id", issue.ID,
-		"happenings", len(out), "date_unclear", unclear)
+		"happenings", len(out), "date_unclear", unclear, "matched", matched)
 	issue.Status = Complete
 	return issue, nil
+}
+
+// matchBudget bounds an issue's happening_match calls. Entries not reached
+// in time are stored as new.
+const matchBudget = time.Minute
+
+// matchStored merges each entry that a stored Happening already is into it,
+// and counts them. The entries are not compared with each other, and a stored
+// Happening is taken by one of them at most: an issue lists a thing once.
+// Whatever fails keeps both, since a duplicate is better than a lost
+// Happening.
+func (s *Service) matchStored(ctx context.Context, issueID string, found []happenings.Happening) (matched int) {
+	var from, until time.Time
+	for _, h := range found {
+		if h.When.Unclear() {
+			continue
+		}
+		if from.IsZero() || h.When.Start.Before(from) {
+			from = h.When.Start
+		}
+		if h.When.End.After(until) {
+			until = h.When.End
+		}
+	}
+	if from.IsZero() {
+		return 0
+	}
+	ctx, cancel := context.WithTimeout(ctx, matchBudget)
+	defer cancel()
+	stored, err := s.listings.store.Overlapping(ctx, from, until)
+	if err != nil {
+		slog.Warn("articleindex: stored Happenings could not be read to match, keeping both", "component", "articleindex", "issue_id", issueID, "err", err)
+		return 0
+	}
+	for i, entry := range found {
+		for _, candidate := range happenings.Candidates(entry, stored) {
+			same, err := s.listings.judge.SameHappening(ctx, candidate, entry)
+			if err != nil {
+				slog.Warn("articleindex: Happening could not be matched, keeping both", "component", "articleindex", "issue_id", issueID,
+					"title", entry.Title, "happening_id", candidate.ID, "err", err)
+				continue
+			}
+			if same {
+				found[i] = happenings.Merge(candidate, entry)
+				stored = slices.DeleteFunc(stored, func(h happenings.Stored) bool { return h.ID == candidate.ID })
+				matched++
+				slog.Info("articleindex: Happening announced again", "component", "articleindex", "issue_id", issueID,
+					"title", entry.Title, "happening_id", candidate.ID)
+				break
+			}
+		}
+	}
+	return matched
 }
 
 const (

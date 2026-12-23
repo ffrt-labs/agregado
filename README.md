@@ -259,7 +259,7 @@ Workers AI error 4006). A bare model id is Workers AI's, so an existing
 |---|---|
 | `AI_MODEL` | default route of every chat operation |
 | `AI_EMBEDDING_MODEL` | embedding route for Stories, default `@cf/baai/bge-m3` (multilingual) |
-| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `story_match`, `roundup_split`, `listings_extract`, `write_up`, `continuation`, `embedding` |
+| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `story_match`, `roundup_split`, `listings_extract`, `happening_match`, `write_up`, `continuation`, `embedding` |
 | `OPENROUTER_API_KEY` | enables `openrouter:` |
 | `ANTHROPIC_API_KEY` | enables `anthropic:` (chat only, no embeddings) |
 | `OPENAI_BASE_URL`, `OPENAI_API_KEY` | enables `openai:` for any OpenAI-compatible endpoint |
@@ -268,12 +268,12 @@ Workers AI error 4006). A bare model id is Workers AI's, so an existing
 deterministically from the call's input, for dev and tests that must stay off
 Workers AI's free tier: a structured Summary from the title and lead, a
 category and Score picked by hashing the title, the supplied Digest candidates
-by Score, same-event and continuation "yes" when the reports share most of
+by Score, same-event, same-Happening and continuation "yes" when the two share most of
 their words, one Roundup item or Listings entry per Markdown link, a cited Write-up, and
 word-hashed embeddings that put near-identical texts close together. For the
 template operations (`article_summary`, `categorize`, `preference_score`,
 `digest_select`, `story_match`, `continuation`, `roundup_split`,
-`listings_extract`, `write_up`)
+`listings_extract`, `happening_match`, `write_up`)
 it reads the variables the prompt was compiled from, not the prompt text, so
 a Langfuse-managed prompt changes nothing. The operations built in Go
 (`score`, `summarize`, `digest`, `reason`, `preference_regenerate`) have no
@@ -449,6 +449,25 @@ address without tracking parameters: 5 seconds and 5 redirects per link, 30
 seconds per issue, and only to public addresses, never the home network or the
 tailnet. If that fails the issue's own link is stored.
 
+**The same Happening announced again** (#290), by the next issue or by another
+newsletter, is one Happening. An entry is compared with the stored Happenings
+on overlapping dates at the same venue, at most 5, those with its link or
+headline first, and one `happening_match` call confirms each. The rules are in
+`internal/happenings/match.go`:
+
+- a venue is compared without case, accents, spaces, "Berlin", its quarter, and
+  any street address after its name; "Großer Saal, Philharmonie" is the
+  Philharmonie, but "Rathaus Schöneberg" is not "Rathaus Neukölln";
+- an entry that is date unclear or names no venue is never compared, and neither
+  are two entries of one issue;
+- a match adds the issue's announcement (headline, date words, link) and keeps
+  the stored title, link and time, filling in what was missing;
+- its dates become those of both: a later end extends a run, an earlier or
+  missing one never shortens it.
+
+A failed call keeps both and logs `keeping both`, as does running out of the
+minute an issue has for matching. Nothing merges the two later.
+
 **Coming Up** (`/coming-up`, #289) is worked out at each visit from the stored
 Happenings and Berlin's day (`happenings.ComingUp`), so one that is over goes
 with no job, and stays stored. In order:
@@ -487,20 +506,23 @@ evidence. As for a Roundup, a failed issue is not retried.
 
 These need a person:
 
-1. **Seed the new prompt:** `make seed-langfuse-prompts` creates
-   `agregado/listings_extract` v1 in Langfuse (it only creates absent prompts).
+1. **Seed the new prompts:** `make seed-langfuse-prompts` creates
+   `agregado/listings_extract` and `agregado/happening_match` v1 in Langfuse (it
+   only creates absent prompts).
 2. **Type the Sources** as Listings in the PWA's Settings, before their next
    issue: issues that arrived earlier stay Articles.
 3. **Budget.** An issue costs one `listings_extract` call (the whole issue in,
-   up to 12,288 tokens out). Watch `ai: usage` with
-   `operation=listings_extract`.
+   up to 12,288 tokens out), and a short `happening_match` call for each stored
+   Happening an entry could be. Watch `ai: usage` with
+   `operation=listings_extract` and `operation=happening_match`.
 
 `make test-integration` covers 000035 up and down, Happenings saved once and
-together with their issue, their order and Sources, and the issue row staying out of
-Digest candidates, Stories, search, pages, Opens and signals, and the weekend
-block's day. `make digest-preview` shows the block. Still live-only:
-a real issue's dates at `/coming-up` against the newsletter, and the block in
-Friday's email.
+together with their issue, one announced again joined to the stored one and listed
+with every Source, their order, the issue row staying out of Digest
+candidates, Stories, search, pages, Opens and signals, and the weekend block's
+day. `make digest-preview` shows the block. Still live-only:
+a real issue's dates at `/coming-up` against the newsletter,
+`happening_match`'s answers on real pairs, and the block in Friday's email.
 
 ### Operator steps for Headlines and Skipped (#255)
 

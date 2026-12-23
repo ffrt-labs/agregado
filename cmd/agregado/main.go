@@ -123,8 +123,9 @@ func main() {
 		// item Articles with one roundup_split call.
 		articleindex.WithRoundups(storyRepo, articleModel),
 		// Listings (#288): an issue of a Source typed Listings becomes
-		// Happenings with one listings_extract call, never an Article.
-		articleindex.WithListings(storyRepo, articleModel, happeningRepo, fetch.NewResolver(0, cfg.Fetch.UserAgent)),
+		// Happenings with one listings_extract call, never an Article. One
+		// already announced is joined, on a happening_match call (#290).
+		articleindex.WithListings(storyRepo, articleModel, happeningRepo, articleModel, fetch.NewResolver(0, cfg.Fetch.UserAgent)),
 	))
 	// Write-ups (#256): building the Digest writes every Story's Write-up from
 	// its Articles' content, read now and never stored (ADR-0006): fetched

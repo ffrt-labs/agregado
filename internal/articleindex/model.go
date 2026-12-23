@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/felipeafreitas/agregado/internal/ai"
+	"github.com/felipeafreitas/agregado/internal/happenings"
 )
 
 // CloudflareModel adapts the existing cheap-tier provider to the Article Index
@@ -16,6 +17,7 @@ type CloudflareModel struct {
 		ScoreWithPreferences(context.Context, string, string, string) (ai.PreferenceScore, error)
 		SplitRoundup(context.Context, string, string) ([]ai.RoundupItem, error)
 		ExtractListings(context.Context, string, string, time.Time) (ai.Listings, error)
+		SameHappening(context.Context, happenings.Stored, happenings.Happening) (bool, error)
 	}
 }
 
@@ -52,4 +54,9 @@ func (m *CloudflareModel) ExtractListings(ctx context.Context, title, content st
 		out.Entries = append(out.Entries, ListingsEntry(e))
 	}
 	return out, err
+}
+
+// SameHappening asks whether entry announces a stored Happening again.
+func (m *CloudflareModel) SameHappening(ctx context.Context, stored happenings.Stored, entry happenings.Happening) (bool, error) {
+	return m.provider.SameHappening(ctx, stored, entry)
 }

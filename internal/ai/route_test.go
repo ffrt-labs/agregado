@@ -43,13 +43,13 @@ func TestParseRouteRejectsEmptyAndOverlongSpecs(t *testing.T) {
 }
 
 func TestParseOperationRoutesOverridesPerOperation(t *testing.T) {
-	got, err := ParseOperationRoutes("same_event=openrouter:x|cloudflare:@cf/y; embedding = cloudflare:@cf/baai/bge-m3")
+	got, err := ParseOperationRoutes("story_match=openrouter:x|cloudflare:@cf/y; embedding = cloudflare:@cf/baai/bge-m3")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]Route{
-		"same_event": {Primary: Target{"openrouter", "x"}, Fallback: &Target{"cloudflare", "@cf/y"}},
-		"embedding":  {Primary: Target{"cloudflare", "@cf/baai/bge-m3"}},
+		"story_match": {Primary: Target{"openrouter", "x"}, Fallback: &Target{"cloudflare", "@cf/y"}},
+		"embedding":   {Primary: Target{"cloudflare", "@cf/baai/bge-m3"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
@@ -57,7 +57,7 @@ func TestParseOperationRoutesOverridesPerOperation(t *testing.T) {
 	if got, err := ParseOperationRoutes(""); err != nil || len(got) != 0 {
 		t.Errorf("empty spec = %v, %v; want no overrides", got, err)
 	}
-	if _, err := ParseOperationRoutes("same_event"); err == nil {
+	if _, err := ParseOperationRoutes("story_match"); err == nil {
 		t.Error("an override without a route was accepted")
 	}
 	if _, err := ParseOperationRoutes("no_such_op=cloudflare:@cf/x"); err == nil {

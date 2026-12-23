@@ -54,7 +54,7 @@ func TestRouterFallsBackWhenThePrimaryIsOutOfQuota(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := router.Chat(context.Background(), Call{Operation: OpSameEvent}, ChatRequest{System: "s", User: "u", MaxTokens: 32, DisableThinking: true})
+		got, err := router.Chat(context.Background(), Call{Operation: OpStoryMatch}, ChatRequest{System: "s", User: "u", MaxTokens: 32, DisableThinking: true})
 		if err != nil {
 			t.Fatalf("status %d: %v", status, err)
 		}
@@ -91,15 +91,15 @@ func TestRouterSendsAnOperationToItsOverride(t *testing.T) {
 	or, orCalls := stubProvider(t, http.StatusOK, openAIAnswer)
 	router, err := NewRouter(RouterConfig{
 		Chat:                "@cf/default",
-		Operations:          "same_event=openrouter:judge",
+		Operations:          "story_match=openrouter:judge",
 		CloudflareAccountID: "acct", CloudflareAPIToken: "t", OpenRouterAPIKey: "k",
 		BaseURLs: map[string]string{ProviderCloudflare: cf.URL, ProviderOpenRouter: or.URL},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := router.Chat(context.Background(), Call{Operation: OpSameEvent}, ChatRequest{User: "u"}); got.Content != "from openrouter" {
-		t.Errorf("same_event answered %q, want its override's", got.Content)
+	if got, _ := router.Chat(context.Background(), Call{Operation: OpStoryMatch}, ChatRequest{User: "u"}); got.Content != "from openrouter" {
+		t.Errorf("story_match answered %q, want its override's", got.Content)
 	}
 	if got, _ := router.Chat(context.Background(), Call{Operation: OpCategorize}, ChatRequest{User: "u"}); got.Content != "from workers ai" {
 		t.Errorf("categorize answered %q, want the default route's", got.Content)
@@ -174,7 +174,7 @@ func TestAnthropicChatRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := router.Chat(context.Background(), Call{Operation: OpSameEvent}, ChatRequest{System: "sys", User: "usr", MaxTokens: 32, DisableThinking: true})
+	got, err := router.Chat(context.Background(), Call{Operation: OpStoryMatch}, ChatRequest{System: "sys", User: "usr", MaxTokens: 32, DisableThinking: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestAnthropicRateLimitFallsBack(t *testing.T) {
 			AnthropicAPIKey: "ak", CloudflareAccountID: "a", CloudflareAPIToken: "t",
 			BaseURLs: map[string]string{ProviderAnthropic: an.URL, ProviderCloudflare: cf.URL},
 		})
-		got, err := router.Chat(context.Background(), Call{Operation: OpSameEvent}, ChatRequest{User: "u"})
+		got, err := router.Chat(context.Background(), Call{Operation: OpStoryMatch}, ChatRequest{User: "u"})
 		if err != nil || got.Content != "from workers ai" {
 			t.Errorf("status %d: got %+v, %v; want the fallback's answer", status, got, err)
 		}
@@ -272,7 +272,7 @@ func TestNewRouterRejectsUnusableRoutes(t *testing.T) {
 		"cloudflare without account": {Chat: "@cf/m"},
 		"anthropic has no embedding": {Chat: "anthropic:c", Embedding: "anthropic:c", AnthropicAPIKey: "k"},
 		"openai without a base url":  {Chat: "openai:m", OpenAIAPIKey: "k"},
-		"bad override":               {Chat: "@cf/m", CloudflareAccountID: "a", CloudflareAPIToken: "t", Operations: "same_event=openrouter:x"},
+		"bad override":               {Chat: "@cf/m", CloudflareAccountID: "a", CloudflareAPIToken: "t", Operations: "story_match=openrouter:x"},
 	}
 	for name, cfg := range tests {
 		if _, err := NewRouter(cfg); err == nil {
@@ -339,7 +339,7 @@ func TestRouterIsOfflineOnlyWhenEveryRouteIsFake(t *testing.T) {
 		"no embedding route": {RouterConfig{Chat: "fake:chat"}, true},
 		"real chat":          {RouterConfig{Chat: "@cf/m", Embedding: "fake:embed", CloudflareAccountID: "a", CloudflareAPIToken: "t"}, false},
 		"real embedding":     {RouterConfig{Chat: "fake:chat", Embedding: "@cf/e", CloudflareAccountID: "a", CloudflareAPIToken: "t"}, false},
-		"real override":      {RouterConfig{Chat: "fake:chat", Operations: "same_event=openrouter:j", OpenRouterAPIKey: "k"}, false},
+		"real override":      {RouterConfig{Chat: "fake:chat", Operations: "story_match=openrouter:j", OpenRouterAPIKey: "k"}, false},
 		"real fallback":      {RouterConfig{Chat: "fake:chat|openrouter:j", OpenRouterAPIKey: "k"}, false},
 		"real embedding op":  {RouterConfig{Chat: "fake:chat", Embedding: "fake:embed", Operations: "embedding=openrouter:e", OpenRouterAPIKey: "k"}, false},
 	} {

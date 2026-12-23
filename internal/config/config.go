@@ -71,7 +71,7 @@ type AI struct {
 	// embedding space (README: "Stories and pgvector").
 	EmbeddingModel string `env:"AI_EMBEDDING_MODEL" envDefault:"@cf/baai/bge-m3"`
 	// OperationModels overrides the route per operation:
-	// "same_event=openrouter:x|cloudflare:y;digest_select=anthropic:z".
+	// "story_match=openrouter:x|cloudflare:y;digest_select=anthropic:z".
 	OperationModels  string `env:"AI_OPERATION_MODELS"`
 	OpenRouterAPIKey string `env:"OPENROUTER_API_KEY"`
 	AnthropicAPIKey  string `env:"ANTHROPIC_API_KEY"`
@@ -133,9 +133,9 @@ type Miniflux struct {
 // Coverage for a Story is a reader setting in the PWA, not configuration.
 type Stories struct {
 	// MaxDistance is the cosine distance beyond which a neighbour is not
-	// worth a same-event call.
+	// worth a story-match call.
 	MaxDistance float64 `env:"STORY_MAX_DISTANCE" envDefault:"0.45"`
-	// Neighbours caps the same-event calls per Article.
+	// Neighbours caps the story-match calls per Article.
 	Neighbours int `env:"STORY_NEIGHBOURS" envDefault:"5"`
 }
 

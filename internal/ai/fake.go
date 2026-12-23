@@ -41,8 +41,8 @@ func (fake) chat(_ context.Context, _ string, call Call, req ChatRequest) (strin
 		return fmt.Sprint(fakeScore(field(req.User, "Title: "))), usage{}, nil
 	case OpDigestSelect:
 		return fakeSelect(v["candidates"])
-	case OpSameEvent:
-		return yesOrNo(similar(v["a_title"]+" "+v["a_summary"], v["b_title"]+" "+v["b_summary"])), usage{}, nil
+	case OpStoryMatch:
+		return fmt.Sprintf(`{"story_event":"fake","article_event":"fake","belongs":%t}`, fakeStoryMatch(v["article_title"]+" "+v["article_summary"], v["story_articles"])), usage{}, nil
 	case OpContinuation:
 		return yesOrNo(similar(v["earlier_title"]+" "+v["earlier_summary"], v["newer_title"]+" "+v["newer_summary"])), usage{}, nil
 	case OpRoundupSplit:
@@ -126,6 +126,22 @@ func similar(a, b string) bool {
 		}
 	}
 	return float64(shared)/float64(len(x)+len(y)-shared) >= fakeSimilar
+}
+
+// fakeStoryMatch reports whether article is similar to every Article of a
+// Story, as StoryMatch lists them.
+func fakeStoryMatch(article, story string) bool {
+	for _, member := range strings.Split(story, "\n\n") {
+		head, summary, _ := strings.Cut(member, "\n")
+		_, title, _ := strings.Cut(head, ". ")
+		if i := strings.LastIndex(title, " (published "); i >= 0 {
+			title = title[:i]
+		}
+		if !similar(article, title+" "+summary) {
+			return false
+		}
+	}
+	return true
 }
 
 func yesOrNo(yes bool) string {

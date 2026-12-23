@@ -18,8 +18,12 @@ func (m storyModel) Embed(ctx context.Context, text string) (stories.Vector, err
 	return stories.Vector{Model: e.Model, Values: e.Vector}, err
 }
 
-func (m storyModel) SameEvent(ctx context.Context, a, b stories.Report) (bool, error) {
-	return m.provider.SameEvent(ctx, ai.EventReport(a), ai.EventReport(b))
+func (m storyModel) Belongs(ctx context.Context, article stories.Report, story []stories.Report) (bool, error) {
+	reports := make([]ai.EventReport, len(story))
+	for i, r := range story {
+		reports[i] = ai.EventReport(r)
+	}
+	return m.provider.StoryMatch(ctx, ai.EventReport(article), reports)
 }
 
 // storyMatcher hands each completed Article to the Story service.

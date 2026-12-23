@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -40,27 +41,48 @@ func (p *CloudflareProvider) Embed(ctx context.Context, text string) (Embedding,
 	return Embedding{Model: result.Model, Vector: result.Vectors[0]}, nil
 }
 
-// EventReport is what the same-event judge reads of one Article: its title,
-// its stored Summary and when it was published.
+// EventReport is what the Story judge reads of one Article: its title, its
+// stored Summary and when it was published.
 type EventReport struct {
 	Title, Summary, Published string
 }
 
-// SameEvent asks whether a and b report the same event (ADR-0014): the
-// cheap confirming call after two Articles were found near each other. Same
-// topic but a different event is "no".
-func (p *CloudflareProvider) SameEvent(ctx context.Context, a, b EventReport) (bool, error) {
-	result, err := p.completeTemplate(ctx, OpSameEvent, map[string]string{
-		"a_title": a.Title, "a_summary": flattenSummary(a.Summary), "a_published": a.Published,
-		"b_title": b.Title, "b_summary": flattenSummary(b.Summary), "b_published": b.Published,
-	}, shortAnswerOptions)
+// StoryMatch asks whether article reports the event story's Articles share
+// (ADR-0014): the cheap confirming call after article was found near one of
+// them. It reads the Story as a whole, so an Article that resembles only one
+// member, or a roundup of several events, is "no".
+func (p *CloudflareProvider) StoryMatch(ctx context.Context, article EventReport, story []EventReport) (bool, error) {
+	parts := make([]string, len(story))
+	for i, r := range story {
+		parts[i] = fmt.Sprintf("%d. %s (published %s)\n%s", i+1, r.Title, r.Published, flattenSummary(r.Summary))
+	}
+	result, err := p.completeTemplate(ctx, OpStoryMatch, map[string]string{
+		"story_articles": strings.Join(parts, "\n\n"),
+		"article_title":  article.Title, "article_summary": flattenSummary(article.Summary), "article_published": article.Published,
+	}, storyMatchOptions)
 	if err != nil {
 		return false, err
 	}
-	return yesNo(OpSameEvent, result)
+	return parseStoryMatch(result)
 }
 
-// yesNo reads a judge's one-word answer (same_event, continuation), loose
+// parseStoryMatch reads {"story_event":"…","article_event":"…","belongs":bool}.
+// The model names both events first because that makes it compare them; the
+// names are kept only in the trace.
+func parseStoryMatch(result string) (bool, error) {
+	var answer struct {
+		Belongs *bool `json:"belongs"`
+	}
+	if err := json.Unmarshal([]byte(extractJSON(result)), &answer); err != nil {
+		return false, fmt.Errorf("%s: answer %q: %w", OpStoryMatch, result, err)
+	}
+	if answer.Belongs == nil {
+		return false, fmt.Errorf("%s: answer %q has no belongs", OpStoryMatch, result)
+	}
+	return *answer.Belongs, nil
+}
+
+// yesNo reads a judge's one-word answer (continuation), loose
 // about case, spaces and a trailing full stop. Anything else is an error.
 func yesNo(op, answer string) (bool, error) {
 	switch strings.ToLower(strings.Trim(strings.TrimSpace(answer), ".!\"'")) {

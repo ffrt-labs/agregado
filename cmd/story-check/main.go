@@ -1,18 +1,20 @@
-// Command story-check is the live check of same-event matching (#253,
-// ADR-0014): it embeds fixed pairs of reports with the configured embedding
-// route, asks the configured same_event route about each pair, and reports
-// whether matching would put them in one Story. No database, no Langfuse:
-// the in-code same_event prompt is used.
+// Command story-check is the live check of Story matching (#253, ADR-0014).
+// It asks the configured story_match route whether each Article of
+// testdata/cases.json belongs to its Story, and embeds two fixed pairs with
+// the configured embedding route to check that one event's reports are near
+// enough to be judged. No database, no Langfuse: the in-code prompt is used.
 //
 //	make story-check            # reads .env: AI_* routes and provider keys
 //
-// The pairs are the ticket's acceptance cases: a German and an English
-// report of one event must match; two separate announcements by one company
-// must not. Exits non-zero if any pair comes out wrong.
+// The cases are real Articles from production: Stories that once mixed two
+// events, and Stories that must stay whole. Run it before promoting a new
+// story_match prompt or model. Exits non-zero if any case comes out wrong.
 package main
 
 import (
 	"context"
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -25,6 +27,17 @@ import (
 	"github.com/felipeafreitas/agregado/internal/config"
 	"github.com/felipeafreitas/agregado/internal/stories"
 )
+
+// matchCase is an Article and the Story it was, or was not, part of.
+type matchCase struct {
+	Name    string           `json:"name"`
+	Article ai.EventReport   `json:"article"`
+	Story   []ai.EventReport `json:"story"`
+	Belongs bool             `json:"belongs"`
+}
+
+//go:embed testdata/cases.json
+var matchCasesJSON []byte
 
 type pairCase struct {
 	Name      string
@@ -83,7 +96,7 @@ func main() {
 	if maxDistance <= 0 {
 		maxDistance = stories.DefaultMaxDistance
 	}
-	fmt.Printf("embedding %s, same_event %s, max distance %.2f\n\n", cfg.EmbeddingModel, router.Route(ai.OpSameEvent).Primary, maxDistance)
+	fmt.Printf("embedding %s, story_match %s, max distance %.2f\n\n", cfg.EmbeddingModel, router.Route(ai.OpStoryMatch).Primary, maxDistance)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
@@ -102,9 +115,49 @@ func main() {
 		}
 		fmt.Printf("%s %s: distance %.3f, judge says same event: %v (want %v)\n", status, c.Name, distance, same, c.SameEvent)
 	}
+	var matches []matchCase
+	if err := json.Unmarshal(matchCasesJSON, &matches); err != nil {
+		fail(err)
+	}
+	for _, c := range matches {
+		got, err := stories.Matches(ctx, judge{provider}, stories.Report(c.Article), reports(c.Story))
+		status := "PASS"
+		if err != nil || got != c.Belongs {
+			status = "FAIL"
+			failed++
+		}
+		fmt.Printf("%s %s: belongs %v (want %v) %v\n", status, c.Name, got, c.Belongs, errText(err))
+	}
+	fmt.Printf("\n%d of %d wrong\n", failed, len(cases)+len(matches))
 	if failed > 0 {
 		os.Exit(1)
 	}
+}
+
+// judge adapts the routed model layer to stories.Judge, as cmd/agregado does.
+type judge struct{ provider *ai.CloudflareProvider }
+
+func (j judge) Belongs(ctx context.Context, article stories.Report, story []stories.Report) (bool, error) {
+	in := make([]ai.EventReport, len(story))
+	for i, r := range story {
+		in[i] = ai.EventReport(r)
+	}
+	return j.provider.StoryMatch(ctx, ai.EventReport(article), in)
+}
+
+func reports(in []ai.EventReport) []stories.Report {
+	out := make([]stories.Report, len(in))
+	for i, r := range in {
+		out[i] = stories.Report(r)
+	}
+	return out
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 func check(ctx context.Context, p *ai.CloudflareProvider, c pairCase) (float64, bool, error) {
@@ -123,7 +176,7 @@ func check(ctx context.Context, p *ai.CloudflareProvider, c pairCase) (float64, 
 	if err != nil {
 		return 0, false, err
 	}
-	same, err := p.SameEvent(ctx, c.A, c.B)
+	same, err := stories.Matches(ctx, judge{p}, stories.Report(c.B), reports([]ai.EventReport{c.A}))
 	return distance, same, err
 }
 

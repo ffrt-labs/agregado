@@ -1,7 +1,7 @@
 // Package stories groups Outlets' and Roundups' Articles that report one
 // event into Stories (CONTEXT.md, ADR-0014). Articles are embedded, their
 // nearest recent neighbours become candidates, and a cheap model call
-// confirms each pair. The rules a Story is judged by (Coverage, tag, Score,
+// confirms each Article against the whole Story. The rules a Story is judged by (Coverage, tag, Score,
 // headline) are pure functions over its member Articles; nothing derived is
 // stored.
 package stories

@@ -222,7 +222,7 @@ successful Digest, with a bounded fallback lookback. It is not a UTC
 ```mermaid
 flowchart LR
     CLICK[Article page opened from a Digest or the Edition] --> OPEN[Record first Open]
-    FEEDBACK[Vote on the Article page or a Digest link] --> VOTE[Store one current vote]
+    FEEDBACK[Vote on the Article or Story page] --> VOTE[Store one current vote]
     OPEN --> INDEX[(Article Index)]
     VOTE --> INDEX
     INDEX --> REGEN[Nightly regeneration in Agregado, n8n schedules]
@@ -248,7 +248,7 @@ repeated Opens, Bookmarks, and Karakeep data do not teach the profile in v1.
 | Tailnet private + shared secret | Create or retrieve a Digest artifact |
 | Tailnet private + shared secret | Export bounded preference signals |
 | Tailnet only | Record first Open and redirect to canonical URL (older Digests' `/r/{id}`) |
-| Tailnet only | Record or replace an explicit vote (`/f/{id}/{vote}`) |
+| Tailnet only | Record or replace an explicit vote (older Digests' `/f/{id}/{vote}`) |
 | Tailnet only | PWA: Edition, Article page (records the first Open, takes Votes), Settings, manifest and service worker; POSTs only from its own origin |
 | Tailnet only | Health and readiness |
 

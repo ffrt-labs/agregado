@@ -63,10 +63,8 @@ func TestForYouTakesAStoryInPlaceOfItsArticles(t *testing.T) {
 	if story.Title != "German parliament passes heating law" || !reflect.DeepEqual(story.Sources, []string{"NYT", "DW"}) {
 		t.Errorf("story headline/sources = %q %v", story.Title, story.Sources)
 	}
-	if story.ReadURL != "https://agregado.example/e/2026-12-09/s/story-1" ||
-		story.UpvoteURL != "https://agregado.example/e/2026-12-09/s/story-1/vote/up" ||
-		story.DownvoteURL != "https://agregado.example/e/2026-12-09/s/story-1/vote/down" {
-		t.Errorf("story links = %s %s %s", story.ReadURL, story.UpvoteURL, story.DownvoteURL)
+	if story.ReadURL != "https://agregado.example/e/2026-12-09/s/story-1" {
+		t.Errorf("story link = %s", story.ReadURL)
 	}
 }
 
@@ -115,7 +113,7 @@ func TestTheEmailShowsAStorysCoverageAndTag(t *testing.T) {
 		Score: 4, Topics: []string{"politics"}, Coverage: 3, Sources: []string{"NYT", "DW", "TLDR"}}
 	h, text := Render(Artifact{
 		Date: time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), CandidateCount: 5, SelectedCount: 1,
-		Items: []Item{{Candidate: Candidate{Article: story}, ReadURL: "https://x/stories/story-1", UpvoteURL: "https://x/stories/story-1/vote/up", DownvoteURL: "https://x/stories/story-1/vote/down"}},
+		Items: []Item{{Candidate: Candidate{Article: story}, ReadURL: "https://x/stories/story-1"}},
 	})
 	for name, out := range map[string]string{"html": visible(h), "text": text} {
 		if !strings.Contains(out, "Covered by 3 Sources · politics") {

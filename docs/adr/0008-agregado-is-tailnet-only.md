@@ -280,7 +280,7 @@ already gives.
 
 | Responsibility | Network boundary | Additional authorization |
 |---|---|---|
-| Edition, past Editions, search | Tailnet | None |
+| Edition, past Editions, search, Coming Up (`/coming-up`) | Tailnet | None |
 | Article page, Story page (`/stories/{id}`, `/e/{date}/s/{id}`; each records the first Open) | Tailnet | Unguessable Article Index or Story ID |
 | Vote from an Article or Story page (`POST .../vote`) | Tailnet | Same-origin check |
 | Vote link from the Digest email (`GET /stories/{id}/vote/{vote}`, `GET /e/{date}/s/{id}/vote/{vote}`) | Tailnet | Unguessable Story ID, as the `/f` link |

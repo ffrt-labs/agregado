@@ -442,10 +442,15 @@ issue's published date:
 
 An entry that fails is kept as "date unclear" with its words, and logged
 (`Happening is date unclear`, with the reason). Up to three specific days make
-it **dated**; anything longer is a **run**.
+it **dated**, also when they are weekdays up to an end date ("So bis 27.12.");
+anything longer is a **run**. So is one whose issue gives an opening and no end
+("ab 27.12.", "seit 5. November, täglich"): it is stored as having no stated end
+(`end_stated`) and stays listed until its issue's period ends, and for six days
+after its opening at least.
 
 An entry's link must be in the issue. It is followed once, to store the final
-address without tracking parameters: 5 seconds and 5 redirects per link, 30
+address without its known tracking parameters (`happenings.CleanLink`, which
+leaves the rest as it is): 5 seconds and 5 redirects per link, 30
 seconds per issue, and only to public addresses, never the home network or the
 tailnet. If that fails the issue's own link is stored.
 
@@ -458,12 +463,17 @@ headline first, and one `happening_match` call confirms each. The rules are in
 - a venue is compared without case, accents, spaces, "Berlin", its quarter, and
   any street address after its name; "Großer Saal, Philharmonie" is the
   Philharmonie, but "Rathaus Schöneberg" is not "Rathaus Neukölln";
+- a name that starts the other is a candidate ("Volksbühne", "Volksbühne am
+  Rosa-Luxemburg-Platz"), unless it is only generic words or a quarter
+  ("Theater", "Mitte"). A venue under its translated name ("Botanical Garden",
+  "Botanischer Garten") is not matched, so such a Happening is listed twice;
 - an entry that is date unclear or names no venue is never compared, and neither
   are two entries of one issue;
 - a match adds the issue's announcement (headline, date words, link) and keeps
   the stored title, link and time, filling in what was missing;
 - its dates become those of both: a later end extends a run, an earlier or
-  missing one never shortens it.
+  missing one never shortens it. A stated opening or end replaces one that the
+  other issue leaves out, and an entry with no opening never moves a stated one.
 
 A failed call keeps both and logs `keeping both`, as does running out of the
 minute an issue has for matching. Nothing merges the two later.
@@ -474,7 +484,8 @@ with no job, and stays stored. In order:
 
 - dated Happenings by day. One on several days is under its next one, with all
   its dates. A run not open yet is under its opening day;
-- **Still running**: open runs, the one ending soonest first;
+- **Still running**: open runs, the one ending soonest first, then those with
+  "No end date given";
 - **Date unclear**: the newsletter's own words, until its issue's period ends.
 
 Happenings have no end time, so each lasts to the end of its last day. Each
@@ -486,9 +497,10 @@ visit, whose day it states.
 **The weekend block** (#291) is in the Digest of one day a week, Friday unless
 Settings' Weekend tab says otherwise; a change applies from the next Digest
 built. It names the Happenings on from the coming Friday to Sunday, by day, then
-the open runs ending by that Sunday (`happenings.WeekendAfter`): ten lines at
+the open runs whose stated end is by that Sunday (`happenings.WeekendAfter`): ten lines at
 most, then "and N more", linking to `/coming-up`. On a Saturday or Sunday the
-coming Friday is next week's. A run opening that weekend is on its opening day;
+coming Friday is next week's. A run opening on one of the three days is on its
+opening day, if its issue states it;
 one whose date is unclear is never named.
 
 - The day is the Digest's own date, the UTC key n8n asks for. At 08:00 in Berlin

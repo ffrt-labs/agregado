@@ -246,9 +246,7 @@ func (s *Service) resolveLinks(ctx context.Context, found []happenings.Happening
 				slog.Warn("articleindex: Happening link could not be followed, keeping the issue's", "component", "articleindex", "title", h.Title, "err", err)
 				return
 			}
-			if final = stories.NormalizeLink(final); final != "" {
-				h.URL = final
-			}
+			h.URL = happenings.CleanLink(final)
 		}(&found[i])
 	}
 	wg.Wait()

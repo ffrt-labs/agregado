@@ -181,6 +181,23 @@ func TestAListingsIssueBecomesHappeningsAndNoArticle(t *testing.T) {
 	}
 }
 
+// The address is one to click, so what is no tracking parameter stays as it is.
+func TestAResolvedLinkKeepsItsRouteAndPath(t *testing.T) {
+	for final, want := range map[string]string{
+		"https://hall.example/?utm_source=weekend#/show/12": "https://hall.example/#/show/12",
+		"https://hall.example/AC%2FDC/?12345":               "https://hall.example/AC%2FDC/?12345",
+	} {
+		run := newListingsRun(sources.Listings, weekendListings, fakeLinks{"https://click.weekend.example/c/one": final})
+		issue, _, err := run.svc.Process(context.Background(), weekendRequest())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := run.saved.saved[issue.ID][0].URL; got != want {
+			t.Errorf("%s is stored as %q, want %q", final, got, want)
+		}
+	}
+}
+
 func TestWordsNotInTheIssueGiveDateUnclearAndAreLogged(t *testing.T) {
 	var logs bytes.Buffer
 	saved := slog.Default()

@@ -13,10 +13,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/felipeafreitas/agregado/internal/articleindex"
+	"github.com/felipeafreitas/agregado/internal/happenings"
 	"github.com/felipeafreitas/agregado/internal/sources"
 )
 
@@ -97,7 +100,7 @@ func (s Seeder) Run(ctx context.Context, set Set) (Report, error) {
 		}
 		err := s.do(ctx, http.MethodPost, "/api/private/articles/enrich", articleindex.Request{
 			MinifluxEntryID: e.EntryID, SourceID: e.SourceID, CanonicalURL: e.URL, Title: e.Title,
-			Author: e.Author, PublishedAt: &published, BridgeContent: e.Content,
+			Author: e.Author, PublishedAt: &published, BridgeContent: fillDays(e.Content, s.Today),
 		}, &out)
 		if err != nil {
 			return report, fmt.Errorf("enrich %q: %w", e.Title, err)
@@ -128,6 +131,18 @@ func (s Seeder) Run(ctx context.Context, set Set) (Report, error) {
 	}
 	report.Edition, report.EditionCreated, report.Selected = day, status == http.StatusCreated, edition.SelectedCount
 	return report, nil
+}
+
+// dayRe is a day in a Listings fixture, counted from the seed's: "{+3}".
+var dayRe = regexp.MustCompile(`\{([+-]\d+)\}`)
+
+// fillDays writes out content's counted days, so the seeded Happenings are
+// ahead whenever the seed runs. They count from Berlin's day, as Coming Up does.
+func fillDays(content string, today time.Time) string {
+	return dayRe.ReplaceAllStringFunc(content, func(m string) string {
+		n, _ := strconv.Atoi(strings.Trim(m, "{}"))
+		return happenings.Day(today).AddDate(0, 0, n).Format(time.DateOnly)
+	})
 }
 
 // storeProfile puts Profile unless a profile is already stored.

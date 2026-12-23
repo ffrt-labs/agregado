@@ -16,6 +16,7 @@ import (
 
 	"github.com/felipeafreitas/agregado/internal/ai"
 	"github.com/felipeafreitas/agregado/internal/articleindex"
+	"github.com/felipeafreitas/agregado/internal/happenings"
 	"github.com/felipeafreitas/agregado/internal/ingestion/fetch"
 	"github.com/felipeafreitas/agregado/internal/preferences"
 	"github.com/felipeafreitas/agregado/internal/sources"
@@ -36,6 +37,7 @@ type agregado struct {
 	votes    map[string]string // Article id -> vote
 	editions map[string]int    // date -> builds
 	types    map[string]sources.Typed
+	listed   []happenings.Listed
 	server   *httptest.Server
 }
 
@@ -47,7 +49,7 @@ func newAgregado(t *testing.T) *agregado {
 	}
 	provider := ai.NewCloudflareProvider("", "", "", 0, 0, nil, ai.WithRouter(router))
 	model := articleindex.NewCloudflareModel(provider)
-	enrich := articleindex.NewHandler(secret, articleindex.NewService(a, a, model, a, articleindex.WithRoundups(a, model)))
+	enrich := articleindex.NewHandler(secret, articleindex.NewService(a, a, model, a, articleindex.WithRoundups(a, model), articleindex.WithListings(a, model, a, model, a)))
 
 	r := chi.NewRouter()
 	private := func(next http.HandlerFunc) http.HandlerFunc {
@@ -122,6 +124,27 @@ func (a *agregado) CompleteIssue(_ context.Context, id string) error {
 	return a.set(id, articleindex.Complete)
 }
 func (a *agregado) Fail(_ context.Context, id, _ string) error { return a.set(id, articleindex.Failed) }
+
+// Overlapping is articleindex.HappeningStore. The seed has one Listings
+// issue, so nothing is stored before it.
+func (a *agregado) Overlapping(context.Context, time.Time, time.Time) ([]happenings.Stored, error) {
+	return nil, nil
+}
+
+// SaveHappenings is articleindex.HappeningStore.
+func (a *agregado) SaveHappenings(_ context.Context, id string, found []happenings.Happening) error {
+	a.mu.Lock()
+	for _, h := range found {
+		a.listed = append(a.listed, happenings.Listed{Happening: h})
+	}
+	a.mu.Unlock()
+	return a.set(id, articleindex.Complete)
+}
+
+// Resolve keeps a Happening's link: dev-safe's proxy lets none be followed.
+func (a *agregado) Resolve(context.Context, string) (string, error) {
+	return "", fmt.Errorf("no network in seed")
+}
 func (a *agregado) set(id string, s articleindex.Status) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -226,6 +249,36 @@ func TestRunSeedsSourcesArticlesFeedbackAndAnEdition(t *testing.T) {
 	}
 	if a.editions["2026-12-15"] != 1 || report.Edition != "2026-12-15" || !report.EditionCreated {
 		t.Errorf("editions = %v, report = %+v; want the 2026-12-15 Edition built once", a.editions, report)
+	}
+}
+
+// The seeded Listings issue fills each group of Coming Up, whatever day the
+// seed runs: its dates are counted from today.
+func TestRunSeedsEveryGroupOfComingUp(t *testing.T) {
+	for _, today := range []time.Time{
+		time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC),
+		time.Date(2026, 12, 30, 23, 30, 0, 0, time.UTC), // already the 31st in Berlin
+		time.Date(2026, 3, 29, 0, 10, 0, 0, time.UTC),
+	} {
+		a := newAgregado(t)
+		s := a.seeder()
+		s.Today = today
+		if _, err := s.Run(context.Background(), loadSet(t)); err != nil {
+			t.Fatal(err)
+		}
+		up := happenings.ComingUp(a.listed, today)
+		if len(up.Days) < 2 || len(up.Running) < 2 || len(up.Unclear) != 1 {
+			t.Errorf("on %s: %d days, %d running, %d date unclear; want every group filled:\n%+v", today, len(up.Days), len(up.Running), len(up.Unclear), a.listed)
+			continue
+		}
+		if !up.Days[0].Day.Equal(happenings.Day(today)) {
+			t.Errorf("on %s the first day is %s, want today", today, up.Days[0].Day)
+		}
+		for _, h := range a.listed {
+			if h.URL == "" || h.Announced.URL != h.URL {
+				t.Errorf("%q links to %q, announced with %q; want the issue's link as both", h.Title, h.URL, h.Announced.URL)
+			}
+		}
 	}
 }
 

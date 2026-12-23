@@ -79,11 +79,55 @@ func TestARunInConsecutiveIssuesOfOneNewsletterIsStoredOnce(t *testing.T) {
 		!equal(h.Headlines, []string{"Orig Lanterns", "Orig Lantern garden"}) {
 		t.Errorf("stored %+v, want the first title and link, 18 to 31 December, and both headlines", h)
 	}
+
+	// The page goes by the later end: still open once the first issue's is past.
+	listed, err := repo.ComingUp(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if up := happenings.ComingUp(listed, day(30)); len(up.Running) != 1 || len(up.Days)+len(up.Unclear) != 0 || !equal(up.Running[0].Sources, []string{"Source 7"}) {
+		t.Errorf("on the 30th the page has %+v, want one run still going, naming the newsletter once", up)
+	}
+	if up := happenings.ComingUp(listed, day(31).AddDate(0, 0, 1)); len(up.Running) != 0 {
+		t.Errorf("after its later end the page still has %+v", up.Running)
+	}
+}
+
+// A second issue naming more days, or none that can be read, leaves the page
+// right: the joined Happening is under its next day, and the date unclear one
+// stays its own until its issue's period ends.
+func TestAHappeningAnnouncedAgainWithOtherDatesIsGroupedByAllOfThem(t *testing.T) {
+	db := migratedDB(t)
+	typed(t, db, map[string]sources.Type{"7": sources.Listings, "8": sources.Listings, "9": sources.Listings})
+	repo := NewHappeningRepo(db)
+	show := dated("The Paper Owls", "20:00", day(20))
+	show.Venue = "Tempodrom"
+	saveMatching(t, repo, issueOf(t, db, "7", "https://bridge.example/p/51"), show)
+	show.When = happenings.When{Start: day(20), End: day(23), Days: []time.Time{day(20), day(23)}}
+	saveMatching(t, repo, issueOf(t, db, "8", "https://bridge.example/q/9"), show)
+	show.When, show.Time, show.Announced.DateText = happenings.When{}, "", "soon"
+	saveMatching(t, repo, issueOf(t, db, "9", "https://bridge.example/r/3"), show)
+
+	listed, err := repo.ComingUp(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := happenings.ComingUp(listed, day(20))
+	if len(up.Days) != 1 || !up.Days[0].Day.Equal(day(20)) || len(up.Days[0].Happenings) != 1 || len(up.Running) != 0 ||
+		len(up.Unclear) != 1 || !equal(up.Unclear[0].Sources, []string{"Source 9"}) {
+		t.Fatalf("on the 20th the page has %+v, want the show once under that day and the date unclear one apart", up)
+	}
+	up = happenings.ComingUp(listed, day(21))
+	if len(up.Days) != 1 || !up.Days[0].Day.Equal(day(23)) || len(up.Days[0].Happenings) != 1 || len(up.Unclear) != 0 ||
+		!equal(up.Days[0].Happenings[0].Sources, []string{"Source 7", "Source 8"}) {
+		t.Errorf("on the 21st the page has %+v, want the show alone, under the 23rd, naming both newsletters", up)
+	}
 }
 
 func TestAHappeningNamesEveryNewsletterThatAnnouncedIt(t *testing.T) {
 	db := migratedDB(t)
 	typed(t, db, map[string]sources.Type{"7": sources.Listings, "8": sources.Listings})
+	exec(t, db, `UPDATE source_types SET title = CASE source_id WHEN '7' THEN 'visitBerlin' ELSE 'Rausgegangen' END`)
 	repo := NewHappeningRepo(db)
 	show := dated("Die Papiereulen", "20:00", day(20))
 	show.Venue, show.Announced.URL = "Tempodrom, Kreuzberg", "https://weekend.example/owls"
@@ -97,6 +141,14 @@ func TestAHappeningNamesEveryNewsletterThatAnnouncedIt(t *testing.T) {
 	got, err := repo.Overlapping(context.Background(), day(20), day(20))
 	if err != nil || len(got) != 1 || got[0].Time != "20:00" || len(got[0].When.Days) != 1 {
 		t.Errorf("stored %+v, %v; want the 20th at 20:00", got, err)
+	}
+
+	listed, err := repo.ComingUp(context.Background())
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("the page lists %+v, %v; want the show once", listed, err)
+	}
+	if h := listed[0]; h.ID != got[0].ID || h.Title != "Die Papiereulen" || !equal(h.Sources, []string{"visitBerlin", "Rausgegangen"}) || h.Announced.URL == "" {
+		t.Errorf("the page lists %+v, want the stored show naming both newsletters", h)
 	}
 }
 

@@ -5,12 +5,12 @@
   <h1>{{.Date.Format "Monday, January 2, 2006"}}</h1>
   <p class="dek">{{.SelectedCount}} of {{.CandidateCount}} stories cleared the bar</p>
 </header>
-{{with .Tabs}}<nav class="tabs" aria-label="Tags"><a href="#all">All</a>{{range .}}<a href="#tag-{{.Slug}}">{{.Name}}</a>{{end}}</nav>
-{{range .}}<section class="tab" id="tag-{{.Slug}}">
+{{if or .Tabs .Current}}<nav class="tabs" aria-label="Tags"><a href="#all">All</a>{{range .Tabs}}<a href="#tag-{{.Slug}}">{{.Name}}</a>{{end}}{{if .Current}}<a href="/coming-up">Coming Up</a>{{end}}</nav>{{end}}
+{{range .Tabs}}<section class="tab" id="tag-{{.Slug}}">
 <h2 class="label">{{.Name}}</h2>
 <ol class="edition">{{range .Items}}{{template "editionItem" .}}{{end}}</ol>
 </section>
-{{end}}{{end}}
+{{end}}
 <section class="tab-all" id="all">
 {{with .Headlines}}
 <h2 class="label">Headlines</h2>

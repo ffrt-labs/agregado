@@ -158,8 +158,8 @@ func (a *App) sourceList(r *http.Request) ([]sources.Source, string, error) {
 
 // countLine reports the number of Sources by type (#252); phase 4 reads it.
 func countLine(c sources.Counts) string {
-	return fmt.Sprintf("%s, %s, %s; %d untyped, judged as Voices.",
-		plural(c.Outlet, "Outlet", "Outlets"), plural(c.Voice, "Voice", "Voices"), plural(c.Roundup, "Roundup", "Roundups"), c.Untyped)
+	return fmt.Sprintf("%s, %s, %s, %d Listings; %d untyped, judged as Voices.",
+		plural(c.Outlet, "Outlet", "Outlets"), plural(c.Voice, "Voice", "Voices"), plural(c.Roundup, "Roundup", "Roundups"), c.Listings, c.Untyped)
 }
 
 func plural(n int, one, many string) string {

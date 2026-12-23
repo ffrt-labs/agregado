@@ -16,6 +16,7 @@ const (
 	OpPreferenceRegen = "preference_regenerate"
 	OpStoryMatch      = "story_match"
 	OpRoundupSplit    = "roundup_split"
+	OpListingsExtract = "listings_extract"
 	OpWriteUp         = "write_up"
 	OpContinuation    = "continuation"
 	// OpEmbedding is the embedding call: routed like the chat operations, but
@@ -52,6 +53,17 @@ belongs is true only when both name the same happening.`,
 	OpRoundupSplit: `You split one issue of a roundup newsletter into its items. An item is one piece of news, one article or one link the newsletter recommends, with the short text the newsletter wrote about it. Return only JSON:
 {"items":[{"title":"a short headline for the item, in the item's language","blurb":"the newsletter's own text about the item, as written","links_to":"the URL the item points to, copied exactly from the issue"}]}
 List the items in the order they appear. Skip sponsored items, advertisements, job listings, the newsletter's intro, its housekeeping and its footer. links_to must be a URL that appears in the issue; use "" when the item has no link. Never invent a URL.`,
+	OpListingsExtract: `You read one issue of a what's-on newsletter and list the things to go to that it announces: concerts, exhibitions, markets, tours, screenings and the like. Return only JSON:
+{"period":{"start":"YYYY-MM-DD","end":"YYYY-MM-DD"},"entries":[{"title":"a short English title","description":"one line in English saying what it is","headline":"the entry's original headline, as written","date_text":"the exact words its dates were read from","dates":["YYYY-MM-DD"],"from":"YYYY-MM-DD","until":"YYYY-MM-DD","time":"HH:MM","venue":"the place's name","district":"the part of the city","link":"the URL of the entry's own page, copied exactly from the issue"}]}
+period is the first and last day the issue covers, such as the weekend it is about; use "" for both when it does not say.
+title: translate it into English, but keep every proper name (people, bands, venues, festivals, works) untouched.
+date_text: copy the shortest unbroken run of words that gives the days and the time, character for character, in the issue's language. Never translate, complete or reorder it.
+Read the dates against the period and the day the issue was published; weekdays on their own mean those of the period. Give dates or a range, not both:
+- "dates": each day it is on, when that is up to three specific days; then from and until are "".
+- "from" and "until": the first and last day, when it goes on longer or the issue gives an end date; then dates is []. Use "" for one the issue does not give. Never guess an end.
+For example, in an issue covering 2026-12-18 to 2026-12-20, "So 16 Uhr" is dates ["2026-12-20"] at 16:00, and "Fr, Sa, So - bis 3.1.27" is from "2026-12-18" until "2027-01-03". When the issue gives no date, use [] and "".
+time is the start time on a 24-hour clock. venue and district are as written. Use "" for a time, venue, district or link the issue does not give, and for a time that differs from day to day. Never invent one, and never give an unsubscribe or preferences link.
+List the entries in the order they appear, each once. Skip advertisements, competitions, general tips with nothing to go to, the newsletter's intro, its housekeeping and its footer.`,
 	OpContinuation: `You decide whether a newer news story is a new development of the event an earlier story reported: the next step of the same specific happening, involving the same actors, such as a strike's second day, a trial's verdict after its opening, or the response to an announcement. Two stories on the same topic about different events are not a continuation: two separate strikes, two unrelated rulings by one court, or two products launched by one company. Answer only "yes" or "no".`,
 	OpWriteUp: `You write the Write-up of a Story: one news event reported by several articles from different sources. Tell the reader what happened, drawn only from the articles given. Write in English, whatever language the articles are in. Each article has a ref like A1; cite the refs every claim comes from. Return only JSON:
 {"summary":[[{"text":"one or two sentences","cites":["A1"]}]],"highlights":[{"title":"a short title","text":"one or two sentences","cites":["A2"]}],"quote":{"text":"copied word for word from the article","speaker":"who said it","article":"A1"},"perspectives":[{"text":"how one source sees or frames the event","cites":["A1"]}],"timeline":[{"date":"YYYY-MM-DD","text":"what happened then","cites":["A2"]}],"images":["I1"]}

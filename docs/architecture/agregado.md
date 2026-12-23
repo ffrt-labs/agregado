@@ -145,9 +145,10 @@ flowchart TB
 |---|---|---|
 | HTTP boundary | Small private orchestration API and tailnet-only Digest actions | Source CRUD, public administration, accounts |
 | PWA (`internal/pwa`) | Edition and Article pages over stored Digests, Opens and Votes from the page, Source types, the PREFERENCES.md editor with versions and restore, manifest and service worker (ADR-0013, ADR-0015) | Subscribing or removing Sources (Miniflux, the Newsletters app), any model call at page view |
-| Source types (`internal/sources`) | Each Source's type (Outlet, Voice, Roundup) keyed by Miniflux feed id; untyped is a Voice | The Source list itself, which Miniflux owns |
+| Source types (`internal/sources`) | Each Source's type (Outlet, Voice, Roundup, Listings) keyed by Miniflux feed id; untyped is a Voice | The Source list itself, which Miniflux owns |
 | Enrichment pipeline | Fetching, readable extraction, summary, tags, Score, failure classification | Persistent Article bodies, Source subscriptions |
 | Article Index | Canonical identity, optional Miniflux provenance, Enrichment, status, first Open, current vote | Article content, duplicate preference events |
+| Happenings (`internal/happenings`) | What Listings issues announce, with dates checked in code against the issue's words; listed at `/coming-up` (ADR-0018) | Articles, Scores, Votes, Opens; tracking cancellations |
 | Digest builder | Candidate selection, diversity, exploration picks, ordering, rendering, immutable artifact | Scheduling or email delivery |
 | Preference profile | Every accepted `PREFERENCES.md` version, the only copy; validation, PWA edits and restore, nightly regeneration from evidence (ADR-0010, ADR-0015) | The schedule, which n8n owns; any Google Doc |
 | PostgreSQL | Article Index, Digest artifacts, compact behavioral history | n8n execution state, Miniflux content, Bookmarks |

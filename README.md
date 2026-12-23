@@ -57,6 +57,7 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET /` | PWA | the current Edition (the newest Digest) |
 | `GET /editions`, `GET /e/{date}` | PWA | past Editions by date, each rendered from its stored selection like today's |
 | `GET /search?q=` | PWA | search past Editions' Stories and Articles (never Bookmarks); records no Open |
+| `GET /coming-up` | PWA | the stored Happenings by date, each linking to its own page; records no Open |
 | `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
 | `GET /e/{date}/s/{id}`, `POST /e/{date}/s/{id}/vote` | Digest link, PWA | a Story's page in one Edition: the Write-up that Edition's email quoted and its Thread up to then; records the Story's first Open; its one Vote |
 | `GET /e/{date}/s/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the Edition's page |
@@ -253,7 +254,7 @@ Workers AI error 4006). A bare model id is Workers AI's, so an existing
 |---|---|
 | `AI_MODEL` | default route of every chat operation |
 | `AI_EMBEDDING_MODEL` | embedding route for Stories, default `@cf/baai/bge-m3` (multilingual) |
-| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `story_match`, `roundup_split`, `write_up`, `continuation`, `embedding` |
+| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `story_match`, `roundup_split`, `listings_extract`, `write_up`, `continuation`, `embedding` |
 | `OPENROUTER_API_KEY` | enables `openrouter:` |
 | `ANTHROPIC_API_KEY` | enables `anthropic:` (chat only, no embeddings) |
 | `OPENAI_BASE_URL`, `OPENAI_API_KEY` | enables `openai:` for any OpenAI-compatible endpoint |
@@ -263,10 +264,11 @@ deterministically from the call's input, for dev and tests that must stay off
 Workers AI's free tier: a structured Summary from the title and lead, a
 category and Score picked by hashing the title, the supplied Digest candidates
 by Score, same-event and continuation "yes" when the reports share most of
-their words, one Roundup item per Markdown link, a cited Write-up, and
+their words, one Roundup item or Listings entry per Markdown link, a cited Write-up, and
 word-hashed embeddings that put near-identical texts close together. For the
 template operations (`article_summary`, `categorize`, `preference_score`,
-`digest_select`, `story_match`, `continuation`, `roundup_split`, `write_up`)
+`digest_select`, `story_match`, `continuation`, `roundup_split`,
+`listings_extract`, `write_up`)
 it reads the variables the prompt was compiled from, not the prompt text, so
 a Langfuse-managed prompt changes nothing. The operations built in Go
 (`score`, `summarize`, `digest`, `reason`, `preference_regenerate`) have no
@@ -416,6 +418,50 @@ id>' ORDER BY position` lists one row per item and the issue row is
 `complete` with no score; an item linking to an Outlet's Article in a Story
 raises that Story's "Covered by N Sources" by one, and the Story page lists
 the Roundup under "Also covered by".
+
+### Operator steps for Listings (#288)
+
+An issue from a Source typed **Listings** becomes Happenings and nothing else
+(ADR-0018). One `listings_extract` call reads the issue (as for a Roundup: Markdown
+with its links, up to 60,000 characters) and returns the period it covers and
+its entries, each with the exact words its dates were read from. Code then
+checks every date (`internal/happenings`), in Berlin's calendar and against the
+issue's published date:
+
+- the quoted words must be in the issue;
+- a named weekday must match its date, and a date the words spell out must be
+  the date claimed;
+- the Happening must not be over before the issue's period;
+- weekdays with no date beside them count only within that period. An issue
+  that states no usable period covers the week from its publication.
+
+An entry that fails is kept as "date unclear" with its words, and logged
+(`Happening is date unclear`, with the reason). Up to three specific days make
+it **dated**; anything longer is a **run**.
+
+An entry's link must be in the issue. It is followed once, to store the final
+address without tracking parameters: 5 seconds and 5 redirects per link, 30
+seconds per issue, and only to public addresses, never the home network or the
+tailnet. If that fails the issue's own link is stored.
+
+The issue row (`kind = 'listings_issue'`) is only the claim that makes a
+re-delivery a no-op; it reaches no Digest, Story, search, page or preference
+evidence. As for a Roundup, a failed issue is not retried.
+
+These need a person:
+
+1. **Seed the new prompt:** `make seed-langfuse-prompts` creates
+   `agregado/listings_extract` v1 in Langfuse (it only creates absent prompts).
+2. **Type the Sources** as Listings in the PWA's Settings, before their next
+   issue: issues that arrived earlier stay Articles.
+3. **Budget.** An issue costs one `listings_extract` call (the whole issue in,
+   up to 12,288 tokens out). Watch `ai: usage` with
+   `operation=listings_extract`.
+
+`make test-integration` covers 000035 up and down, Happenings saved once and
+together with their issue, their order, and the issue row staying out of
+Digest candidates, Stories, search, pages, Opens and signals. Still live-only:
+a real issue's dates at `/coming-up` against the newsletter.
 
 ### Operator steps for Headlines and Skipped (#255)
 

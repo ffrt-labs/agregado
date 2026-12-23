@@ -1,5 +1,5 @@
-// Package sources knows each Source's type: Outlet, Voice or Roundup
-// (CONTEXT.md). A Source is a Miniflux feed (ADR-0006), so its id is the
+// Package sources knows each Source's type: Outlet, Voice, Roundup
+// or Listings (CONTEXT.md). A Source is a Miniflux feed (ADR-0006), so its id is the
 // Miniflux feed id, which n8n sends with every Article as source_id (#252).
 // The type is set by the reader in the PWA's Settings; a Source never typed
 // is judged as a Voice.
@@ -18,10 +18,12 @@ const (
 	Outlet  Type = "outlet"
 	Voice   Type = "voice"
 	Roundup Type = "roundup"
+	// Listings issues become Happenings, never Articles (ADR-0018).
+	Listings Type = "listings"
 )
 
-// Types are the three Source types, in the order the PWA offers them.
-var Types = []Type{Outlet, Voice, Roundup}
+// Types are the Source types, in the order the PWA offers them.
+var Types = []Type{Outlet, Voice, Roundup, Listings}
 
 // Parse accepts one of Types exactly.
 func Parse(s string) (Type, error) {
@@ -30,7 +32,7 @@ func Parse(s string) (Type, error) {
 			return t, nil
 		}
 	}
-	return "", fmt.Errorf("unknown Source type %q; want outlet, voice or roundup", s)
+	return "", fmt.Errorf("unknown Source type %q; want outlet, voice, roundup or listings", s)
 }
 
 // Feed is a Source as the Reader lists it.
@@ -101,7 +103,7 @@ func List(feeds []Feed, stored []Typed) []Source {
 // Counts is the number of Sources of each type. Untyped Sources are counted
 // apart, though they are judged as Voices.
 type Counts struct {
-	Outlet, Voice, Roundup, Untyped int
+	Outlet, Voice, Roundup, Listings, Untyped int
 }
 
 func Count(list []Source) Counts {
@@ -114,6 +116,8 @@ func Count(list []Source) Counts {
 			c.Voice++
 		case Roundup:
 			c.Roundup++
+		case Listings:
+			c.Listings++
 		default:
 			c.Untyped++
 		}

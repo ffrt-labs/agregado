@@ -68,7 +68,7 @@ test("a Story page shows its Write-up and the Sources that covered it", async ({
 test("Settings lists the seeded Sources with their types", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
-  await expect(page.getByText("3 Outlets, 4 Voices, 1 Roundup; 0 untyped, judged as Voices.")).toBeVisible();
+  await expect(page.getByText("3 Outlets, 4 Voices, 1 Roundup, 0 Listings; 0 untyped, judged as Voices.")).toBeVisible();
   const row = page.locator("tr", { hasText: "Deutsche Welle" });
   await expect(row.getByRole("combobox")).toHaveValue("outlet");
 });

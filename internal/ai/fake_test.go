@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/domain"
@@ -101,6 +102,14 @@ func TestTheFakeServesEveryChatOperationOffline(t *testing.T) {
 	items, err := p.SplitRoundup(ctx, "TLDR", "Intro.\n\n[Heating law passes](https://example.com/heat) Berlin acts.\n\n[New iPhone](https://example.com/phone) Apple ships.")
 	if err != nil || len(items) != 2 || items[0].LinksTo != "https://example.com/heat" || items[1].Title != "New iPhone" {
 		t.Errorf("roundup_split = %+v, %v; want one item per link", items, err)
+	}
+
+	listings, err := p.ExtractListings(ctx, "Weekend", "Intro.\n\n[Lantern walk](https://example.com/walk) Meet at the gate.\n\n[Print fair](https://example.com/fair) Many tables.",
+		time.Date(2026, 12, 17, 8, 0, 0, 0, time.UTC))
+	if err != nil || len(listings.Entries) != 2 || listings.Entries[1].Title != "Print fair" || listings.Entries[1].Link != "https://example.com/fair" ||
+		listings.Entries[0].DateText != "Lantern walk" || !slices.Equal(listings.Entries[0].Dates, []string{"2026-12-17"}) ||
+		listings.Period != (ListingsPeriod{Start: "2026-12-17", End: "2026-12-23"}) {
+		t.Errorf("listings_extract = %+v, %v; want one entry per link, on successive days from publication", listings, err)
 	}
 
 	in := writeups.Input{Articles: []writeups.InputArticle{

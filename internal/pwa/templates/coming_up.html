@@ -1,0 +1,16 @@
+{{template "head" "Coming Up"}}
+<header class="masthead">
+  <p class="kicker">Agregado</p>
+  <h1>Coming Up</h1>
+  <p class="dek">What your Listings announced, by date.</p>
+</header>
+{{range .}}
+<article>
+  <p class="meta"><span>{{if .Dates}}{{.Dates}}{{else}}Date unclear{{with .Announced.DateText}}: “{{.}}”{{end}}{{end}}</span>{{with .Time}}<span>{{.}}</span>{{end}}{{with .Venue}}<span>{{.}}</span>{{end}}{{with .District}}<span>{{.}}</span>{{end}}</p>
+  <h2>{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h2>
+  {{with .Description}}<p>{{.}}</p>{{end}}
+</article>
+{{else}}
+<p class="dek">Nothing coming up yet.</p>
+{{end}}
+{{template "foot"}}

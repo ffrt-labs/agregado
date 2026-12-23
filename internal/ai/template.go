@@ -38,6 +38,7 @@ var defaultUserTemplates = map[string]string{
 	OpDigestSelect:    "Candidates:\n{{candidates}}",
 	OpPreferenceScore: "PREFERENCES.md:\n{{preferences}}\n\nTitle: {{title}}\n\nContent: {{content}}",
 	OpRoundupSplit:    "Issue: {{title}}\n\n{{content}}",
+	OpListingsExtract: "Issue: {{title}}\nPublished: {{published}}\n\n{{content}}",
 	OpWriteUp:         "Articles:\n\n{{articles}}\n\nImages:\n{{images}}\n\nPrevious Write-up:\n{{previous}}",
 	OpContinuation:    "Earlier story (Edition of {{earlier_date}}):\n{{earlier_title}}\n{{earlier_summary}}\n\nNewer story ({{newer_date}}):\n{{newer_title}}\n{{newer_summary}}\n\nIs the newer story a new development of the earlier story's event?",
 	OpStoryMatch:      "The Story's articles so far:\n\n{{story_articles}}\n\nNew article (published {{article_published}}):\n{{article_title}}\n{{article_summary}}\n\nDoes the new article belong to the Story?",

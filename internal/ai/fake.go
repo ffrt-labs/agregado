@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -47,6 +48,8 @@ func (fake) chat(_ context.Context, _ string, call Call, req ChatRequest) (strin
 		return yesOrNo(similar(v["earlier_title"]+" "+v["earlier_summary"], v["newer_title"]+" "+v["newer_summary"])), usage{}, nil
 	case OpRoundupSplit:
 		return fakeRoundup(v["content"])
+	case OpListingsExtract:
+		return fakeListings(v["published"], v["content"])
 	case OpWriteUp:
 		return fakeWriteUp(v["articles"])
 	case OpSummarize:
@@ -249,6 +252,25 @@ func fakeRoundup(content string) (string, usage, error) {
 		items = append(items, RoundupItem{Title: m[1], Blurb: m[1], LinksTo: m[2]})
 	}
 	data, err := json.Marshal(map[string]any{"items": items})
+	return string(data), usage{}, err
+}
+
+// fakeListings makes one entry of each Markdown link in the issue, on
+// successive days of the week from its publication. The link's text stands
+// in for the date words, so the dates hold as long as it names none.
+func fakeListings(published, content string) (string, usage, error) {
+	_, day, _ := strings.Cut(published, ", ")
+	first, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return "", usage{}, fmt.Errorf("fake listings_extract: %w", err)
+	}
+	on := func(n int) string { return first.AddDate(0, 0, n%7).Format(time.DateOnly) }
+	out := Listings{Period: ListingsPeriod{Start: on(0), End: on(6)}, Entries: []ListingsEntry{}}
+	for i, m := range markdownLinkRe.FindAllStringSubmatch(content, -1) {
+		out.Entries = append(out.Entries, ListingsEntry{Title: m[1], Description: "Fake description of " + m[1] + ".", Headline: m[1],
+			DateText: m[1], Dates: []string{on(i)}, Link: m[2]})
+	}
+	data, err := json.Marshal(out)
 	return string(data), usage{}, err
 }
 

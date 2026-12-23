@@ -109,6 +109,8 @@ type Deps struct {
 	ReadState ReadState
 	// Search may be nil: the search page then says search is off.
 	Search Searcher
+	// Happenings are what Coming Up lists.
+	Happenings Happenings
 }
 
 // ReadState says which of ids, Article or Story ids, have been opened, on
@@ -140,6 +142,7 @@ func (a *App) Register(r chi.Router) {
 		r.Get("/editions", a.editions)
 		r.Get("/e/{date}", a.pastEdition)
 		r.Get("/search", a.search)
+		r.Get("/coming-up", a.comingUp)
 		r.Get("/articles/{id}", a.article)
 		r.Post("/articles/{id}/vote", a.vote)
 		r.Get("/stories/{id}", a.story)

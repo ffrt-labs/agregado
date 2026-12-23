@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-func TestParseAcceptsTheThreeTypesOnly(t *testing.T) {
-	for _, in := range []string{"outlet", "voice", "roundup"} {
+func TestParseAcceptsTheSourceTypesOnly(t *testing.T) {
+	for _, in := range []string{"outlet", "voice", "roundup", "listings"} {
 		if got, err := Parse(in); err != nil || string(got) != in {
 			t.Fatalf("Parse(%q) = %q, %v", in, got, err)
 		}
@@ -52,8 +52,8 @@ func TestListKeepsTypedSourcesMinifluxNoLongerLists(t *testing.T) {
 }
 
 func TestCountReportsSourcesByTypeWithUntypedSeparately(t *testing.T) {
-	got := Count([]Source{{ID: "1"}, {ID: "2", Type: Outlet}, {ID: "3", Type: Outlet}, {ID: "4", Type: Voice}, {ID: "5", Type: Roundup}})
-	want := Counts{Outlet: 2, Voice: 1, Roundup: 1, Untyped: 1}
+	got := Count([]Source{{ID: "1"}, {ID: "2", Type: Outlet}, {ID: "3", Type: Outlet}, {ID: "4", Type: Voice}, {ID: "5", Type: Roundup}, {ID: "6", Type: Listings}})
+	want := Counts{Outlet: 2, Voice: 1, Roundup: 1, Listings: 1, Untyped: 1}
 	if got != want {
 		t.Fatalf("Count = %+v, want %+v", got, want)
 	}

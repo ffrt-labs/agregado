@@ -97,14 +97,14 @@ func (r *StoryRepo) Neighbours(ctx context.Context, articleID string, v stories.
 }
 
 // Linked finds the Article a Roundup item links to (#254): complete, not a
-// Roundup issue, from an Outlet or a Roundup, its canonical URL one of links.
+// issue, from an Outlet or a Roundup, its canonical URL one of links.
 func (r *StoryRepo) Linked(ctx context.Context, articleID string, links []string) (stories.Member, bool, error) {
 	rows, err := r.db.pool.Query(ctx, `
 		SELECT `+memberColumns+`
 		FROM article_index a
 		JOIN source_types st ON st.source_id = a.source_id AND st.type IN ('outlet', 'roundup')
 		WHERE a.canonical_url = ANY($2::text[]) AND a.id <> $1
-		  AND a.processing_status = 'complete' AND a.kind <> 'roundup_issue'
+		  AND a.processing_status = 'complete' AND a.kind IN `+articleKinds+`
 		ORDER BY a.enriched_at
 		LIMIT 1`, articleID, links)
 	if err != nil {
@@ -129,7 +129,7 @@ func (r *StoryRepo) LinkingItems(ctx context.Context, articleID string, urls []s
 		FROM article_index a
 		JOIN source_types st ON st.source_id = a.source_id AND st.type = 'roundup'
 		WHERE a.links_to = ANY($2::text[]) AND a.id <> $1
-		  AND a.processing_status = 'complete' AND a.kind <> 'roundup_issue'
+		  AND a.processing_status = 'complete' AND a.kind IN `+articleKinds+`
 		  AND NOT EXISTS (SELECT 1 FROM story_articles sa WHERE sa.article_index_id = a.id)
 		ORDER BY a.enriched_at`, articleID, urls)
 	if err != nil {

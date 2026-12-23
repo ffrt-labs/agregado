@@ -41,6 +41,10 @@ Scoring receives the accepted PREFERENCES.md from Agregado's own database, with 
 `(example:` placeholder bullets removed (ADR-0010). Until a profile has been stored,
 Enrichment fails with "no preference profile has been stored yet".
 
+An entry from a Source typed Listings becomes no Article (ADR-0018). The request and the
+`201`/`200` answers are the same, but `id` names the issue's claim, which has no Summary, tags,
+Score or page; its Happenings are listed at `/coming-up`.
+
 ## Preference profile
 
 The profile is edited in the PWA (Settings > PREFERENCES.md): a save is a `manual`

@@ -2,6 +2,7 @@ package articleindex
 
 import (
 	"context"
+	"time"
 
 	"github.com/felipeafreitas/agregado/internal/ai"
 )
@@ -14,6 +15,7 @@ type CloudflareModel struct {
 		CategorizeChecked(context.Context, string, string) (string, bool, error)
 		ScoreWithPreferences(context.Context, string, string, string) (ai.PreferenceScore, error)
 		SplitRoundup(context.Context, string, string) ([]ai.RoundupItem, error)
+		ExtractListings(context.Context, string, string, time.Time) (ai.Listings, error)
 	}
 }
 
@@ -40,4 +42,14 @@ func (m *CloudflareModel) SplitRoundup(ctx context.Context, title, content strin
 		items[i] = RoundupItem(f)
 	}
 	return items, err
+}
+
+// ExtractListings returns the model's entries unchecked; Service checks them.
+func (m *CloudflareModel) ExtractListings(ctx context.Context, title, content string, published time.Time) (Listings, error) {
+	found, err := m.provider.ExtractListings(ctx, title, content, published)
+	out := Listings{PeriodStart: found.Period.Start, PeriodEnd: found.Period.End}
+	for _, e := range found.Entries {
+		out.Entries = append(out.Entries, ListingsEntry(e))
+	}
+	return out, err
 }

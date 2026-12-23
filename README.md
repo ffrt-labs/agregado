@@ -59,13 +59,13 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET /search?q=` | PWA | search past Editions' Stories and Articles (never Bookmarks); records no Open |
 | `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
 | `GET /e/{date}/s/{id}`, `POST /e/{date}/s/{id}/vote` | Digest link, PWA | a Story's page in one Edition: the Write-up that Edition's email quoted and its Thread up to then; records the Story's first Open; its one Vote |
-| `GET /e/{date}/s/{id}/vote/{up\|down}` | Digest link | records or replaces the Story's Vote, then shows the Edition's page |
+| `GET /e/{date}/s/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the Edition's page |
 | `GET /stories/{id}`, `POST /stories/{id}/vote` | older Digests' links, PWA | Story page with its newest Write-up: records the Story's first Open; its one Vote |
 | `GET /stories/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the page |
 | `GET /settings`, `POST /settings/...` | PWA | Source types, minimum Coverage for a Story, Headlines, Story page sections, PREFERENCES.md editor, versions and restore |
 | `GET /manifest.webmanifest`, `GET /sw.js`, `GET /static/*` | PWA | none |
 | `GET /r/{id}` | older Digests' links | records the first Open, then redirects |
-| `GET /f/{id}/{up\|down}` | Digest link | records or replaces the explicit vote |
+| `GET /f/{id}/{up\|down}` | older Digests' links | records or replaces the explicit vote |
 | `GET /health`, `GET /health/db` | operator | none |
 
 All of it sits behind the tailnet. The PWA has no accounts; its POSTs are

@@ -159,7 +159,7 @@ func (a *App) voteStory(w http.ResponseWriter, r *http.Request) {
 	a.recordStoryVote(w, r, r.PostFormValue("vote"), "/stories/"+chi.URLParam(r, "id"))
 }
 
-// voteStoryLink is the email's GET vote link for a Story item, as /f/{id}
+// voteStoryLink is older emails' GET vote link for a Story item, as /f/{id}
 // is an Article's. It lands on the Story page without counting an Open.
 func (a *App) voteStoryLink(w http.ResponseWriter, r *http.Request) {
 	vote := chi.URLParam(r, "vote")

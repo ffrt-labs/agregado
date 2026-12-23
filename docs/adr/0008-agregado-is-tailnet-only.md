@@ -292,6 +292,10 @@ an Article's `/f/{id}` link is: a mail client can only follow a link, so they
 cannot carry the same-origin check. They change only the one Story's Vote,
 which a later Vote replaces, and need its unguessable ID.
 
+**Amended 2026-12-23: the Digest email no longer carries vote links.** Votes
+are cast on the Article and Story pages. The `GET` vote routes stay only so
+that Digests already sent keep working.
+
 **No accounts, but a same-origin check on every PWA `POST`.** Settings
 change what every Article is scored against, so a form on another site must
 not be able to submit to them from a tailnet browser. The PWA refuses a

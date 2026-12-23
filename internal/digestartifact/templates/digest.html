@@ -83,15 +83,10 @@
   {{- end }}
 
 
-  <!--
-    No links to "/" or "/sources": Agregado has no pages. It serves Digest
-    readers only /r/{id} and /f/{id}/{vote}, inside the tailnet (docs/adr/0008).
-  -->
-
   <!-- Footer -->
   <tr>
     <td class="pad" style="padding:32px 48px 48px;">
-      <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:14px; line-height:1.5; color:#000;">Your votes retune tomorrow&rsquo;s digest.</div>
+      <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:14px; line-height:1.5; color:#000;">Vote on a story&rsquo;s page to retune tomorrow&rsquo;s digest.</div>
       <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:13px; line-height:1.5; color:#555; margin-top:6px;">Exploration picks sit outside your usual pattern, so the digest doesn&rsquo;t narrow over time.</div>
     </td>
   </tr>
@@ -128,17 +123,6 @@
       {{- range .Claims }}
       <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:17px; line-height:1.55; color:#222; margin-top:10px;">{{ . }}</div>
       {{- end }}
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:10px;">
-        <tr>
-          <td style="border:1px solid #000; border-radius:3px;">
-            <a href="{{ .UpvoteURL }}" target="_blank" aria-label="More like this" title="More like this" style="display:block; width:44px; height:44px; line-height:44px; text-align:center; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:14px; color:#000; text-decoration:none;">&#9650;</a>
-          </td>
-          <td style="width:8px; font-size:1px; line-height:1px;">&nbsp;</td>
-          <td style="border:1px solid #000; border-radius:3px;">
-            <a href="{{ .DownvoteURL }}" target="_blank" aria-label="Less like this" title="Less like this" style="display:block; width:44px; height:44px; line-height:44px; text-align:center; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:14px; color:#000; text-decoration:none;">&#9660;</a>
-          </td>
-        </tr>
-      </table>
     </td>
   </tr>
   <tr>

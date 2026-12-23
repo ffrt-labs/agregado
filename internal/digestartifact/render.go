@@ -46,15 +46,15 @@ type digestView struct {
 }
 
 type itemView struct {
-	Position                        int // 1-based
-	Exploration                     bool
-	Host                            string // canonical URL host without www., else the author
-	Kind                            string // the structured Summary's kind, e.g. "analysis"; "" when absent
-	Topics                          []string
-	Score                           int
-	Title                           string
-	Claims                          []string
-	ReadURL, UpvoteURL, DownvoteURL string
+	Position    int // 1-based
+	Exploration bool
+	Host        string // canonical URL host without www., else the author
+	Kind        string // the structured Summary's kind, e.g. "analysis"; "" when absent
+	Topics      []string
+	Score       int
+	Title       string
+	Claims      []string
+	ReadURL     string
 	// IsStory marks a Story item: it shows its Coverage and tag in place of
 	// a host and topics, and links to its Story page.
 	IsStory  bool
@@ -92,7 +92,7 @@ func newDigestView(a Artifact) digestView {
 			Position: index + 1, Exploration: item.Exploration,
 			Host: host(item.CanonicalURL, item.Author), Kind: summaryKind(item.Summary), Topics: item.Topics,
 			Score: item.Score, Title: item.Title, Claims: claims(item.Summary),
-			ReadURL: item.ReadURL, UpvoteURL: item.UpvoteURL, DownvoteURL: item.DownvoteURL,
+			ReadURL: item.ReadURL,
 			IsStory: item.IsStory(), Coverage: item.Coverage, Tag: firstTopic(item.Topics),
 			MatchesInterests: item.MatchesInterests, UpdateURL: item.UpdateURL,
 		}

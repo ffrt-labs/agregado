@@ -131,8 +131,8 @@ func TestADigestLinkOpensTheWriteUpOfItsEdition(t *testing.T) {
 	}
 	story := artifact.Items[0]
 	page := "https://agregado.example/e/2026-12-09/s/story-1"
-	if story.ReadURL != page || story.UpvoteURL != page+"/vote/up" || story.DownvoteURL != page+"/vote/down" {
-		t.Fatalf("links = %s %s %s, want the Edition's Story page", story.ReadURL, story.UpvoteURL, story.DownvoteURL)
+	if story.ReadURL != page {
+		t.Fatalf("link = %s, want the Edition's Story page", story.ReadURL)
 	}
 	if blog := artifact.Items[1]; blog.ReadURL != "https://agregado.example/articles/blog-1" {
 		t.Errorf("an Article's link changed: %s", blog.ReadURL)

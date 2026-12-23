@@ -21,7 +21,7 @@ func renderedItem(a Article, exploration bool) (string, string) {
 		Date: time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC), CandidateCount: 9, SelectedCount: 1,
 		Items: []Item{{
 			Candidate: Candidate{Article: a, Exploration: exploration},
-			ReadURL:   "https://x/r/" + a.ID, UpvoteURL: "https://x/f/" + a.ID + "/up", DownvoteURL: "https://x/f/" + a.ID + "/down",
+			ReadURL:   "https://x/r/" + a.ID,
 		}},
 	})
 }
@@ -96,24 +96,22 @@ func TestRenderFlagsExplorationPicks(t *testing.T) {
 	}
 }
 
-func TestRenderLinksTitleAndVoteButtons(t *testing.T) {
+func TestRenderLinksTheTitleAndHasNoVoteButtons(t *testing.T) {
 	h, text := renderedItem(Article{ID: "a", CanonicalURL: "https://a.example/x", Title: "A", Score: 4}, false)
-	for _, want := range []string{
-		`href="https://x/r/a"`,
-		`href="https://x/f/a/up" target="_blank" aria-label="More like this"`,
-		`href="https://x/f/a/down" target="_blank" aria-label="Less like this"`,
-	} {
-		if !strings.Contains(h, want) {
-			t.Errorf("html lacks %s", want)
-		}
+	if !strings.Contains(h, `href="https://x/r/a"`) || !strings.Contains(text, "Read: https://x/r/a") {
+		t.Error("the item does not link to its page")
 	}
-	for _, want := range []string{"Read: https://x/r/a", "▲ https://x/f/a/up", "▼ https://x/f/a/down"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("text lacks %q", want)
-		}
+	// The page takes the Vote, so its link is the item's only one.
+	if n := strings.Count(h, "href="); n != 1 {
+		t.Errorf("html has %d links, want only the title's", n)
 	}
-	if strings.Contains(h, `href="https://x/"`) || strings.Contains(h, "/sources") {
-		t.Error("the email must not link / or /sources: the tunnel blocks them (ADR 0001)")
+	if n := strings.Count(text, "https://"); n != 1 {
+		t.Errorf("text has %d links, want only Read:\n%s", n, text)
+	}
+	for name, out := range map[string]string{"html": visible(h), "text": text} {
+		if strings.ContainsAny(out, "▲▼") {
+			t.Errorf("%s still shows vote buttons:\n%s", name, out)
+		}
 	}
 }
 
@@ -149,11 +147,11 @@ func TestRenderHeaderCountsClearedStories(t *testing.T) {
 func twoSectionDigest() (string, string) {
 	headline := Item{Candidate: Candidate{Article: Article{ID: "summit", Kind: KindStory, Title: "Leaders meet in Geneva",
 		Score: 4, Topics: []string{"politics"}, Coverage: 5}}, Section: SectionHeadlines, MatchesInterests: true,
-		ReadURL: "https://x/stories/summit", UpvoteURL: "https://x/stories/summit/vote/up", DownvoteURL: "https://x/stories/summit/vote/down"}
+		ReadURL: "https://x/stories/summit"}
 	quiet := headline
 	quiet.ID, quiet.Title, quiet.MatchesInterests, quiet.Coverage = "quake", "Earthquake hits coast", false, 3
 	pick := Item{Candidate: Candidate{Article: Article{ID: "essay", CanonicalURL: "https://blog.example/essay", Title: "On compilers", Score: 5}},
-		Section: SectionForYou, ReadURL: "https://x/articles/essay", UpvoteURL: "https://x/f/essay/up", DownvoteURL: "https://x/f/essay/down"}
+		Section: SectionForYou, ReadURL: "https://x/articles/essay"}
 	return Render(Artifact{Date: time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), CandidateCount: 9, SelectedCount: 3,
 		Items: []Item{headline, quiet, pick}})
 }

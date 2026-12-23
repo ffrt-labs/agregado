@@ -56,7 +56,7 @@ type Choice struct {
 }
 type Item struct {
 	Candidate
-	ReadURL, UpvoteURL, DownvoteURL string
+	ReadURL string
 	// Section is the Digest section the item is in (#255): SectionHeadlines
 	// or SectionForYou. An item saved before Headlines has none and is For
 	// you.
@@ -564,17 +564,16 @@ func storyCandidates(window []WindowStory, minCoverage int) []Article {
 	return out
 }
 
-// item links the Article to its PWA page, which records the Open (#252).
-// Vote links stay GET links an email can carry; old Digests' /r/{id} links
-// keep working.
+// item links the Article to its PWA page, which records the Open (#252) and
+// takes the Vote. Old Digests' /r/{id} and GET vote links keep working.
 func (s *Service) item(day time.Time, c Candidate) Item {
 	if c.IsStory() {
 		// The Edition's Story page, so a link opens the Write-up this
 		// Digest quoted, never a later one (#256).
 		page := s.baseURL + EditionStoryPath(day, c.ID)
-		return Item{Candidate: c, ReadURL: page, UpvoteURL: page + "/vote/up", DownvoteURL: page + "/vote/down"}
+		return Item{Candidate: c, ReadURL: page}
 	}
-	return Item{Candidate: c, ReadURL: s.baseURL + "/articles/" + c.ID, UpvoteURL: s.baseURL + "/f/" + c.ID + "/up", DownvoteURL: s.baseURL + "/f/" + c.ID + "/down"}
+	return Item{Candidate: c, ReadURL: s.baseURL + "/articles/" + c.ID}
 }
 
 // EditionStoryPath is the path of a Story's page in the Edition of day.

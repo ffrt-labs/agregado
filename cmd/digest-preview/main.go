@@ -84,14 +84,14 @@ func fixture(empty bool) digestartifact.Artifact {
 	}
 	for _, c := range items {
 		item := digestartifact.Item{Candidate: c,
-			ReadURL: baseURL + "/articles/" + c.ID, UpvoteURL: baseURL + "/f/" + c.ID + "/up", DownvoteURL: baseURL + "/f/" + c.ID + "/down"}
+			ReadURL: baseURL + "/articles/" + c.ID}
 		item.Section = digestartifact.SectionForYou
 		if c.IsStory() {
 			// The Edition's Story page; a Story with a Write-up shows its
 			// lede in place of the headline's claims (#256).
 			page := baseURL + digestartifact.EditionStoryPath(a.Date, c.ID)
 			item.Lede = ledes[c.ID]
-			item.ReadURL, item.UpvoteURL, item.DownvoteURL = page, page+"/vote/up", page+"/vote/down"
+			item.ReadURL = page
 			if c.ID == "story-1" {
 				// A continuation in a Thread links to the Story it updates (#257).
 				item.UpdateURL = baseURL + digestartifact.EditionStoryPath(a.Date.AddDate(0, 0, -1), "story-0")

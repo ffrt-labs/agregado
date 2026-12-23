@@ -13,7 +13,7 @@ Agregado · Daily Digest
 — For you · picked for your taste
 {{ range . }}{{ template "item" . }}{{ end }}
 {{- end }}
-Your votes retune tomorrow’s digest.
+Vote on a story’s page to retune tomorrow’s digest.
 Exploration picks sit outside your usual pattern, so the digest doesn’t narrow over time.
 {{- define "item" }}
 {{ pad2 .Position }}{{ if .Exploration }} EXPLORATION{{ end }} [
@@ -32,6 +32,4 @@ Update to: {{ . }}
 - {{ . }}
 {{- end }}
 Read: {{ .ReadURL }}
-▲ {{ .UpvoteURL }}
-▼ {{ .DownvoteURL }}
 {{ end }}

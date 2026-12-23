@@ -96,15 +96,15 @@ func (r *ArticleIndexRepo) Fail(ctx context.Context, id, reason string) error {
 // Open records the first Open only. The unchanged timestamp makes repeated
 // click-throughs indistinguishable from a single weak preference signal.
 // It also returns that first Open's time, and where the Open leads: a
-// Roundup item's link, else the canonical URL. A Listings issue has no Open
-// and no page: it is not reading (ADR-0018).
+// Roundup item's link, else the canonical URL. A Roundup or Listings issue is
+// not an Article, so it has no Open and no page.
 func (r *ArticleIndexRepo) Open(ctx context.Context, id string) (string, time.Time, error) {
 	var canonicalURL string
 	var openedAt time.Time
 	err := r.db.pool.QueryRow(ctx, `
 		UPDATE article_index
 		SET opened_at = COALESCE(opened_at, NOW())
-		WHERE id = $1 AND kind <> 'listings_issue'
+		WHERE id = $1 AND kind IN `+articleKinds+`
 		RETURNING COALESCE(links_to, canonical_url), opened_at`, id).Scan(&canonicalURL, &openedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -127,7 +127,7 @@ func (r *ArticleIndexRepo) Article(ctx context.Context, id string) (pwa.Article,
 		       COALESCE(a.summary, ''), a.tags, COALESCE(a.score, 0), COALESCE(f.vote, '')
 		FROM article_index a
 		LEFT JOIN article_index_feedback f ON f.article_index_id = a.id
-		WHERE a.id = $1 AND a.kind <> 'listings_issue'`, id).Scan(&a.ID, &a.Title, &a.CanonicalURL, &a.Author, &a.SourceID, &a.Summary, &tags, &a.Score, &a.Vote)
+		WHERE a.id = $1 AND a.kind IN `+articleKinds, id).Scan(&a.ID, &a.Title, &a.CanonicalURL, &a.Author, &a.SourceID, &a.Summary, &tags, &a.Score, &a.Vote)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pwa.Article{}, preferenceexport.ErrNotFound
 	}

@@ -129,6 +129,21 @@ func TestARoundupItemLeadsToTheURLItLinksTo(t *testing.T) {
 	}
 }
 
+// The issue itself is only its split's claim: no page and no Open.
+func TestARoundupIssueHasNoPageAndNoOpen(t *testing.T) {
+	ctx := context.Background()
+	db := migratedDB(t)
+	repo := NewArticleIndexRepo(db)
+	issue := enriched(t, db, articleindex.Record{MinifluxEntryID: 1, CanonicalURL: "https://news.example/issue-9",
+		Title: "Issue 9", Kind: articleindex.KindRoundupIssue})
+	if page, err := repo.Article(ctx, issue.ID); !errors.Is(err, preferenceexport.ErrNotFound) {
+		t.Errorf("the issue has an Article page: %+v, %v", page, err)
+	}
+	if url, _, err := repo.Open(ctx, issue.ID); !errors.Is(err, preferenceexport.ErrNotFound) {
+		t.Errorf("the issue was opened, leading to %q, %v", url, err)
+	}
+}
+
 func TestAnArticleVoteKeepsItsFirstTimeAndChangesDirection(t *testing.T) {
 	ctx := context.Background()
 	db := migratedDB(t)
@@ -169,11 +184,13 @@ func TestArticleSignalsAreEachOpenedOrVotedArticleOnce(t *testing.T) {
 	enriched(t, db, articleindex.Record{MinifluxEntryID: 3, CanonicalURL: "https://example.com/ignored", Title: "Ignored", Score: 3})
 	issue := enriched(t, db, articleindex.Record{MinifluxEntryID: 4, CanonicalURL: "https://example.com/issue", Title: "Issue", Kind: articleindex.KindRoundupIssue})
 
-	for _, id := range []string{opened.ID, opened.ID, voted.ID, issue.ID} {
+	for _, id := range []string{opened.ID, opened.ID, voted.ID} {
 		if _, _, err := repo.Open(ctx, id); err != nil {
 			t.Fatal(err)
 		}
 	}
+	// An issue has no Open to record; one stored anyway is still no signal.
+	exec(t, db, `UPDATE article_index SET opened_at = NOW() WHERE id = $1`, issue.ID)
 	if _, err := NewExplicitFeedbackRepo(db).SetCurrent(ctx, voted.ID, "up"); err != nil {
 		t.Fatal(err)
 	}

@@ -16,7 +16,7 @@ over the alternatives listed under _Avoid_.
 Something that emits content over time — a feed, or a newsletter arriving by email.
 _Avoid_: Feed (ambiguous: a Source is one, but so is the browsable surface)
 
-Every Source has a type, set by you, that decides how its Articles are judged. A
+Every Source has a type, set by you, that decides what its issues become and how its Articles are judged. A
 Source you have not typed yet is treated as a Voice:
 
 **Outlet**:
@@ -37,8 +37,14 @@ the linked reporting is also an Article from one of your Sources, both stay sepa
 Articles: the Story shows the reporting once and the Roundup as also covering it.
 _Avoid_: Digest (that is the curated email you receive), Aggregator
 
+**Listings**:
+A Source whose issues announce things to go to, as a what's-on newsletter does
+(visitBerlin's weekend tips). Its issues produce only Happenings: never an Article, a
+Score, a Tag or a Story.
+_Avoid_: Events (the word for what a Story reports), City guide
+
 A Source's type is independent of how it arrives: a Newsletter Source can be a Voice
-(one author's essay) or a Roundup.
+(one author's essay), a Roundup or Listings.
 
 **Bridge**:
 The system that turns one inbound newsletter email into a private Atom feed entry the
@@ -90,6 +96,21 @@ with each claim cited back to the Article it came from. Written once, for an Edi
 and never rewritten afterwards. Derived, so it may be kept, unlike the Articles'
 content it was written from. Only Stories have one.
 _Avoid_: Summary (that is the per-Article Enrichment the models judge from), Briefing
+
+**Happening**:
+Something you could go to, announced by one or more Listings: a title, dates, a place
+and a link to its own page. The same Happening announced by several Listings, or again
+the next week, is one Happening that names each of them. It is **dated** when it falls
+on up to three specific days, and a **run** when it goes on longer. It is not judged
+against your taste: it has no Score or Vote, and opening it is not an Open.
+_Avoid_: Event (the real-world happening a Story reports), Listing (the Source type is
+Listings), Outing
+
+**Coming Up**:
+The PWA page of Happenings still ahead: dated ones by day, then runs still going, the one
+ending soonest first, then those whose date is unclear. Always live, unlike an Edition,
+and never part of one; the Edition page only links to it.
+_Avoid_: Calendar, Agenda
 
 **Edition**:
 Everything one day's window produced: its Stories with their Write-ups, the Articles
@@ -206,6 +227,9 @@ A Digest has two sections, and an item appears in only one of them:
 taste, except that topics you skip are still left out; and **For you**, Stories and
 Articles picked by Score. A Story that qualifies for both appears in Headlines,
 marked as matching your interests.
+Once a week, on Friday unless you set another day, it also carries the **weekend block**:
+the Happenings of the coming Friday to Sunday and the runs ending by then. The block is
+not a section: its Happenings are neither ranked nor counted as Digest items.
 _Avoid_: Newsletter (that is an inbound Source), Roundup (that is a Source type),
 Feed (for a section)
 

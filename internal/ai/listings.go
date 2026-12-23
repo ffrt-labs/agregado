@@ -52,7 +52,7 @@ func (p *CloudflareProvider) ExtractListings(ctx context.Context, title, content
 	result, err := p.completeTemplate(ctx, OpListingsExtract, map[string]string{
 		"title":     title,
 		"published": happenings.Day(published).Format("Monday, 2006-01-02"),
-		"content":   textutil.Truncate(content, roundupMaxContentChars),
+		"content":   textutil.Truncate(content, issueMaxContentChars),
 	}, listingsExtractOptions)
 	if err != nil {
 		return Listings{}, err

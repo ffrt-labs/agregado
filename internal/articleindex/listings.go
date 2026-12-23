@@ -114,35 +114,7 @@ func (s *Service) extractListings(ctx context.Context, issue Record, request Req
 			"issue_id", issue.ID, "start", found.PeriodStart, "end", found.PeriodEnd)
 	}
 
-	var out []happenings.Happening
-	unclear := 0
-	for _, entry := range found.Entries {
-		title := cmp.Or(strings.TrimSpace(entry.Title), strings.TrimSpace(entry.Headline))
-		if title == "" {
-			continue
-		}
-		h := happenings.Happening{
-			Title: title, Description: strings.TrimSpace(entry.Description),
-			Venue: strings.TrimSpace(entry.Venue), District: strings.TrimSpace(entry.District),
-			Announced: happenings.Announcement{Headline: strings.TrimSpace(entry.Headline), DateText: strings.TrimSpace(entry.DateText), Period: period},
-		}
-		h.When, err = happenings.Check(happenings.Claim{Quote: entry.DateText, Dates: entry.Dates, From: entry.From, Until: entry.Until}, markdown, period)
-		if err != nil {
-			unclear++
-			slog.Warn("articleindex: Happening is date unclear", "component", "articleindex", "issue_id", issue.ID,
-				"title", title, "date_text", entry.DateText, "reason", err)
-		} else {
-			h.Time = happenings.Clock(entry.Time)
-		}
-		if link := strings.TrimSpace(entry.Link); link != "" {
-			if inIssue(link, markdown, content) && stories.NormalizeLink(link) != "" {
-				h.URL = link
-			} else {
-				slog.Warn("articleindex: Happening link is not in the issue, dropped", "component", "articleindex", "issue_id", issue.ID, "link", link)
-			}
-		}
-		out = append(out, h)
-	}
+	out, unclear := checkEntries(issue.ID, found.Entries, period, markdown, content)
 	if len(out) == 0 {
 		return fail(fmt.Errorf("listings extract found no entries"))
 	}
@@ -163,6 +135,40 @@ func (s *Service) extractListings(ctx context.Context, issue Record, request Req
 		"happenings", len(out), "date_unclear", unclear, "matched", matched)
 	issue.Status = Complete
 	return issue, nil
+}
+
+// checkEntries turns the entries the model read into Happenings, and counts
+// those date unclear. Dates are checked against the issue and its period, and
+// a link the issue does not have is dropped. An entry with no name is nothing.
+func checkEntries(issueID string, entries []ListingsEntry, period happenings.Period, markdown, content string) (out []happenings.Happening, unclear int) {
+	for _, entry := range entries {
+		title := cmp.Or(strings.TrimSpace(entry.Title), strings.TrimSpace(entry.Headline))
+		if title == "" {
+			continue
+		}
+		h := happenings.Happening{
+			Title: title, Description: strings.TrimSpace(entry.Description),
+			Venue: strings.TrimSpace(entry.Venue), District: strings.TrimSpace(entry.District),
+			Announced: happenings.Announcement{Headline: strings.TrimSpace(entry.Headline), DateText: strings.TrimSpace(entry.DateText), Period: period},
+		}
+		when, err := happenings.Check(happenings.Claim{Quote: entry.DateText, Dates: entry.Dates, From: entry.From, Until: entry.Until}, markdown, period)
+		if err != nil {
+			unclear++
+			slog.Warn("articleindex: Happening is date unclear", "component", "articleindex", "issue_id", issueID,
+				"title", title, "date_text", entry.DateText, "reason", err)
+		} else {
+			h.When, h.Time = when, happenings.Clock(entry.Time)
+		}
+		if link := strings.TrimSpace(entry.Link); link != "" {
+			if inIssue(link, markdown, content) && stories.NormalizeLink(link) != "" {
+				h.URL = link
+			} else {
+				slog.Warn("articleindex: Happening link is not in the issue, dropped", "component", "articleindex", "issue_id", issueID, "link", link)
+			}
+		}
+		out = append(out, h)
+	}
+	return out, unclear
 }
 
 // matchBudget bounds an issue's happening_match calls. Entries not reached

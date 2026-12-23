@@ -253,30 +253,3 @@ func (a *App) saveHeadlineSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	http.Redirect(w, r, "/settings?tab=headlines&done=headlines", http.StatusSeeOther)
 }
-
-// weekendDay is the stored setting, or the default when it cannot be read.
-func (a *App) weekendDay(ctx context.Context) time.Weekday {
-	if a.StorySettings != nil {
-		if day, err := a.StorySettings.WeekendDay(ctx); err == nil {
-			return day
-		}
-	}
-	return digestartifact.DefaultWeekendDay
-}
-
-func (a *App) saveWeekendSettings(w http.ResponseWriter, r *http.Request) {
-	if a.StorySettings == nil {
-		http.Error(w, "Weekend block settings are not available", http.StatusServiceUnavailable)
-		return
-	}
-	n, err := strconv.Atoi(r.PostFormValue("weekend_day"))
-	if err != nil || n < int(time.Sunday) || n > int(time.Saturday) {
-		http.Error(w, "choose a day of the week", http.StatusBadRequest)
-		return
-	}
-	if err := a.StorySettings.SetWeekendDay(r.Context(), time.Weekday(n)); err != nil {
-		a.fail(w, "save the weekend block settings", err)
-		return
-	}
-	http.Redirect(w, r, "/settings?tab=weekend&done=weekend", http.StatusSeeOther)
-}

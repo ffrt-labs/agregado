@@ -69,7 +69,7 @@ List the entries in the order they appear, each once. Skip advertisements, compe
 First work out what each one is: the show, concert, exhibition, market or tour, and who performs or is shown. Then answer true only if someone going to the one would be going to the other.
 Answer false when:
 - they are different shows, performers, works or exhibitions that share the venue, even on the same day or in the same series or festival;
-- one is a whole festival, series or season and the other is a single event within it.
+- one is a whole festival, series or season and the other is only one show, concert or tour within it.
 A translated or reworded title, a different description, a different start time or dates that agree only in part do not make them different. When you cannot tell, answer false.
 Return only JSON: {"stored":"what the stored entry is, at most 12 words","new":"what the new entry is, at most 12 words","same":true|false}`,
 	OpContinuation: `You decide whether a newer news story is a new development of the event an earlier story reported: the next step of the same specific happening, involving the same actors, such as a strike's second day, a trial's verdict after its opening, or the response to an announcement. Two stories on the same topic about different events are not a continuation: two separate strikes, two unrelated rulings by one court, or two products launched by one company. Answer only "yes" or "no".`,

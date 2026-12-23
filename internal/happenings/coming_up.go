@@ -81,17 +81,23 @@ func ComingUp(stored []Listed, now time.Time) Upcoming {
 		}
 	}
 	for day, list := range byDay {
-		slices.SortStableFunc(list, func(a, b Listed) int {
-			return cmp.Or(cmp.Compare(a.Time, b.Time), cmp.Compare(a.Title, b.Title))
-		})
+		slices.SortStableFunc(list, byTime)
 		up.Days = append(up.Days, UpcomingDay{Day: day, Happenings: list})
 	}
 	slices.SortFunc(up.Days, func(a, b UpcomingDay) int { return a.Day.Compare(b.Day) })
-	slices.SortStableFunc(up.Running, func(a, b Listed) int {
-		return cmp.Or(a.When.End.Compare(b.When.End), cmp.Compare(a.Title, b.Title))
-	})
+	slices.SortStableFunc(up.Running, byEnd)
 	slices.SortStableFunc(up.Unclear, func(a, b Listed) int {
 		return cmp.Or(a.Announced.Period.End.Compare(b.Announced.Period.End), cmp.Compare(a.Title, b.Title))
 	})
 	return up
+}
+
+// byTime orders one day's Happenings: those with no time first.
+func byTime(a, b Listed) int {
+	return cmp.Or(cmp.Compare(a.Time, b.Time), cmp.Compare(a.Title, b.Title))
+}
+
+// byEnd orders runs, the one ending soonest first.
+func byEnd(a, b Listed) int {
+	return cmp.Or(a.When.End.Compare(b.When.End), cmp.Compare(a.Title, b.Title))
 }

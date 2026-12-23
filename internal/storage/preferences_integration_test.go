@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/preferences"
@@ -66,6 +67,9 @@ func TestReaderSettingsReadTheirDefaultsUntilSet(t *testing.T) {
 	if rules, err := repo.HeadlineRules(ctx); err != nil || rules != (digestartifact.HeadlineRules{}).OrDefaults() {
 		t.Errorf("default headline rules = %+v, %v", rules, err)
 	}
+	if day, err := repo.WeekendDay(ctx); err != nil || day != time.Friday {
+		t.Errorf("default weekend day = %s, %v", day, err)
+	}
 	if sections, err := repo.WriteUpSections(ctx); err != nil || !equal(sections, writeups.DefaultSections) {
 		t.Errorf("default sections = %v, %v", sections, err)
 	}
@@ -85,6 +89,15 @@ func TestReaderSettingsReadTheirDefaultsUntilSet(t *testing.T) {
 	}
 	if got, err := repo.HeadlineRules(ctx); err != nil || got != rules {
 		t.Errorf("headline rules = %+v, %v", got, err)
+	}
+	// Sunday is 0: stored, it is not taken for unset.
+	for _, day := range []time.Weekday{time.Thursday, time.Sunday} {
+		if err := repo.SetWeekendDay(ctx, day); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := repo.WeekendDay(ctx); err != nil || got != day {
+			t.Errorf("weekend day = %s, %v, want %s", got, err, day)
+		}
 	}
 	want := writeups.DefaultSections[:1]
 	if err := repo.SetWriteUpSections(ctx, want); err != nil {

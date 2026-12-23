@@ -63,7 +63,7 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET /e/{date}/s/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the Edition's page |
 | `GET /stories/{id}`, `POST /stories/{id}/vote` | older Digests' links, PWA | Story page with its newest Write-up: records the Story's first Open; its one Vote |
 | `GET /stories/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the page |
-| `GET /settings`, `POST /settings/...` | PWA | Source types, minimum Coverage for a Story, Headlines, Story page sections, PREFERENCES.md editor, versions and restore |
+| `GET /settings`, `POST /settings/...` | PWA | Source types, minimum Coverage for a Story, Headlines, the weekend block's day, Story page sections, PREFERENCES.md editor, versions and restore |
 | `GET /manifest.webmanifest`, `GET /sw.js`, `GET /static/*` | PWA | none |
 | `GET /r/{id}` | older Digests' links | records the first Open, then redirects |
 | `GET /f/{id}/{up\|down}` | older Digests' links | records or replaces the explicit vote |
@@ -464,6 +464,23 @@ Edition's tag tabs links to the page; it is not part of the stored Edition, so
 past Editions have none. The service worker keeps the page as of its last
 visit, whose day it states.
 
+**The weekend block** (#291) is in the Digest of one day a week, Friday unless
+Settings' Weekend tab says otherwise; a change applies from the next Digest
+built. It names the Happenings on from the coming Friday to Sunday, by day, then
+the open runs ending by that Sunday (`happenings.WeekendAfter`): ten lines at
+most, then "and N more", linking to `/coming-up`. On a Saturday or Sunday the
+coming Friday is next week's. A run opening that weekend is on its opening day;
+one whose date is unclear is never named.
+
+- The day is the Digest's own date, the UTC key n8n asks for. At 08:00 in Berlin
+  that is Berlin's day too.
+- It is frozen in the artifact's HTML and text, so Digests saved earlier have
+  none and need no migration. Its Happenings are no Digest items: they are in no
+  count and not on the Edition page.
+- An empty Digest has no block, and the block alone does not make one.
+- If the Happenings or the setting cannot be read, the Digest goes out without
+  the block and logs `digest: built without the weekend block`.
+
 The issue row (`kind = 'listings_issue'`) is only the claim that makes a
 re-delivery a no-op; it reaches no Digest, Story, search, page or preference
 evidence. As for a Roundup, a failed issue is not retried.
@@ -480,8 +497,10 @@ These need a person:
 
 `make test-integration` covers 000035 up and down, Happenings saved once and
 together with their issue, their order and Sources, and the issue row staying out of
-Digest candidates, Stories, search, pages, Opens and signals. Still live-only:
-a real issue's dates at `/coming-up` against the newsletter.
+Digest candidates, Stories, search, pages, Opens and signals, and the weekend
+block's day. `make digest-preview` shows the block. Still live-only:
+a real issue's dates at `/coming-up` against the newsletter, and the block in
+Friday's email.
 
 ### Operator steps for Headlines and Skipped (#255)
 

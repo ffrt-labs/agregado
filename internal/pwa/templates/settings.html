@@ -112,4 +112,17 @@
   <div class="actions"><button>Save</button></div>
 </form>
 </section>
+
+<section class="panel" id="tab-weekend" data-tab="weekend"{{if ne .Tab "weekend"}} hidden{{end}}>
+<h2 class="label">Weekend block</h2>
+<p class="dek">Once a week the Digest names what is on from the coming Friday to Sunday, then the runs ending by then. On a Saturday or Sunday that is the next weekend. A weekend with nothing on has no block.</p>
+<form class="actions" method="post" action="/settings/weekend" data-async>
+  <label>Send it with the Digest of
+    <select name="weekend_day">
+      {{range .WeekendDays}}<option value="{{printf "%d" .Day}}"{{if .Set}} selected{{end}}>{{.Day}}</option>{{end}}
+    </select>
+  </label>
+  <button>Save</button>
+</form>
+</section>
 {{template "foot"}}

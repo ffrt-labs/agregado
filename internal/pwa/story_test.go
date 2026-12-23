@@ -60,6 +60,7 @@ func (f *fakeStories) VoteStory(_ context.Context, id string, vote Vote) (time.T
 type fakeStorySettings struct {
 	min       int
 	headlines digestartifact.HeadlineRules
+	weekend   time.Weekday
 }
 
 func (f *fakeStorySettings) MinCoverage(context.Context) (int, error) { return f.min, nil }
@@ -72,6 +73,11 @@ func (f *fakeStorySettings) HeadlineRules(context.Context) (digestartifact.Headl
 }
 func (f *fakeStorySettings) SetHeadlineRules(_ context.Context, rules digestartifact.HeadlineRules) error {
 	f.headlines = rules
+	return nil
+}
+func (f *fakeStorySettings) WeekendDay(context.Context) (time.Weekday, error) { return f.weekend, nil }
+func (f *fakeStorySettings) SetWeekendDay(_ context.Context, day time.Weekday) error {
+	f.weekend = day
 	return nil
 }
 
@@ -250,6 +256,30 @@ func TestSettingsExposeTheHeadlinesRules(t *testing.T) {
 		form.Set(field, bad)
 		if w := f.serve(post("/settings/headlines", form)); w.Code != http.StatusBadRequest {
 			t.Errorf("%s %q: status %d, want 400", field, bad, w.Code)
+		}
+	}
+}
+
+func TestSettingsMoveTheWeekendBlock(t *testing.T) {
+	f := newFixture()
+	f.storySettings.weekend = time.Friday
+	body := f.serve(get("/settings?tab=weekend")).Body.String()
+	if !strings.Contains(body, `name="weekend_day"`) || !strings.Contains(body, `<option value="5" selected>Friday</option>`) {
+		t.Fatalf("Settings miss the weekend block's day:\n%s", body)
+	}
+	if n := strings.Count(body[strings.Index(body, `name="weekend_day"`):], "<option"); n != 7 {
+		t.Errorf("%d days to choose from, want 7", n)
+	}
+	w := f.serve(post("/settings/weekend", url.Values{"weekend_day": {"0"}}))
+	if w.Code != http.StatusSeeOther || f.storySettings.weekend != time.Sunday || w.Header().Get("Location") != "/settings?tab=weekend&done=weekend" {
+		t.Fatalf("status %d, day %s, to %s", w.Code, f.storySettings.weekend, w.Header().Get("Location"))
+	}
+	if body := f.serve(get("/settings?tab=weekend&done=weekend")).Body.String(); !strings.Contains(body, `<option value="0" selected>Sunday</option>`) || !strings.Contains(body, "Weekend block settings saved.") {
+		t.Error("the saved day is not shown")
+	}
+	for _, bad := range []string{"", "7", "-1", "friday"} {
+		if w := f.serve(post("/settings/weekend", url.Values{"weekend_day": {bad}})); w.Code != http.StatusBadRequest || f.storySettings.weekend != time.Sunday {
+			t.Errorf("weekend_day %q: status %d, day %s", bad, w.Code, f.storySettings.weekend)
 		}
 	}
 }

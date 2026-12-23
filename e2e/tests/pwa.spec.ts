@@ -128,6 +128,18 @@ test("Settings lists the seeded Sources with their types", async ({ page }) => {
   await expect(row.getByRole("combobox")).toHaveValue("outlet");
 });
 
+test("Settings keep the weekend block's day", async ({ page }) => {
+  await page.goto("/settings");
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Weekend" }).click();
+  const day = page.getByLabel("Send it with the Digest of");
+  await expect(day.locator("option:checked")).toHaveText("Friday");
+  await day.selectOption("Thursday");
+  await page.locator("#tab-weekend").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Weekend block settings saved.");
+  await page.reload();
+  await expect(day.locator("option:checked")).toHaveText("Thursday");
+});
+
 test("/r/{id} records the read and redirects to the Article's canonical URL", async ({ page, request }) => {
   await page.goto("/");
   const title = "EU publishes guidance on general-purpose AI models";

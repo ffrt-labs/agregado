@@ -148,8 +148,8 @@ flowchart TB
 | Source types (`internal/sources`) | Each Source's type (Outlet, Voice, Roundup, Listings) keyed by Miniflux feed id; untyped is a Voice | The Source list itself, which Miniflux owns |
 | Enrichment pipeline | Fetching, readable extraction, summary, tags, Score, failure classification | Persistent Article bodies, Source subscriptions |
 | Article Index | Canonical identity, optional Miniflux provenance, Enrichment, status, first Open, current vote | Article content, duplicate preference events |
-| Happenings (`internal/happenings`) | What Listings issues announce, with dates checked in code against the issue's words; which are still ahead and how Coming Up groups them, worked out at each visit to `/coming-up` (ADR-0018) | Articles, Scores, Votes, Opens; tracking cancellations |
-| Digest builder | Candidate selection, diversity, exploration picks, ordering, rendering, immutable artifact | Scheduling or email delivery |
+| Happenings (`internal/happenings`) | What Listings issues announce, with dates checked in code against the issue's words; which are still ahead and how Coming Up groups them, worked out at each visit to `/coming-up`; which of them the weekend block names (ADR-0018) | Articles, Scores, Votes, Opens; tracking cancellations |
+| Digest builder | Candidate selection, diversity, exploration picks, ordering, the weekly weekend block, rendering, immutable artifact | Scheduling or email delivery |
 | Preference profile | Every accepted `PREFERENCES.md` version, the only copy; validation, PWA edits and restore, nightly regeneration from evidence (ADR-0010, ADR-0015) | The schedule, which n8n owns; any Google Doc |
 | PostgreSQL | Article Index, Digest artifacts, compact behavioral history | n8n execution state, Miniflux content, Bookmarks |
 

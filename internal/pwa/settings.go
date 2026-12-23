@@ -36,6 +36,7 @@ var settingsTabs = []struct{ Name, Title string }{
 	{"preferences", "Preferences"},
 	{"stories", "Stories"},
 	{"headlines", "Headlines"},
+	{"weekend", "Weekend"},
 }
 
 // settingsTab is the tab a request asks for, or the first.
@@ -52,6 +53,11 @@ func settingsTab(r *http.Request) string {
 type tabRow struct {
 	Name, Title string
 	Open        bool
+}
+
+type weekendDayRow struct {
+	Day time.Weekday
+	Set bool
 }
 
 type settingsView struct {
@@ -72,6 +78,8 @@ type settingsView struct {
 	MinCoverage int
 	// Headlines are the rules that pick the Digest's Headlines.
 	Headlines digestartifact.HeadlineRules
+	// WeekendDays are the days the weekend block can go out on, Monday first.
+	WeekendDays []weekendDayRow
 	// WriteUpSections are the Story page sections, shown ones first in order.
 	WriteUpSections []sectionRow
 }
@@ -84,6 +92,7 @@ var notices = map[string]string{
 	"restored":  "Version restored; it is now current.",
 	"stories":   "Story settings saved.",
 	"headlines": "Headlines settings saved.",
+	"weekend":   "Weekend block settings saved.",
 	"writeups":  "Story page settings saved.",
 }
 
@@ -118,6 +127,11 @@ func (a *App) settingsView(r *http.Request, edit string) (settingsView, error) {
 	view.Counts = countLine(sources.Count(list))
 	view.MinCoverage = a.minCoverage(ctx)
 	view.Headlines = a.headlineRules(ctx)
+	weekend := a.weekendDay(ctx)
+	for i := range 7 {
+		day := (time.Monday + time.Weekday(i)) % 7
+		view.WeekendDays = append(view.WeekendDays, weekendDayRow{Day: day, Set: day == weekend})
+	}
 	view.WriteUpSections = sectionRows(a.sections(ctx))
 
 	view.Profile = edit

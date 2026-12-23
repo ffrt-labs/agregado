@@ -155,6 +155,8 @@ func main() {
 		digestartifact.WithTracerProvider(tracerProvider),
 		digestartifact.WithScoreSink(scores),
 		digestartifact.WithWriter(editionWriter{writeUpBuilder}),
+		// The weekend block (#291): once a week, what Coming Up has on.
+		digestartifact.WithWeekend(happeningRepo, storage.NewSettingsRepo(db)),
 	))
 	slog.Info("write-ups", "component", "main", "miniflux_content", minifluxClient != nil, "bridge_origin_set", cfg.WriteUps.BridgeOrigin != "",
 		"concurrency", cfg.WriteUps.Concurrency, "budget", cfg.WriteUps.Budget.String())

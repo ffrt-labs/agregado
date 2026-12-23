@@ -82,6 +82,31 @@
   {{- range . }}{{ template "item" . }}{{ end }}
   {{- end }}
 
+  {{- with .Weekend }}
+  <!-- The weekend block: Happenings, not Digest items -->
+  <tr>
+    <td class="pad" style="padding:32px 48px 0;">
+      <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:13px; line-height:1.4; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:#000;">The weekend</div>
+      <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:13px; line-height:1.4; color:#555; margin-top:4px;">{{ .Friday.Format "Mon, Jan 2" }} to {{ .Sunday.Format "Mon, Jan 2" }}</div>
+    </td>
+  </tr>
+  <tr>
+    <td class="pad item" style="padding:20px 48px 28px;">
+      {{- range .Lines }}
+      <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:13px; line-height:1.5; color:#555; margin-top:8px;">
+        {{- if .URL }}<a href="{{ .URL }}" target="_blank" style="font-family:Georgia, 'Times New Roman', serif; font-size:17px; font-weight:700; color:#000; text-decoration:none;">{{ .Title }}</a>
+        {{- else }}<span style="font-family:Georgia, 'Times New Roman', serif; font-size:17px; font-weight:700; color:#000;">{{ .Title }}</span>{{ end }} &middot; {{ .When }}{{ with .Venue }} &middot; {{ . }}{{ end }}</div>
+      {{- end }}
+      <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:13px; line-height:1.5; margin-top:16px;"><a href="{{ .ComingUpURL }}" target="_blank" style="color:#000; text-decoration:underline;">{{ if .More }}and {{ .More }} more in Coming Up{{ else }}See everything in Coming Up{{ end }}</a></div>
+    </td>
+  </tr>
+  <tr>
+    <td class="pad" style="padding:0 48px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #e5e5e5; font-size:1px; line-height:1px;">&nbsp;</td></tr></table>
+    </td>
+  </tr>
+  {{- end }}
+
 
   <!-- Footer -->
   <tr>

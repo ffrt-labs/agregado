@@ -13,6 +13,13 @@ Agregado · Daily Digest
 — For you · picked for your taste
 {{ range . }}{{ template "item" . }}{{ end }}
 {{- end }}
+{{- with .Weekend }}
+— The weekend · {{ .Friday.Format "Mon, Jan 2" }} to {{ .Sunday.Format "Mon, Jan 2" }}
+{{ range .Lines }}
+- {{ .Title }} · {{ .When }}{{ with .Venue }} · {{ . }}{{ end }}
+{{- end }}
+{{ if .More }}and {{ .More }} more in Coming Up{{ else }}See everything in Coming Up{{ end }}: {{ .ComingUpURL }}
+{{ end }}
 Vote on a story’s page to retune tomorrow’s digest.
 Exploration picks sit outside your usual pattern, so the digest doesn’t narrow over time.
 {{- define "item" }}

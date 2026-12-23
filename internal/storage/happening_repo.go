@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/felipeafreitas/agregado/internal/articleindex"
+	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/happenings"
 	"github.com/felipeafreitas/agregado/internal/pwa"
 )
@@ -105,4 +106,5 @@ func (r *HappeningRepo) ComingUp(ctx context.Context) ([]happenings.Listed, erro
 var (
 	_ articleindex.HappeningStore = (*HappeningRepo)(nil)
 	_ pwa.Happenings              = (*HappeningRepo)(nil)
+	_ digestartifact.Happenings   = (*HappeningRepo)(nil)
 )

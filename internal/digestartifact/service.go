@@ -100,6 +100,9 @@ type Artifact struct {
 	CandidateCount, FloorPassCount, SelectedCount int
 	WindowStart, WindowEnd                        time.Time
 	EmptyReason                                   string
+	// Weekend is the weekend block (#291), nil when the Digest has none. It
+	// is frozen as HTML and Text show it: only a Digest being built has it.
+	Weekend *WeekendBlock `json:"-"`
 }
 
 // Pool is the Articles whose Enrichment completed in [Since, Until): Since is
@@ -178,6 +181,9 @@ type Service struct {
 	floor, max int
 	tracer     trace.Tracer
 	scores     telemetry.ScoreSink
+
+	happenings      Happenings
+	weekendSettings WeekendSettings
 }
 
 // SelectedScore is the Langfuse score name, on each candidate's Article
@@ -328,6 +334,7 @@ func (s *Service) compute(ctx context.Context, span trace.Span, day time.Time) (
 	if err := s.writeUps(ctx, span, day, pool, artifact.Items); err != nil {
 		return Artifact{}, false, err
 	}
+	artifact.Weekend = s.weekend(ctx, day)
 	artifact.HTML, artifact.Text = Render(artifact)
 	saved, created, err := s.store.Save(ctx, artifact)
 	if err == nil && created {

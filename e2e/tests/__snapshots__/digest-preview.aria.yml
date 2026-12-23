@@ -1,14 +1,14 @@
-- text: "Agregado · Daily Digest Saturday, November 14, 2026 7 of 37 stories cleared the bar Headlines The stories your Sources covered most widely 01 · Covered by 3 Sources · politics · News · ●●●●○ high Matches your interests Update to:"
+- text: "Agregado · Daily Digest Friday, November 13, 2026 7 of 37 stories cleared the bar Headlines The stories your Sources covered most widely 01 · Covered by 3 Sources · politics · News · ●●●●○ high Matches your interests Update to:"
 - link "the earlier story":
-  - /url: https://agregado.example/e/2026-11-13/s/story-0
+  - /url: https://agregado.example/e/2026-11-12/s/story-0
 - link "German parliament passes the heating law after months of coalition fights":
-  - /url: https://agregado.example/e/2026-11-14/s/story-1
-- text: The Bundestag passed the building energy law on Friday, ending months of coalition fights over heat pumps. 02 · Covered by 6 Sources · world · News · ●○○○○ low
+  - /url: https://agregado.example/e/2026-11-13/s/story-1
+- text: The Bundestag passed the building energy law on Thursday, ending months of coalition fights over heat pumps. 02 · Covered by 6 Sources · world · News · ●○○○○ low
 - link "Earthquake of magnitude 7.1 strikes off the coast of Chile":
-  - /url: https://agregado.example/e/2026-11-14/s/story-2
-- text: A magnitude 7.1 earthquake struck off the coast of central Chile early on Sunday, prompting a brief tsunami warning. For you Picked for your taste 03 · Covered by 2 Sources · tech · News · ●●●●○ high
+  - /url: https://agregado.example/e/2026-11-13/s/story-2
+- text: A magnitude 7.1 earthquake struck off the coast of central Chile early on Thursday, prompting a brief tsunami warning. For you Picked for your taste 03 · Covered by 2 Sources · tech · News · ●●●●○ high
 - link "EU opens an inquiry into app store fees":
-  - /url: https://agregado.example/e/2026-11-14/s/story-3
+  - /url: https://agregado.example/e/2026-11-13/s/story-3
 - text: The Commission will examine fees charged to developers. 04 · example.com · Analysis · AI, industry, research · ●●●●● top
 - link "Frontier labs quietly shift from scale to post-training":
   - /url: https://agregado.example/articles/1
@@ -21,4 +21,34 @@
 - text: The old roof finally gave in. This week was mostly about choosing between felt and metal sheets. Exploration · 07 · Jane Doe · Opinion · history, engineering · ●●○○○ low
 - link "Why medieval bridges outlast modern ones":
   - /url: https://agregado.example/articles/4
-- text: Masonry arches carry load in compression, which stone handles for centuries. Vote on a story’s page to retune tomorrow’s digest. Exploration picks sit outside your usual pattern, so the digest doesn’t narrow over time.
+- text: Masonry arches carry load in compression, which stone handles for centuries. The weekend Fri, Nov 13 to Sun, Nov 15
+- link "Street food market":
+  - /url: https://organiser.example/market
+- text: · Fri to Sun · Markthalle Neun Open studios in the old brewery · Fri and Sun, 18:00 · Kindl
+- link "Jazz & <improvised> night":
+  - /url: https://organiser.example/jazz
+- text: · Fri, 20:00 · SO36
+- link "Light art in the gas works":
+  - /url: https://organiser.example/run
+- text: · Opens Sat · Gasometer Schöneberg
+- link "Guided walk along the former border strip with two witnesses of the time":
+  - /url: https://organiser.example/walk
+- text: · Sat, 11:00 · Gedenkstätte Berliner Mauer
+- link "Silent film with live organ":
+  - /url: https://organiser.example/film
+- text: · Sat, 19:30
+- link "Flea market at the Mauerpark":
+  - /url: https://organiser.example/flea
+- text: · Sun, 10:00 · Mauerpark
+- link "Poetry slam final":
+  - /url: https://organiser.example/slam
+- text: · Sun, 20:00 · Admiralspalast
+- link "Late concert":
+  - /url: https://organiser.example/concert
+- text: · Sun, 21:00 · Radialsystem
+- link "Photographs of the harbour":
+  - /url: https://organiser.example/run
+- text: · Until Sat, Nov 14 · Museum für Fotografie
+- link "and 1 more in Coming Up":
+  - /url: https://agregado.example/coming-up
+- text: Vote on a story’s page to retune tomorrow’s digest. Exploration picks sit outside your usual pattern, so the digest doesn’t narrow over time.

@@ -24,7 +24,7 @@ import (
 // CONTEXT.md: Roundup). The Bridge still serves one entry per issue
 // (ADR-0007): the split happens here, during Enrichment.
 
-// SourceTypes tells which Sources are Roundups.
+// SourceTypes tells which Sources are Roundups or Listings.
 type SourceTypes interface {
 	// SourceType is the Source's type, "" when untyped.
 	SourceType(ctx context.Context, sourceID string) (sources.Type, error)
@@ -48,15 +48,18 @@ func WithRoundups(types SourceTypes, splitter Splitter) Option {
 
 // kind is the Kind a new Record from sourceID starts as.
 func (s *Service) kind(ctx context.Context, sourceID string) (Kind, error) {
-	if s.types == nil || s.splitter == nil || sourceID == "" {
+	if s.types == nil || sourceID == "" {
 		return KindArticle, nil
 	}
 	typ, err := s.types.SourceType(ctx, sourceID)
 	if err != nil {
 		return "", fmt.Errorf("source type: %w", err)
 	}
-	if typ == sources.Roundup {
+	switch {
+	case typ == sources.Roundup && s.splitter != nil:
 		return KindRoundupIssue, nil
+	case typ == sources.Listings && s.listings != nil:
+		return KindListingsIssue, nil
 	}
 	return KindArticle, nil
 }

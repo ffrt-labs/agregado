@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -25,7 +26,8 @@ type fake struct{}
 const fakeDimensions = 256
 
 // fakeSimilar is the token overlap (Jaccard) above which the fake judges
-// two reports one event, or one Story a continuation of another.
+// two reports one event, one Story a continuation of another, or two
+// Listings entries one Happening.
 const fakeSimilar = 0.5
 
 func (fake) chat(_ context.Context, _ string, call Call, req ChatRequest) (string, usage, error) {
@@ -47,6 +49,10 @@ func (fake) chat(_ context.Context, _ string, call Call, req ChatRequest) (strin
 		return yesOrNo(similar(v["earlier_title"]+" "+v["earlier_summary"], v["newer_title"]+" "+v["newer_summary"])), usage{}, nil
 	case OpRoundupSplit:
 		return fakeRoundup(v["content"])
+	case OpListingsExtract:
+		return fakeListings(v["published"], v["content"])
+	case OpHappeningMatch:
+		return fmt.Sprintf(`{"stored":"fake","new":"fake","same":%t}`, similar(field(v["stored"], "Title: "), field(v["new"], "Title: "))), usage{}, nil
 	case OpWriteUp:
 		return fakeWriteUp(v["articles"])
 	case OpSummarize:
@@ -251,6 +257,49 @@ func fakeRoundup(content string) (string, usage, error) {
 	data, err := json.Marshal(map[string]any{"items": items})
 	return string(data), usage{}, err
 }
+
+// fakeListings makes one entry of each Markdown link in the issue. A link
+// followed by "| when | venue | district | description" is that entry (the
+// seed's form, #289): when is its days, a range "from to until", or words
+// with no date in them, with a start time or none. Any other is on one of
+// the successive days of the week from the issue's publication; the link's
+// text stands in for the date words, so the dates hold as long as it names
+// none.
+func fakeListings(published, content string) (string, usage, error) {
+	_, day, _ := strings.Cut(published, ", ")
+	first, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return "", usage{}, fmt.Errorf("fake listings_extract: %w", err)
+	}
+	on := func(n int) string { return first.AddDate(0, 0, n%7).Format(time.DateOnly) }
+	out := Listings{Period: ListingsPeriod{Start: on(0), End: on(6)}, Entries: []ListingsEntry{}}
+	for i, at := range markdownLinkRe.FindAllStringSubmatchIndex(content, -1) {
+		title, link := content[at[2]:at[3]], content[at[4]:at[5]]
+		entry := ListingsEntry{Title: title, Headline: title, Link: link}
+		line, _, _ := strings.Cut(content[at[1]:], "\n")
+		if fields, ok := strings.CutPrefix(strings.TrimSpace(line), "|"); ok {
+			parts := append(strings.Split(fields, "|"), "", "", "")
+			for i, to := range []*string{&entry.DateText, &entry.Venue, &entry.District, &entry.Description} {
+				*to = strings.TrimSpace(parts[i])
+			}
+			entry.Time = fakeClockRe.FindString(entry.DateText)
+			entry.Dates = fakeDateRe.FindAllString(entry.DateText, -1)
+			if len(entry.Dates) == 2 && strings.Contains(entry.DateText, " to ") {
+				entry.From, entry.Until, entry.Dates = entry.Dates[0], entry.Dates[1], nil
+			}
+		} else {
+			entry.Description, entry.DateText, entry.Dates = "Fake description of "+title+".", title, []string{on(i)}
+		}
+		out.Entries = append(out.Entries, entry)
+	}
+	data, err := json.Marshal(out)
+	return string(data), usage{}, err
+}
+
+var (
+	fakeDateRe  = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
+	fakeClockRe = regexp.MustCompile(`\b\d{2}:\d{2}\b`)
+)
 
 // writeUpArticleRe matches an Article heading in write_up's {{articles}}:
 // "[A1] Source…" followed by its "Title: " line.

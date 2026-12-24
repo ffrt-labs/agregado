@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -97,6 +98,30 @@ func (r *SettingsRepo) SetHeadlineRules(ctx context.Context, rules digestartifac
 	return r.set(ctx, map[string]any{
 		headlinesMinCoverageKey: rules.MinCoverage, headlinesSizeKey: rules.Size, headlinesPerTagKey: rules.PerTag,
 	})
+}
+
+// weekendDayKey holds the day whose Digest has the weekend block (#291), as
+// a time.Weekday number: 0 is Sunday.
+const weekendDayKey = "digest_weekend_day"
+
+// WeekendDay is the stored day, the default when unset or no day.
+func (r *SettingsRepo) WeekendDay(ctx context.Context) (time.Weekday, error) {
+	var n int
+	err := r.db.pool.QueryRow(ctx, `SELECT (value #>> '{}')::int FROM settings WHERE key = $1`, weekendDayKey).Scan(&n)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return digestartifact.DefaultWeekendDay, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if n < int(time.Sunday) || n > int(time.Saturday) {
+		return digestartifact.DefaultWeekendDay, nil
+	}
+	return time.Weekday(n), nil
+}
+
+func (r *SettingsRepo) SetWeekendDay(ctx context.Context, day time.Weekday) error {
+	return r.set(ctx, map[string]any{weekendDayKey: int(day)})
 }
 
 // writeUpSectionsKey holds the Story page's sections to show, in order, as

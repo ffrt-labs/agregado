@@ -31,7 +31,8 @@ else.** Terms are in `CONTEXT.md`.
   in the issue, a named weekday must match its date, and nothing may be over
   before the issue's own period. An entry that fails is kept as "date unclear",
   shown in its own group until that period ends. Weekdays with no end date
-  count only for the period the issue covers.
+  count only for the period the issue covers. A run whose issue gives no end is
+  stored and shown as that, never with an end made up for it.
 - **Matching:** Happenings with overlapping dates and the same venue are
   candidates, and a model call confirms each pair. A match becomes one
   Happening naming every Listings Source that announced it.
@@ -68,3 +69,28 @@ else.** Terms are in `CONTEXT.md`.
   Happening links to, is the authority.
 - Following an entry's link once, to store the organiser's address without the
   newsletter's tracking redirect, registers as a click with the newsletter.
+
+## Amendment, 2026-12-23: how a match is made and what it changes
+
+Built in #290. ADR-0014's pairwise "yes" chained different events together, so:
+
+- The judge (`happening_match`) reads the whole stored Happening, with every
+  headline it was announced under, names both before answering, and answers
+  "no" when it cannot tell.
+- An issue lists a thing once: its entries are never compared with each other,
+  and a stored Happening is matched by at most one of them.
+- An entry with no venue has no candidates, and a "date unclear" one neither.
+- **A match widens the stored dates to those of both**, as far as they are
+  stated. Taking the newest dates would cut a run short when the next issue
+  gives no end; taking the first would miss an extension. A stated opening or
+  end replaces what the other issue left unsaid. A run with no stated end is
+  listed until its issue's period ends, and for six days after its opening at
+  least; the next issue to announce it extends that. The cost is that a run that closes early stays until its first end, which the
+  organiser's page has to say.
+- A venue matches a longer name that it starts, by whole words ("Volksbühne",
+  "Volksbühne am Rosa-Luxemburg-Platz"), but not on a generic word or a quarter
+  alone. A venue's name in another language does not match: telling that two
+  names translate each other would take a model call per pair of venues.
+- The stored title, link and time stay; a match only fills in what is missing.
+- Whatever fails keeps both, and nothing merges them later: a duplicate is
+  better than a lost Happening.

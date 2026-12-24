@@ -289,7 +289,7 @@ always the same UTC date.
 - **`source_id` is the Miniflux feed id** (#252). Every Source, RSS or
   Newsletter, is a Miniflux feed (ADR-0006), so Agregado uses the feed id as
   its Source id: the PWA's Settings list Miniflux's feeds and store each one's
-  type (Outlet, Voice, Roundup) under that id. `Parse entries` keeps each
+  type (Outlet, Voice, Roundup, Listings) under that id. `Parse entries` keeps each
   entry's `feed_id` (falling back to the payload's `feed.id`) and `Build
   enrich request` sends it as a string. Until #252 it was never sent, so
   Articles enriched before then have no Source.

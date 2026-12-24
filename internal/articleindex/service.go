@@ -68,6 +68,9 @@ const (
 	KindRoundupIssue Kind = "roundup_issue"
 	// KindRoundupItem is one item of a Roundup issue, an Article like any.
 	KindRoundupItem Kind = "roundup_item"
+	// KindListingsIssue is a Listings issue (#288): the claim its Happenings
+	// are read under, never an Article either.
+	KindListingsIssue Kind = "listings_issue"
 )
 
 type Store interface {
@@ -139,6 +142,7 @@ type Service struct {
 	completed   Completed
 	types       SourceTypes
 	splitter    Splitter
+	listings    *listingsDeps
 }
 
 // Option configures an optional Service seam.
@@ -186,8 +190,12 @@ func (s *Service) Process(ctx context.Context, request Request) (Record, bool, e
 	if err != nil || !created {
 		return record, created, err
 	}
-	if kind == KindRoundupIssue {
+	switch kind {
+	case KindRoundupIssue:
 		record, err = s.split(ctx, record, request)
+		return record, true, err
+	case KindListingsIssue:
+		record, err = s.extractListings(ctx, record, request)
 		return record, true, err
 	}
 

@@ -1,6 +1,7 @@
 package pwa
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -36,6 +37,7 @@ var settingsTabs = []struct{ Name, Title string }{
 	{"preferences", "Preferences"},
 	{"stories", "Stories"},
 	{"headlines", "Headlines"},
+	{"weekend", "Weekend"},
 }
 
 // settingsTab is the tab a request asks for, or the first.
@@ -52,6 +54,11 @@ func settingsTab(r *http.Request) string {
 type tabRow struct {
 	Name, Title string
 	Open        bool
+}
+
+type weekendDayRow struct {
+	Day time.Weekday
+	Set bool
 }
 
 type settingsView struct {
@@ -72,6 +79,8 @@ type settingsView struct {
 	MinCoverage int
 	// Headlines are the rules that pick the Digest's Headlines.
 	Headlines digestartifact.HeadlineRules
+	// WeekendDays are the days the weekend block can go out on, Monday first.
+	WeekendDays []weekendDayRow
 	// WriteUpSections are the Story page sections, shown ones first in order.
 	WriteUpSections []sectionRow
 }
@@ -84,6 +93,7 @@ var notices = map[string]string{
 	"restored":  "Version restored; it is now current.",
 	"stories":   "Story settings saved.",
 	"headlines": "Headlines settings saved.",
+	"weekend":   "Weekend block settings saved.",
 	"writeups":  "Story page settings saved.",
 }
 
@@ -118,6 +128,11 @@ func (a *App) settingsView(r *http.Request, edit string) (settingsView, error) {
 	view.Counts = countLine(sources.Count(list))
 	view.MinCoverage = a.minCoverage(ctx)
 	view.Headlines = a.headlineRules(ctx)
+	weekend := a.weekendDay(ctx)
+	for i := range 7 {
+		day := (time.Monday + time.Weekday(i)) % 7
+		view.WeekendDays = append(view.WeekendDays, weekendDayRow{Day: day, Set: day == weekend})
+	}
 	view.WriteUpSections = sectionRows(a.sections(ctx))
 
 	view.Profile = edit
@@ -158,8 +173,8 @@ func (a *App) sourceList(r *http.Request) ([]sources.Source, string, error) {
 
 // countLine reports the number of Sources by type (#252); phase 4 reads it.
 func countLine(c sources.Counts) string {
-	return fmt.Sprintf("%s, %s, %s; %d untyped, judged as Voices.",
-		plural(c.Outlet, "Outlet", "Outlets"), plural(c.Voice, "Voice", "Voices"), plural(c.Roundup, "Roundup", "Roundups"), c.Untyped)
+	return fmt.Sprintf("%s, %s, %s, %d Listings; %d untyped, judged as Voices.",
+		plural(c.Outlet, "Outlet", "Outlets"), plural(c.Voice, "Voice", "Voices"), plural(c.Roundup, "Roundup", "Roundups"), c.Listings, c.Untyped)
 }
 
 func plural(n int, one, many string) string {
@@ -276,4 +291,31 @@ func (a *App) restoreProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/settings?tab=preferences&done=restored", http.StatusSeeOther)
+}
+
+// weekendDay is the stored setting, or the default when it cannot be read.
+func (a *App) weekendDay(ctx context.Context) time.Weekday {
+	if a.StorySettings != nil {
+		if day, err := a.StorySettings.WeekendDay(ctx); err == nil {
+			return day
+		}
+	}
+	return digestartifact.DefaultWeekendDay
+}
+
+func (a *App) saveWeekendSettings(w http.ResponseWriter, r *http.Request) {
+	if a.StorySettings == nil {
+		http.Error(w, "Weekend block settings are not available", http.StatusServiceUnavailable)
+		return
+	}
+	n, err := strconv.Atoi(r.PostFormValue("weekend_day"))
+	if err != nil || n < int(time.Sunday) || n > int(time.Saturday) {
+		http.Error(w, "choose a day of the week", http.StatusBadRequest)
+		return
+	}
+	if err := a.StorySettings.SetWeekendDay(r.Context(), time.Weekday(n)); err != nil {
+		a.fail(w, "save the weekend block settings", err)
+		return
+	}
+	http.Redirect(w, r, "/settings?tab=weekend&done=weekend", http.StatusSeeOther)
 }

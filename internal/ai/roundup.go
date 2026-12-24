@@ -17,10 +17,10 @@ type RoundupItem struct {
 	LinksTo string `json:"links_to"`
 }
 
-// roundupMaxContentChars is the split call's own input cap. The Article
-// calls' AI_MAX_CONTENT_CHARS (8000) would cut a TLDR-sized issue in half
-// and lose its last items.
-const roundupMaxContentChars = 60000
+// issueMaxContentChars is the input cap of the calls that read a whole issue,
+// a Roundup's or a Listings Source's. The Article calls' AI_MAX_CONTENT_CHARS
+// (8000) would cut a TLDR-sized issue in half and lose its last items.
+const issueMaxContentChars = 60000
 
 // roundupSplitOptions leave room for about 40 items of title, blurb and link
 // without a reasoning trace.
@@ -31,7 +31,7 @@ var roundupSplitOptions = callOptions{MaxCompletionTokens: 8192, DisableThinking
 func (p *CloudflareProvider) SplitRoundup(ctx context.Context, title, content string) ([]RoundupItem, error) {
 	result, err := p.completeTemplate(ctx, OpRoundupSplit, map[string]string{
 		"title":   title,
-		"content": textutil.Truncate(content, roundupMaxContentChars),
+		"content": textutil.Truncate(content, issueMaxContentChars),
 	}, roundupSplitOptions)
 	if err != nil {
 		return nil, err

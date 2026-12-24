@@ -9,9 +9,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/domain"
+	"github.com/felipeafreitas/agregado/internal/happenings"
 	"github.com/felipeafreitas/agregado/internal/stories"
 	"github.com/felipeafreitas/agregado/internal/writeups"
 )
@@ -101,6 +103,34 @@ func TestTheFakeServesEveryChatOperationOffline(t *testing.T) {
 	items, err := p.SplitRoundup(ctx, "TLDR", "Intro.\n\n[Heating law passes](https://example.com/heat) Berlin acts.\n\n[New iPhone](https://example.com/phone) Apple ships.")
 	if err != nil || len(items) != 2 || items[0].LinksTo != "https://example.com/heat" || items[1].Title != "New iPhone" {
 		t.Errorf("roundup_split = %+v, %v; want one item per link", items, err)
+	}
+
+	listings, err := p.ExtractListings(ctx, "Weekend", "Intro.\n\n[Lantern walk](https://example.com/walk) Meet at the gate.\n\n[Print fair](https://example.com/fair) Many tables.",
+		time.Date(2026, 12, 17, 8, 0, 0, 0, time.UTC))
+	if err != nil || len(listings.Entries) != 2 || listings.Entries[1].Title != "Print fair" || listings.Entries[1].Link != "https://example.com/fair" ||
+		listings.Entries[0].DateText != "Lantern walk" || !slices.Equal(listings.Entries[0].Dates, []string{"2026-12-17"}) ||
+		listings.Period != (ListingsPeriod{Start: "2026-12-17", End: "2026-12-23"}) {
+		t.Errorf("listings_extract = %+v, %v; want one entry per link, on successive days from publication", listings, err)
+	}
+	// A link followed by "| when | venue | district | description" is that
+	// entry: days, a range, or words with no date in them.
+	listings, err = p.ExtractListings(ctx, "Weekend", "- [Organ](https://example.com/organ) | 2026-12-19, 2026-12-20 16:00 | Lindenkirche | Friedenau | Baroque.\n"+
+		"- [Rink](https://example.com/rink) | 2026-12-01 to 2027-01-03 | Platz\n- [Market](https://example.com/market) | some weekend soon",
+		time.Date(2026, 12, 17, 8, 0, 0, 0, time.UTC))
+	if want := []ListingsEntry{
+		{Title: "Organ", Headline: "Organ", Description: "Baroque.", DateText: "2026-12-19, 2026-12-20 16:00", Dates: []string{"2026-12-19", "2026-12-20"}, Time: "16:00", Venue: "Lindenkirche", District: "Friedenau", Link: "https://example.com/organ"},
+		{Title: "Rink", Headline: "Rink", DateText: "2026-12-01 to 2027-01-03", From: "2026-12-01", Until: "2027-01-03", Venue: "Platz", Link: "https://example.com/rink"},
+		{Title: "Market", Headline: "Market", DateText: "some weekend soon", Link: "https://example.com/market"},
+	}; err != nil || !reflect.DeepEqual(listings.Entries, want) {
+		t.Errorf("listings_extract = %+v, %v; want %+v", listings.Entries, err, want)
+	}
+
+	walk := func(title string) happenings.Happening { return happenings.Happening{Title: title, Venue: "The gate"} }
+	if same, err := p.SameHappening(ctx, happenings.Stored{Happening: walk("Lantern walk")}, walk("Lantern walk")); err != nil || !same {
+		t.Errorf("happening_match on one walk = %v, %v; want yes", same, err)
+	}
+	if same, err := p.SameHappening(ctx, happenings.Stored{Happening: walk("Lantern walk")}, walk("Print fair")); err != nil || same {
+		t.Errorf("happening_match on a walk and a fair = %v, %v; want no", same, err)
 	}
 
 	in := writeups.Input{Articles: []writeups.InputArticle{

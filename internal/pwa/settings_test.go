@@ -64,7 +64,7 @@ func TestSettingsShowEverySourceWithItsTypeAndUntypedAsVoice(t *testing.T) {
 		t.Fatal("untyped Sources are not listed first")
 	}
 	// Phase 4 needs the count of Sources by type.
-	for _, want := range []string{"1 Outlet", "0 Voices", "1 Roundup", "1 untyped"} {
+	for _, want := range []string{"1 Outlet", "0 Voices", "1 Roundup", "0 Listings", "1 untyped"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("Settings miss the count %q", want)
 		}

@@ -1,0 +1,23 @@
+{{template "head" "Coming Up"}}
+<header class="masthead">
+  <p class="kicker">Agregado · Listings</p>
+  <h1>Coming Up</h1>
+  <p class="dek">What’s on from {{.Today}}.</p>
+</header>
+{{range .Groups}}
+<section class="happenings">
+<h2 class="label">{{.Label}}</h2>
+{{with .Dek}}<p class="label-dek">{{.}}</p>{{end}}
+<ol class="edition">{{range .Happenings}}
+  <li>
+    {{if or .Dates .Time .Venue .District}}<p class="meta">{{with .Dates}}<span class="strong">{{.}}</span>{{end}}{{with .Time}}<span class="strong">{{.}}</span>{{end}}{{with .Venue}}<span>{{.}}</span>{{end}}{{with .District}}<span>{{.}}</span>{{end}}</p>{{end}}
+    {{if .URL}}<a class="title" href="{{.URL}}" rel="noreferrer">{{.Title}}</a>{{else}}<p class="title">{{.Title}}</p>{{end}}
+    {{with .Description}}<p class="claim">{{.}}</p>{{end}}
+    {{with .Sources}}<p class="meta">Announced by {{range $i, $s := .}}{{if $i}}, {{end}}{{$s}}{{end}}</p>{{end}}
+  </li>
+{{end}}</ol>
+</section>
+{{else}}
+<p class="empty">Nothing coming up. What your Listings announce shows here; type a Source as Listings in <a href="/settings">Settings</a>.</p>
+{{end}}
+{{template "foot"}}

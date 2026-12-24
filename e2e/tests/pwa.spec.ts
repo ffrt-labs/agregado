@@ -23,6 +23,61 @@ test("seeded Articles keep their real URLs and are named by their Outlet", async
   await expect(page.locator("main")).not.toContainText("127.0.0.1");
 });
 
+test("the Coming Up tab leaves today's Edition for Coming Up; past Editions have none", async ({ page }) => {
+  await page.goto("/editions");
+  const past = await page.locator('main a[href^="/e/"]').first().getAttribute("href");
+  await page.goto(past!);
+  await expect(page.getByRole("navigation", { name: "Tags" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Coming Up" })).toHaveCount(0);
+
+  await page.goto("/");
+  const tab = page.getByRole("navigation", { name: "Tags" }).getByRole("link").last();
+  await expect(tab).toHaveText("Coming Up");
+  await tab.click();
+  await expect(page).toHaveURL(/\/coming-up$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Coming Up" })).toBeVisible();
+});
+
+test("Coming Up shows days, then runs still going, then what has no clear date", async ({ page }) => {
+  await page.goto("/coming-up");
+  const headings = await page.locator("main h2").allTextContents();
+  expect(headings.slice(-2)).toEqual(["Still running", "Date unclear"]);
+  const days = headings.slice(0, -2);
+  expect(days.length).toBeGreaterThanOrEqual(2);
+  for (const day of days) expect(day).toMatch(/^[A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}(, \d{4})?$/);
+  const group = (name: string) => page.locator("main section", { has: page.getByRole("heading", { level: 2, name, exact: true }) });
+
+  const concert = page.locator("main li", { hasText: "Organ music by candlelight" });
+  await expect(concert.locator(".meta > span")).toHaveText(["19:30", "Lindenkirche", "Friedenau"]);
+  await expect(concert).toContainText("Announced by Berlin This Week");
+  await expect(concert.getByRole("link")).toHaveAttribute("href", "https://lindenkirche.example.org/orgel");
+  // Each once: three days of one fair, and a run that opens in three days.
+  await expect(page.locator("main li", { hasText: "Vintage print fair" })).toHaveCount(1);
+  await expect(page.locator("main li", { hasText: "Ice rink on the square" })).toHaveCount(1);
+  await expect(group("Still running")).not.toContainText("Ice rink on the square");
+
+  await expect(group("Still running").locator(".title")).toHaveText(["Lantern garden", "Photographs of the Wall, 1961 to 1989"]);
+  await expect(group("Still running").locator("li").first()).toContainText(/Until [A-Z][a-z]{2}, [A-Z][a-z]{2} \d/);
+  await expect(group("Date unclear").locator("li")).toHaveCount(1);
+  await expect(group("Date unclear")).toContainText("“an einem der nächsten Wochenenden”");
+});
+
+test.describe("with the service worker", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("Coming Up reads offline from the last visit", async ({ page, context }) => {
+    await page.goto("/coming-up");
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    // The worker keeps the pages it fetches, so visit once more under it.
+    await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+    await page.reload();
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: "Coming Up" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Organ music by candlelight" })).toBeVisible();
+  });
+});
+
 test("Past Editions lists today's, which opens as it was sent", async ({ page }) => {
   await page.goto("/editions");
   await expect(page.getByRole("heading", { name: "Past Editions" })).toBeVisible();
@@ -68,9 +123,21 @@ test("a Story page shows its Write-up and the Sources that covered it", async ({
 test("Settings lists the seeded Sources with their types", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
-  await expect(page.getByText("3 Outlets, 4 Voices, 1 Roundup; 0 untyped, judged as Voices.")).toBeVisible();
+  await expect(page.getByText("3 Outlets, 4 Voices, 1 Roundup, 1 Listings; 0 untyped, judged as Voices.")).toBeVisible();
   const row = page.locator("tr", { hasText: "Deutsche Welle" });
   await expect(row.getByRole("combobox")).toHaveValue("outlet");
+});
+
+test("Settings keep the weekend block's day", async ({ page }) => {
+  await page.goto("/settings");
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Weekend" }).click();
+  const day = page.getByLabel("Send it with the Digest of");
+  await expect(day.locator("option:checked")).toHaveText("Friday");
+  await day.selectOption("Thursday");
+  await page.locator("#tab-weekend").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Weekend block settings saved.");
+  await page.reload();
+  await expect(day.locator("option:checked")).toHaveText("Thursday");
 });
 
 test("/r/{id} records the read and redirects to the Article's canonical URL", async ({ page, request }) => {

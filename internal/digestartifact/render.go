@@ -43,6 +43,9 @@ type digestView struct {
 	// Headlines and ForYou are the Digest's two sections (#255), in order;
 	// an item is in one only. Positions run on across both.
 	Headlines, ForYou []itemView
+	// Weekend is the weekend block (#291), nil for none. It is no section:
+	// its Happenings have no position and are in no count.
+	Weekend *weekendView
 }
 
 type itemView struct {
@@ -83,7 +86,7 @@ func Render(a Artifact) (string, string) {
 }
 
 func newDigestView(a Artifact) digestView {
-	view := digestView{Date: a.Date, SelectedCount: a.SelectedCount, CandidateCount: a.CandidateCount}
+	view := digestView{Date: a.Date, SelectedCount: a.SelectedCount, CandidateCount: a.CandidateCount, Weekend: newWeekendView(a.Weekend)}
 	if len(a.Items) == 0 {
 		view.EmptyReason = a.EmptyReason
 	}

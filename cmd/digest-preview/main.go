@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/happenings"
 )
 
 const baseURL = "https://agregado.example"
@@ -31,9 +32,9 @@ func main() {
 }
 
 func fixture(empty bool) digestartifact.Artifact {
-	a := digestartifact.Artifact{Date: time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC), CandidateCount: 37}
+	a := digestartifact.Artifact{Date: time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC), CandidateCount: 37}
 	if empty {
-		a.EmptyReason = "No Articles finished Enrichment between Nov 13 08:00 and Nov 14 08:00."
+		a.EmptyReason = "No Articles finished Enrichment between Nov 12 08:00 and Nov 13 08:00."
 		return a
 	}
 	items := []digestartifact.Candidate{
@@ -42,7 +43,7 @@ func fixture(empty bool) digestartifact.Artifact {
 		{Article: digestartifact.Article{ID: "story-1", Kind: digestartifact.KindStory, Score: 4, Coverage: 3,
 			Sources: []string{"The New York Times", "Deutsche Welle", "TLDR"},
 			Title:   "German parliament passes the heating law after months of coalition fights",
-			Summary: `{"kind":"news","claims":["The Bundestag passed the building energy law on Friday.","Heat pumps become the default for new installations from 2027."],"entities":["Bundestag"]}`,
+			Summary: `{"kind":"news","claims":["The Bundestag passed the building energy law on Thursday.","Heat pumps become the default for new installations from 2027."],"entities":["Bundestag"]}`,
 			Topics:  []string{"politics"}}},
 		// A Headline by Coverage alone: widely reported, scored low.
 		{Article: digestartifact.Article{ID: "story-2", Kind: digestartifact.KindStory, Score: 1, Coverage: 6,
@@ -79,8 +80,8 @@ func fixture(empty bool) digestartifact.Artifact {
 	// story-3 has no Write-up (it failed or the budget ran out), so it keeps
 	// its headline Article's claims.
 	ledes := map[string]string{
-		"story-1": "The Bundestag passed the building energy law on Friday, ending months of coalition fights over heat pumps.",
-		"story-2": "A magnitude 7.1 earthquake struck off the coast of central Chile early on Sunday, prompting a brief tsunami warning.",
+		"story-1": "The Bundestag passed the building energy law on Thursday, ending months of coalition fights over heat pumps.",
+		"story-2": "A magnitude 7.1 earthquake struck off the coast of central Chile early on Thursday, prompting a brief tsunami warning.",
 	}
 	for _, c := range items {
 		item := digestartifact.Item{Candidate: c,
@@ -103,5 +104,37 @@ func fixture(empty bool) digestartifact.Artifact {
 		a.Items = append(a.Items, item)
 	}
 	a.SelectedCount = len(a.Items)
+	a.Weekend = &digestartifact.WeekendBlock{Weekend: happenings.WeekendAfter(listed(a.Date), a.Date), ComingUpURL: baseURL + "/coming-up"}
 	return a
+}
+
+// listed is what Coming Up has on friday, the preview's day: enough for a
+// full weekend block and one left out of it.
+func listed(friday time.Time) []happenings.Listed {
+	const page = "https://organiser.example/"
+	var out []happenings.Listed
+	on := func(title, clock, venue, url string, days ...int) {
+		h := happenings.Happening{Title: title, Time: clock, Venue: venue, URL: url}
+		for _, d := range days {
+			h.When.Days = append(h.When.Days, friday.AddDate(0, 0, d))
+		}
+		h.When.Start, h.When.End = h.When.Days[0], h.When.Days[len(days)-1]
+		out = append(out, happenings.Listed{Happening: h})
+	}
+	run := func(title, venue string, from, until int) {
+		out = append(out, happenings.Listed{Happening: happenings.Happening{Title: title, Venue: venue, URL: page + "run",
+			When: happenings.When{Start: friday.AddDate(0, 0, from), End: friday.AddDate(0, 0, until)}}})
+	}
+	on("Street food market", "", "Markthalle Neun", page+"market", 0, 1, 2)
+	on("Jazz & <improvised> night", "20:00", "SO36", page+"jazz", 0)
+	on("Open studios in the old brewery", "18:00", "Kindl", "", 0, 2) // no link of its own
+	on("Flea market at the Mauerpark", "10:00", "Mauerpark", page+"flea", 2)
+	on("Guided walk along the former border strip with two witnesses of the time", "11:00", "Gedenkstätte Berliner Mauer", page+"walk", 1)
+	on("Silent film with live organ", "19:30", "", page+"film", 1) // no venue
+	run("Light art in the gas works", "Gasometer Schöneberg", 1, 30)
+	run("Klimt and his circle", "Neue Nationalgalerie", -60, 2)
+	run("Photographs of the harbour", "Museum für Fotografie", -20, 1)
+	on("Late concert", "21:00", "Radialsystem", page+"concert", 2)
+	on("Poetry slam final", "20:00", "Admiralspalast", page+"slam", 2)
+	return out
 }

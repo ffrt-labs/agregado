@@ -37,13 +37,15 @@ type Stories interface {
 	VoteStory(ctx context.Context, id string, vote Vote) (time.Time, error)
 }
 
-// StorySettings keeps the minimum Coverage for a Story and the rules that
-// pick Headlines (#255).
+// StorySettings keeps the minimum Coverage for a Story, the rules that pick
+// Headlines (#255) and the day whose Digest has the weekend block (#291).
 type StorySettings interface {
 	MinCoverage(ctx context.Context) (int, error)
 	SetMinCoverage(ctx context.Context, n int) error
 	HeadlineRules(ctx context.Context) (digestartifact.HeadlineRules, error)
 	SetHeadlineRules(ctx context.Context, rules digestartifact.HeadlineRules) error
+	WeekendDay(ctx context.Context) (time.Weekday, error)
+	SetWeekendDay(ctx context.Context, day time.Weekday) error
 }
 
 // Bounds of the Headlines settings.

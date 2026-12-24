@@ -76,13 +76,8 @@ func New(timeout time.Duration, maxBytes int64, minContentChars int, userAgent s
 
 	return &Fetcher{
 		client: &http.Client{
-			Timeout: timeout,
-			CheckRedirect: func(_ *http.Request, via []*http.Request) error {
-				if len(via) >= maxRedirects {
-					return fmt.Errorf("stopped after %d redirects", maxRedirects)
-				}
-				return nil
-			},
+			Timeout:       timeout,
+			CheckRedirect: limitRedirects,
 		},
 		userAgent:       userAgent,
 		maxBytes:        maxBytes,
@@ -90,6 +85,13 @@ func New(timeout time.Duration, maxBytes int64, minContentChars int, userAgent s
 		hostDelay:       defaultHostDelay,
 		hostLocks:       make(map[string]*sync.Mutex),
 	}
+}
+
+func limitRedirects(_ *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return fmt.Errorf("stopped after %d redirects", maxRedirects)
+	}
+	return nil
 }
 
 // Fetch retrieves rawURL, extracts the main article content with Readability,

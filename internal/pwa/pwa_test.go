@@ -154,6 +154,8 @@ type fixture struct {
 	threads       fakeThreads
 	read          fakeReadState
 	search        *fakeSearch
+	happenings    fakeHappenings
+	now           time.Time
 }
 
 func newFixture() *fixture {
@@ -208,6 +210,8 @@ func (f *fixture) serve(r *http.Request) *httptest.ResponseRecorder {
 		Threads:       f.threads,
 		ReadState:     f.read,
 		Search:        searcher,
+		Happenings:    f.happenings,
+		Now:           func() time.Time { return f.now },
 	})
 	router := chi.NewRouter()
 	app.Register(router)

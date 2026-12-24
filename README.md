@@ -24,7 +24,7 @@ it is one component of a larger Reader workflow:
   votes.
 - **The PWA** (`internal/pwa`, ADR-0013) is Agregado's reading surface: the
   current Edition and past ones with search, each Article's page (which records the Open and takes
-  Votes), and Settings for Source types and the PREFERENCES.md editor
+  Votes), Coming Up, and Settings for Source types and the PREFERENCES.md editor
   (ADR-0015). It is server-rendered Go with a web app manifest and a service
   worker, so it installs on a phone and the current Edition reads offline.
 
@@ -57,12 +57,13 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET /` | PWA | the current Edition (the newest Digest) |
 | `GET /editions`, `GET /e/{date}` | PWA | past Editions by date, each rendered from its stored selection like today's |
 | `GET /search?q=` | PWA | search past Editions' Stories and Articles (never Bookmarks); records no Open |
+| `GET /coming-up` | PWA | the Happenings still ahead, live: by day, then runs still going, then date unclear; each links to its own page and records no Open |
 | `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
 | `GET /e/{date}/s/{id}`, `POST /e/{date}/s/{id}/vote` | Digest link, PWA | a Story's page in one Edition: the Write-up that Edition's email quoted and its Thread up to then; records the Story's first Open; its one Vote |
 | `GET /e/{date}/s/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the Edition's page |
 | `GET /stories/{id}`, `POST /stories/{id}/vote` | older Digests' links, PWA | Story page with its newest Write-up: records the Story's first Open; its one Vote |
 | `GET /stories/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the page |
-| `GET /settings`, `POST /settings/...` | PWA | Source types, minimum Coverage for a Story, Headlines, Story page sections, PREFERENCES.md editor, versions and restore |
+| `GET /settings`, `POST /settings/...` | PWA | Source types, minimum Coverage for a Story, Headlines, the weekend block's day, Story page sections, PREFERENCES.md editor, versions and restore |
 | `GET /manifest.webmanifest`, `GET /sw.js`, `GET /static/*` | PWA | none |
 | `GET /r/{id}` | older Digests' links | records the first Open, then redirects |
 | `GET /f/{id}/{up\|down}` | older Digests' links | records or replaces the explicit vote |
@@ -134,7 +135,7 @@ local Agregado, the way n8n does: the newsletter fixtures
 (`internal/seed/fixtures/feeds.json`) are posted to
 `/api/private/articles/enrich`, feedback votes go to `/f/{id}/{vote}`, and
 today's Edition is built by `POST /api/private/digests/{date}`. The Edition,
-Story, Search and past Editions pages then have content. Source types are
+Story, Search, past Editions and Coming Up pages then have content. Source types are
 written straight to `source_types`, since Settings can only type a Source
 Miniflux lists. A preference profile is stored only if there is none.
 
@@ -153,6 +154,10 @@ make dev-deps && make migrate-up
 make dev    # in another shell
 make seed   # DATE=2026-12-14 builds that day's Edition instead
 ```
+
+The seeded Listings issue counts its days from the day it is first seeded
+(`{+3}` in `feeds.json`), so every group of Coming Up is filled then and
+empties as those days pass; `make dev-safe-down` starts over.
 
 Running it again duplicates nothing: Articles are claimed by canonical URL
 and an Edition is built once per date. It refuses to start unless the
@@ -185,7 +190,8 @@ make e2e ARGS=--update-snapshots      # rewrite the digest-preview snapshot
 ```
 
 It covers the Edition (`/`), Past Editions (`/editions`, `/e/{date}`),
-Search, an Article page, a Story page, Settings, the `/r/{id}` redirect and a
+Search, Coming Up (its three groups, its tab, and reading it offline), an
+Article page, a Story page, Settings, the `/r/{id}` redirect and a
 vote that survives a reload, plus an aria snapshot of `make digest-preview`'s
 email (`e2e/tests/__snapshots__/digest-preview.aria.yml`). After those, the
 offline pipeline test (#275, `e2e/tests/pipeline.spec.ts`) plays n8n: it
@@ -197,7 +203,7 @@ and in the Digest HTML. It is the default pipeline check;
 `n8n/scripts/verify-ingest.sh` is the live one against production. Every
 test fails on any browser request whose host is not the app's (`e2e/fixtures.ts`), so
 the PWA keeps no CDN or third-party dependency; the service worker is
-blocked so its cache cannot hide one. Defaults stay clear of a production
+blocked so its cache cannot hide one, except in the offline test. Defaults stay clear of a production
 Agregado and of `make dev-safe` on the same host: `E2E_HTTP_PORT` 18080,
 `E2E_DB_PORT` 15432, `E2E_PROJECT` `agregado-e2e`. It refuses 8080, 5432, a
 port already in use and the `agregado` / `agregado-dev-safe` projects. It is
@@ -253,7 +259,7 @@ Workers AI error 4006). A bare model id is Workers AI's, so an existing
 |---|---|
 | `AI_MODEL` | default route of every chat operation |
 | `AI_EMBEDDING_MODEL` | embedding route for Stories, default `@cf/baai/bge-m3` (multilingual) |
-| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `story_match`, `roundup_split`, `write_up`, `continuation`, `embedding` |
+| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `story_match`, `roundup_split`, `listings_extract`, `happening_match`, `write_up`, `continuation`, `embedding` |
 | `OPENROUTER_API_KEY` | enables `openrouter:` |
 | `ANTHROPIC_API_KEY` | enables `anthropic:` (chat only, no embeddings) |
 | `OPENAI_BASE_URL`, `OPENAI_API_KEY` | enables `openai:` for any OpenAI-compatible endpoint |
@@ -262,11 +268,12 @@ Workers AI error 4006). A bare model id is Workers AI's, so an existing
 deterministically from the call's input, for dev and tests that must stay off
 Workers AI's free tier: a structured Summary from the title and lead, a
 category and Score picked by hashing the title, the supplied Digest candidates
-by Score, same-event and continuation "yes" when the reports share most of
-their words, one Roundup item per Markdown link, a cited Write-up, and
+by Score, same-event, same-Happening and continuation "yes" when the two share most of
+their words, one Roundup item or Listings entry per Markdown link, a cited Write-up, and
 word-hashed embeddings that put near-identical texts close together. For the
 template operations (`article_summary`, `categorize`, `preference_score`,
-`digest_select`, `story_match`, `continuation`, `roundup_split`, `write_up`)
+`digest_select`, `story_match`, `continuation`, `roundup_split`,
+`listings_extract`, `happening_match`, `write_up`)
 it reads the variables the prompt was compiled from, not the prompt text, so
 a Langfuse-managed prompt changes nothing. The operations built in Go
 (`score`, `summarize`, `digest`, `reason`, `preference_regenerate`) have no
@@ -416,6 +423,118 @@ id>' ORDER BY position` lists one row per item and the issue row is
 `complete` with no score; an item linking to an Outlet's Article in a Story
 raises that Story's "Covered by N Sources" by one, and the Story page lists
 the Roundup under "Also covered by".
+
+### Operator steps for Listings (#288)
+
+An issue from a Source typed **Listings** becomes Happenings and nothing else
+(ADR-0018). One `listings_extract` call reads the issue (as for a Roundup: Markdown
+with its links, up to 60,000 characters) and returns the period it covers and
+its entries, each with the exact words its dates were read from. Code then
+checks every date (`internal/happenings`), in Berlin's calendar and against the
+issue's published date:
+
+- the quoted words must be in the issue;
+- a named weekday must match its date, and a date the words spell out must be
+  the date claimed;
+- the Happening must not be over before the issue's period;
+- weekdays with no date beside them count only within that period. An issue
+  that states no usable period covers the week from its publication.
+
+An entry that fails is kept as "date unclear" with its words, and logged
+(`Happening is date unclear`, with the reason). Up to three specific days make
+it **dated**, also when they are weekdays up to an end date ("So bis 27.12.");
+anything longer is a **run**. So is one whose issue gives an opening and no end
+("ab 27.12.", "seit 5. November, täglich"): it is stored as having no stated end
+(`end_stated`) and stays listed until its issue's period ends, and for six days
+after its opening at least.
+
+An entry's link must be in the issue. It is followed once, to store the final
+address without its known tracking parameters (`happenings.CleanLink`, which
+leaves the rest as it is): 5 seconds and 5 redirects per link, 30
+seconds per issue, and only to public addresses, never the home network or the
+tailnet. If that fails the issue's own link is stored.
+
+**The same Happening announced again** (#290), by the next issue or by another
+newsletter, is one Happening. An entry is compared with the stored Happenings
+on overlapping dates at the same venue, at most 5, those with its link or
+headline first, and one `happening_match` call confirms each. The rules are in
+`internal/happenings/match.go`:
+
+- a venue is compared without case, accents, spaces, "Berlin", its quarter, and
+  any street address after its name; "Großer Saal, Philharmonie" is the
+  Philharmonie, but "Rathaus Schöneberg" is not "Rathaus Neukölln";
+- a name that starts the other is a candidate ("Volksbühne", "Volksbühne am
+  Rosa-Luxemburg-Platz"), unless it is only generic words or a quarter
+  ("Theater", "Mitte"). A venue under its translated name ("Botanical Garden",
+  "Botanischer Garten") is not matched, so such a Happening is listed twice;
+- an entry that is date unclear or names no venue is never compared, and neither
+  are two entries of one issue;
+- a match adds the issue's announcement (headline, date words, link) and keeps
+  the stored title, link and time, filling in what was missing;
+- its dates become those of both: a later end extends a run, an earlier or
+  missing one never shortens it. A stated opening or end replaces one that the
+  other issue leaves out, and an entry with no opening never moves a stated one.
+
+A failed call keeps both and logs `keeping both`, as does running out of the
+minute an issue has for matching. Nothing merges the two later.
+
+**Coming Up** (`/coming-up`, #289) is worked out at each visit from the stored
+Happenings and Berlin's day (`happenings.ComingUp`), so one that is over goes
+with no job, and stays stored. In order:
+
+- dated Happenings by day. One on several days is under its next one, with all
+  its dates. A run not open yet is under its opening day;
+- **Still running**: open runs, the one ending soonest first, then those with
+  "No end date given";
+- **Date unclear**: the newsletter's own words, until its issue's period ends.
+
+Happenings have no end time, so each lasts to the end of its last day. Each
+names every Listings Source that announced it, once. The tab after today's
+Edition's tag tabs links to the page; it is not part of the stored Edition, so
+past Editions have none. The service worker keeps the page as of its last
+visit, whose day it states.
+
+**The weekend block** (#291) is in the Digest of one day a week, Friday unless
+Settings' Weekend tab says otherwise; a change applies from the next Digest
+built. It names the Happenings on from the coming Friday to Sunday, by day, then
+the open runs whose stated end is by that Sunday (`happenings.WeekendAfter`): ten lines at
+most, then "and N more", linking to `/coming-up`. On a Saturday or Sunday the
+coming Friday is next week's. A run opening on one of the three days is on its
+opening day, if its issue states it;
+one whose date is unclear is never named.
+
+- The day is the Digest's own date, the UTC key n8n asks for. At 08:00 in Berlin
+  that is Berlin's day too.
+- It is frozen in the artifact's HTML and text, so Digests saved earlier have
+  none and need no migration. Its Happenings are no Digest items: they are in no
+  count and not on the Edition page.
+- An empty Digest has no block, and the block alone does not make one.
+- If the Happenings or the setting cannot be read, the Digest goes out without
+  the block and logs `digest: built without the weekend block`.
+
+The issue row (`kind = 'listings_issue'`) is only the claim that makes a
+re-delivery a no-op; it reaches no Digest, Story, search, page or preference
+evidence. As for a Roundup, a failed issue is not retried.
+
+These need a person:
+
+1. **Seed the new prompts:** `make seed-langfuse-prompts` creates
+   `agregado/listings_extract` and `agregado/happening_match` v1 in Langfuse (it
+   only creates absent prompts).
+2. **Type the Sources** as Listings in the PWA's Settings, before their next
+   issue: issues that arrived earlier stay Articles.
+3. **Budget.** An issue costs one `listings_extract` call (the whole issue in,
+   up to 12,288 tokens out), and a short `happening_match` call for each stored
+   Happening an entry could be. Watch `ai: usage` with
+   `operation=listings_extract` and `operation=happening_match`.
+
+`make test-integration` covers 000035 up and down, Happenings saved once and
+together with their issue, one announced again joined to the stored one and listed
+with every Source, their order, the issue row staying out of Digest
+candidates, Stories, search, pages, Opens and signals, and the weekend block's
+day. `make digest-preview` shows the block. Still live-only:
+a real issue's dates at `/coming-up` against the newsletter,
+`happening_match`'s answers on real pairs, and the block in Friday's email.
 
 ### Operator steps for Headlines and Skipped (#255)
 

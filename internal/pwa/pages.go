@@ -66,7 +66,10 @@ type itemView struct {
 }
 
 type editionView struct {
-	Found                         bool
+	Found bool
+	// Current is today's page, which links to Coming Up; a past Edition's
+	// does not.
+	Current                       bool
 	Date                          time.Time
 	SelectedCount, CandidateCount int
 	// Headlines and ForYou are the Digest's sections (#255); an Edition
@@ -144,7 +147,7 @@ func (a *App) edition(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "load Edition", err)
 		return
 	}
-	a.showEdition(w, r, artifact, found)
+	a.showEdition(w, r, artifact, found, true)
 }
 
 // pastEdition is the Edition of one date, rendered from its stored
@@ -165,7 +168,7 @@ func (a *App) pastEdition(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w)
 		return
 	}
-	a.showEdition(w, r, artifact, true)
+	a.showEdition(w, r, artifact, true, false)
 }
 
 type editionsView struct {
@@ -208,8 +211,8 @@ func (a *App) editions(w http.ResponseWriter, r *http.Request) {
 	a.render(w, http.StatusOK, "editions.html", editionsView{Months: byMonth(list)})
 }
 
-func (a *App) showEdition(w http.ResponseWriter, r *http.Request, artifact digestartifact.Artifact, found bool) {
-	view := editionView{Found: found}
+func (a *App) showEdition(w http.ResponseWriter, r *http.Request, artifact digestartifact.Artifact, found, current bool) {
+	view := editionView{Found: found, Current: current}
 	if found {
 		view.Date, view.SelectedCount, view.CandidateCount = artifact.Date, artifact.SelectedCount, artifact.CandidateCount
 		ids := make([]string, 0, len(artifact.Items))

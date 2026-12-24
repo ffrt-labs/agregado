@@ -40,7 +40,7 @@ WITH cfg AS (
 )
 SELECT d.digest_date,
        (SELECT COUNT(*) FROM article_index a
-         WHERE a.processing_status = 'complete' AND a.kind <> 'roundup_issue'
+         WHERE a.processing_status = 'complete' AND a.kind IN ('article', 'roundup_item')
            AND a.enriched_at >= d.window_start AND a.enriched_at < d.window_end) AS articles,
        (SELECT COUNT(*) FROM story_stats s, cfg
          WHERE s.digest_date = d.digest_date AND s.coverage >= cfg.story_min) AS stories,

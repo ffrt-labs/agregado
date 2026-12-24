@@ -109,6 +109,7 @@ func main() {
 	signals := preferenceexport.Merge(articleIndexRepo, storyRepo)
 	preferenceService := preferences.NewService(storage.NewPreferenceProfileRepo(db), signals, provider)
 	preferencesHandler := preferences.NewHandler(cfg.Enrichment.Secret, preferenceService)
+	happeningRepo := storage.NewHappeningRepo(db)
 	articleModel := articleindex.NewCloudflareModel(provider)
 	articleIndexHandler := articleindex.NewHandler(cfg.Enrichment.Secret, articleindex.NewService(
 		articleIndexRepo,
@@ -121,6 +122,10 @@ func main() {
 		// Roundups (#254): an issue of a Source typed Roundup is split into
 		// item Articles with one roundup_split call.
 		articleindex.WithRoundups(storyRepo, articleModel),
+		// Listings (#288): an issue of a Source typed Listings becomes
+		// Happenings with one listings_extract call, never an Article. One
+		// already announced is joined, on a happening_match call (#290).
+		articleindex.WithListings(storyRepo, articleModel, happeningRepo, articleModel, fetch.NewResolver(0, cfg.Fetch.UserAgent)),
 	))
 	// Write-ups (#256): building the Digest writes every Story's Write-up from
 	// its Articles' content, read now and never stored (ADR-0006): fetched
@@ -151,6 +156,8 @@ func main() {
 		digestartifact.WithTracerProvider(tracerProvider),
 		digestartifact.WithScoreSink(scores),
 		digestartifact.WithWriter(editionWriter{writeUpBuilder}),
+		// The weekend block (#291): once a week, what Coming Up has on.
+		digestartifact.WithWeekend(happeningRepo, storage.NewSettingsRepo(db)),
 	))
 	slog.Info("write-ups", "component", "main", "miniflux_content", minifluxClient != nil, "bridge_origin_set", cfg.WriteUps.BridgeOrigin != "",
 		"concurrency", cfg.WriteUps.Concurrency, "budget", cfg.WriteUps.Budget.String())
@@ -190,6 +197,7 @@ func main() {
 		Threads:       threadRepo,
 		ReadState:     searchRepo,
 		Search:        searchService,
+		Happenings:    happeningRepo,
 	})
 	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil, "semantic_search", queryEmbedder != nil)
 

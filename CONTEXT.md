@@ -101,14 +101,15 @@ _Avoid_: Summary (that is the per-Article Enrichment the models judge from), Bri
 Something you could go to, announced by one or more Listings: a title, dates, a place
 and a link to its own page. The same Happening announced by several Listings, or again
 the next week, is one Happening that names each of them. It is **dated** when it falls
-on up to three specific days, and a **run** when it goes on longer. It is not judged
-against your taste: it has no Score or Vote, and opening it is not an Open.
+on up to three specific days, and a **run** when it goes on longer or its issue gives no
+end date. It is not judged against your taste: it has no Score or Vote, and opening it is not an Open.
 _Avoid_: Event (the real-world happening a Story reports), Listing (the Source type is
 Listings), Outing
 
 **Coming Up**:
-The PWA page of Happenings still ahead: dated ones by day, then runs still going, the one
-ending soonest first, then those whose date is unclear. Always live, unlike an Edition,
+The PWA page of Happenings still ahead: dated ones by day, with a run not yet open under
+its opening day; then runs still going, the one ending soonest first and those with no end
+date given last; then those whose date is unclear. Always live, unlike an Edition,
 and never part of one; the Edition page only links to it.
 _Avoid_: Calendar, Agenda
 
@@ -228,7 +229,8 @@ taste, except that topics you skip are still left out; and **For you**, Stories 
 Articles picked by Score. A Story that qualifies for both appears in Headlines,
 marked as matching your interests.
 Once a week, on Friday unless you set another day, it also carries the **weekend block**:
-the Happenings of the coming Friday to Sunday and the runs ending by then. The block is
+the Happenings of the coming Friday to Sunday, the runs opening on those days, and the runs
+whose stated end is no later than that Sunday. The block is
 not a section: its Happenings are neither ranked nor counted as Digest items.
 _Avoid_: Newsletter (that is an inbound Source), Roundup (that is a Source type),
 Feed (for a section)

@@ -160,8 +160,8 @@ func TestComingUpWithNothingStoredSaysSo(t *testing.T) {
 
 const comingUpTab = `<a href="/coming-up">Coming Up</a>`
 
-// The tab is today's page's, after the tag tabs; the Edition itself, stored
-// or browsed later, never has it.
+// The tab is today's page's, right after All, where a phone shows it without
+// scrolling the row; the Edition itself, stored or browsed later, never has it.
 func TestTheComingUpTabIsOnTodaysEditionOnly(t *testing.T) {
 	f := newFixture()
 	artifact := edition()
@@ -171,8 +171,8 @@ func TestTheComingUpTabIsOnTodaysEditionOnly(t *testing.T) {
 	body := f.serve(get("/")).Body.String()
 	tabs := body[strings.Index(body, `<nav class="tabs"`):]
 	tabs = tabs[:strings.Index(tabs, "</nav>")]
-	if !strings.HasSuffix(tabs, comingUpTab) || !strings.Contains(tabs, `href="#tag-economy"`) {
-		t.Errorf("tabs = %s, want Coming Up after the tags", tabs)
+	if !strings.Contains(tabs, `<a href="#all">All</a>`+comingUpTab) || !strings.Contains(tabs, `href="#tag-economy"`) {
+		t.Errorf("tabs = %s, want Coming Up right after All", tabs)
 	}
 	if past := f.serve(get("/e/2026-12-09")).Body.String(); strings.Contains(past, "/coming-up") {
 		t.Errorf("a past Edition shows the tab:\n%s", past)

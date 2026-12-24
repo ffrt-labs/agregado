@@ -31,7 +31,7 @@ test("the Coming Up tab leaves today's Edition for Coming Up; past Editions have
   await expect(page.getByRole("link", { name: "Coming Up" })).toHaveCount(0);
 
   await page.goto("/");
-  const tab = page.getByRole("navigation", { name: "Tags" }).getByRole("link").last();
+  const tab = page.getByRole("navigation", { name: "Tags" }).getByRole("link").nth(1);
   await expect(tab).toHaveText("Coming Up");
   await tab.click();
   await expect(page).toHaveURL(/\/coming-up$/);

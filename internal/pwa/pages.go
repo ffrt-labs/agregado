@@ -58,6 +58,10 @@ type itemView struct {
 	MatchesInterests bool
 	// UpdateHref is, for a continuation, the earlier Story's page (#257).
 	UpdateHref string
+	// SeenOn and SeenHref mark a Story an earlier Digest already showed: the
+	// latest one's date and the Story's page in that Edition.
+	SeenOn   *time.Time
+	SeenHref string
 	// Read marks an item opened on any Edition's page (#258).
 	Read bool
 	// Anchor is the item's element id in the All tab, where search links
@@ -234,6 +238,9 @@ func (a *App) showEdition(w http.ResponseWriter, r *http.Request, artifact diges
 			}
 			if item.UpdateURL != "" {
 				v.UpdateHref = pagePath(item.UpdateURL)
+			}
+			if item.SeenOn != nil {
+				v.SeenOn, v.SeenHref = item.SeenOn, pagePath(item.SeenURL)
 			}
 			if item.Lede != "" {
 				// As in the email: a Story's line is its Write-up's lede.

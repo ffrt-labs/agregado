@@ -605,6 +605,13 @@ cited summary, fewer than 3 cited highlights), is tried once more. A Story
 whose Write-up still failed, or was not started within the budget, keeps
 its headline Article's claims in the email and its Articles on the page.
 
+**A Story that returns.** An Article joining a Story puts it in the window
+again, so a later Digest can show it again. It is then marked **Seen before**,
+linking to its page in the latest Digest that showed it, and its new Write-up is
+written from that Edition's one and told which Articles joined since, so its
+first sentence, the email's line, says what is new. A Story that was only
+written for an Edition, never shown in its Digest, is not marked.
+
 **Known trade-off: a Story can miss its Write-up for good.** The email
 always goes out: the Digest is saved with whatever Write-ups exist when the
 build ends, and a rebuild of the same date returns that saved Digest. So a

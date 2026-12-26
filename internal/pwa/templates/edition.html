@@ -39,6 +39,7 @@
   <li{{with .Anchor}} id="{{.}}"{{end}}{{if .Read}} class="read"{{end}}>
     {{if .IsStory}}<p class="meta">{{if .Exploration}}<span class="strong">Exploration</span>{{end}}<span>{{pad2 .Position}}</span><span>Covered by {{.Coverage}} Sources</span>{{range .Tags}}<span>{{.}}</span>{{end}}{{if .Score}}<span>{{template "score" .Score}}</span>{{end}}</p>
     {{if .MatchesInterests}}<p class="flag">Matches your interests</p>{{end}}
+    {{if .SeenOn}}<p class="flag"><span class="strong">Seen before</span> in the <a href="{{.SeenHref}}">Digest of {{.SeenOn.Format "Mon, Jan 2"}}</a></p>{{end}}
     {{with .UpdateHref}}<p class="flag"><span class="strong">Update to:</span> <a href="{{.}}">the earlier story</a></p>{{end}}
     <a class="title{{if .Read}} read{{end}}" href="{{.Href}}" data-article>{{.Title}}</a>
     {{else}}{{template "meta" .}}

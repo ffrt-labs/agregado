@@ -68,6 +68,10 @@ type itemView struct {
 	// UpdateURL marks a Story that continues an earlier one in its Thread:
 	// the earlier Story's page in its Edition (#257).
 	UpdateURL string
+	// SeenOn and SeenURL mark a Story an earlier Digest already showed: the
+	// latest one's date and the Story's page in that Edition.
+	SeenOn  *time.Time
+	SeenURL string
 }
 
 // Render is the email n8n sends: its HTML and plain-text parts.
@@ -98,6 +102,7 @@ func newDigestView(a Artifact) digestView {
 			ReadURL: item.ReadURL,
 			IsStory: item.IsStory(), Coverage: item.Coverage, Tag: firstTopic(item.Topics),
 			MatchesInterests: item.MatchesInterests, UpdateURL: item.UpdateURL,
+			SeenOn: item.SeenOn, SeenURL: item.SeenURL,
 		}
 		if item.Lede != "" {
 			// A Story's line is its Write-up's first sentence (#256).

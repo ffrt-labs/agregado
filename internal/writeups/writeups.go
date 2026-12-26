@@ -29,6 +29,9 @@ const MaxQuoteWords = 60
 type Story struct {
 	ID      string
 	Members []stories.Member
+	// SeenOn is the date of the latest earlier Digest that showed the
+	// Story, zero for none.
+	SeenOn time.Time
 }
 
 // WriteUp is one Story's Write-up for one Edition. Every citation is the id
@@ -58,9 +61,10 @@ type ThreadLink struct {
 	Date string `json:"date"`
 }
 
-// Previous is the earlier Story a Story continues in its Thread (#257,
-// CONTEXT.md: Thread) and that Story's Write-up in its last Edition before
-// this one: what the reader already knows.
+// Previous is what the reader already knows: a Write-up of an earlier
+// Edition. It is the Story's own when an earlier Digest showed the Story
+// (StoryID is then its own id), else that of the earlier Story it continues in
+// its Thread (#257, CONTEXT.md: Thread), from that Story's last Edition.
 type Previous struct {
 	StoryID string
 	Date    time.Time

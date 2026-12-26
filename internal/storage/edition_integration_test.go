@@ -228,3 +228,36 @@ func TestAWriteUpIsSavedOncePerEdition(t *testing.T) {
 		t.Errorf("day 5 write-up found = %v, %v", found, err)
 	}
 }
+
+// A Story in the window is dated by the latest earlier Digest that showed it;
+// one only written for an Edition was not shown.
+func TestCandidatesDateAStoryByTheLastDigestThatShowedIt(t *testing.T) {
+	ctx := context.Background()
+	db := migratedDB(t)
+	repo := NewDigestArtifactRepo(db)
+	shown, written := story(t, db, "shown"), story(t, db, "written")
+	publish(t, db, shown, 2, "first")
+	publish(t, db, shown, 3, "second")
+	if _, err := NewWriteUpRepo(db).SaveWriteUp(ctx, day(3), writeups.WriteUp{StoryID: written}); err != nil {
+		t.Fatal(err)
+	}
+	// Digests of the day itself or later do not count, and a null selection
+	// is skipped.
+	publish(t, db, shown, 5, "later")
+	exec(t, db, `UPDATE digest_artifacts SET window_end = NOW() - INTERVAL '1 day'`)
+	exec(t, db, `INSERT INTO digest_artifacts (digest_date, subject, html, plain_text, selection, candidate_count, floor_pass_count, selected_count, window_end)
+		VALUES ('2026-12-01', '', '', '', 'null', 0, 0, 0, NOW() - INTERVAL '2 days')`)
+	exec(t, db, `UPDATE article_index SET enriched_at = NOW() - INTERVAL '1 hour'`)
+
+	pool, err := repo.Candidates(ctx, day(5), 72*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]time.Time{}
+	for _, s := range pool.Stories {
+		got[s.ID] = s.SeenOn
+	}
+	if len(got) != 2 || !got[shown].Equal(day(3)) || !got[written].IsZero() {
+		t.Errorf("seen = %v, want %s on day 3 and %s never", got, shown, written)
+	}
+}

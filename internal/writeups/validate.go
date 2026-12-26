@@ -11,9 +11,13 @@ import (
 type Input struct {
 	Articles []InputArticle
 	Images   []InputImage
-	// Previous is the earlier Story this one continues in its Thread, nil
-	// for none: the Write-up then opens with what is new since it (#257).
+	// Previous is the Write-up the reader already read, of this Story or of
+	// the one it continues, nil for none: the Write-up then opens with what
+	// is new since it (#257).
 	Previous *Previous
+	// Joined are the refs of the Articles that joined since Previous, set
+	// only when Previous is this Story's own Write-up.
+	Joined []string
 }
 
 type InputArticle struct {

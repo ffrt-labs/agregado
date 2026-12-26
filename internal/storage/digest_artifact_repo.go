@@ -55,6 +55,9 @@ func (r *DigestArtifactRepo) Candidates(ctx context.Context, day time.Time, look
 	if pool.Stories, err = NewStoryRepo(r.db).WindowStories(ctx, pool.Since, pool.Until); err != nil {
 		return pool, err
 	}
+	if err := r.markSeen(ctx, day, pool.Stories); err != nil {
+		return pool, err
+	}
 	settings := NewSettingsRepo(r.db)
 	if pool.MinCoverage, err = settings.MinCoverage(ctx); err != nil {
 		return pool, err
@@ -62,6 +65,41 @@ func (r *DigestArtifactRepo) Candidates(ctx context.Context, day time.Time, look
 	pool.Headlines, err = settings.HeadlineRules(ctx)
 	return pool, err
 }
+
+// markSeen dates each Story by the latest Digest before day that showed it as
+// an item.
+func (r *DigestArtifactRepo) markSeen(ctx context.Context, day time.Time, window []digestartifact.WindowStory) error {
+	ids := make([]string, len(window))
+	for i, s := range window {
+		ids[i] = s.ID
+	}
+	// The CASE keeps a selection saved as JSON null from failing the Digest.
+	rows, err := r.db.pool.Query(ctx, `
+		SELECT item->>'ID', MAX(d.digest_date)
+		FROM digest_artifacts d
+		CROSS JOIN LATERAL jsonb_array_elements(
+		    CASE WHEN jsonb_typeof(d.selection) = 'array' THEN d.selection ELSE '[]'::jsonb END) item
+		WHERE d.digest_date < $1 AND item->>'ID' = ANY($2::text[])
+		GROUP BY 1`, day, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	seen := map[string]time.Time{}
+	for rows.Next() {
+		var id string
+		var on time.Time
+		if err := rows.Scan(&id, &on); err != nil {
+			return err
+		}
+		seen[id] = on
+	}
+	for i := range window {
+		window[i].SeenOn = seen[window[i].ID]
+	}
+	return rows.Err()
+}
+
 func (r *DigestArtifactRepo) Find(ctx context.Context, day time.Time) (digestartifact.Artifact, bool, error) {
 	return r.find(ctx, `WHERE digest_date = $1`, day)
 }

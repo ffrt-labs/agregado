@@ -44,6 +44,13 @@ func (s *memoryStore) SaveWriteUp(_ context.Context, day time.Time, w WriteUp) (
 	return w, nil
 }
 
+func (s *memoryStore) WriteUp(_ context.Context, day time.Time, storyID string) (WriteUp, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w, ok := s.saved[day.Format("2006-01-02")+"/"+storyID]
+	return w, ok, nil
+}
+
 // citingModel cites every Article it is given in one summary claim.
 type citingModel struct {
 	mu     sync.Mutex

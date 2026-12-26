@@ -81,3 +81,18 @@ func TestAStoryOfItsOwnIsToldItHasNoPreviousWriteUp(t *testing.T) {
 		t.Errorf("user message = %s", user)
 	}
 }
+
+func TestAReturningStorysWriteUpIsToldWhichArticlesJoined(t *testing.T) {
+	run := newRun(t, nil)
+	run.stub.answer = `{"summary":[[{"text":"Talks resumed.","cites":["A1"]}]]}`
+	in := writeUpInput()
+	in.Previous = &writeups.Previous{StoryID: "s1", Date: time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC),
+		WriteUp: writeups.WriteUp{Summary: [][]writeups.Claim{{{Text: "Rail workers walked out.", Cites: []string{"x"}}}}}}
+	in.Joined = []string{"A2", "A3"}
+	if _, err := run.provider.WriteUp(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	if _, user := run.stub.messages(); !strings.Contains(user, "Rail workers walked out.") || !strings.Contains(user, "joined since: A2, A3.") {
+		t.Errorf("user message = %s", user)
+	}
+}

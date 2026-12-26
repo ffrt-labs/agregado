@@ -60,3 +60,43 @@ func TestAFailedThreadLookupStillWritesTheWriteUp(t *testing.T) {
 		t.Fatalf("got = %+v, want a Write-up with no Thread", got["s1"])
 	}
 }
+
+// A Story an earlier Digest showed is written from its own Write-up there,
+// told which Articles joined since, and still points to the Story it continues.
+func TestAStoryShownBeforeIsWrittenFromItsOwnWriteUp(t *testing.T) {
+	store, model := newMemoryStore(), &citingModel{}
+	yesterday := day.AddDate(0, 0, -1)
+	if _, err := store.SaveWriteUp(context.Background(), yesterday, WriteUp{StoryID: "s1",
+		Summary: [][]Claim{{{Text: "Told yesterday.", Cites: []string{"s1-a"}}}}, Sources: []Source{{ArticleID: "s1-a"}}}); err != nil {
+		t.Fatal(err)
+	}
+	s := story("s1")
+	s.SeenOn = yesterday
+	got, err := NewBuilder(model, stubReader{}, store, Config{}, WithThreads(fakeThreads{})).Build(context.Background(), day, []Story{s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := model.inputs[0]
+	if in.Previous == nil || in.Previous.StoryID != "s1" || in.Previous.WriteUp.Lede() != "Told yesterday." {
+		t.Fatalf("previous = %+v, want the Story's own Write-up", in.Previous)
+	}
+	if len(in.Joined) != 1 || in.Joined[0] != "A2" {
+		t.Errorf("joined = %v, want A2", in.Joined)
+	}
+	if link := got["s1"].UpdateTo; link == nil || link.StoryID != "strike" {
+		t.Errorf("update_to = %+v, want the Thread's earlier Story", link)
+	}
+}
+
+func TestAStoryShownWithoutAWriteUpIsWrittenInFull(t *testing.T) {
+	model := &citingModel{}
+	s := story("s2")
+	s.SeenOn = day.AddDate(0, 0, -1)
+	got, err := NewBuilder(model, stubReader{}, newMemoryStore(), Config{}).Build(context.Background(), day, []Story{s})
+	if err != nil || got["s2"].Lede() == "" {
+		t.Fatalf("got = %+v, %v", got, err)
+	}
+	if in := model.inputs[0]; in.Previous != nil || in.Joined != nil {
+		t.Errorf("input = %+v, want no previous Write-up", in)
+	}
+}

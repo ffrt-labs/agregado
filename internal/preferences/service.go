@@ -124,8 +124,8 @@ type Result struct {
 
 // Regenerate rewrites the accepted profile from the Reader's evidence. With no
 // evidence it changes nothing and makes no model call, so a hand-seeded
-// profile survives a cold start. Output that fails validation is rejected and
-// the accepted profile stays in place.
+// profile survives a cold start. Output that fails validation or
+// checkConcise is rejected and the accepted profile stays in place.
 func (s *Service) Regenerate(ctx context.Context) (Result, error) {
 	current, err := s.store.Current(ctx)
 	if err != nil {
@@ -146,6 +146,9 @@ func (s *Service) Regenerate(ctx context.Context) (Result, error) {
 	}
 	valid, err := Validate(proposed)
 	if err != nil {
+		return Result{}, fmt.Errorf("regenerated profile rejected: %w", err)
+	}
+	if err := checkConcise(valid, current); err != nil {
 		return Result{}, fmt.Errorf("regenerated profile rejected: %w", err)
 	}
 	changed, err := s.store.Save(ctx, valid, SourceRegenerated)

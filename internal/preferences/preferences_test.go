@@ -219,6 +219,37 @@ func TestRegenerateRejectsInvalidOutputAndKeepsTheAcceptedProfile(t *testing.T) 
 	}
 }
 
+func TestRegenerateRejectsBloatedBullets(t *testing.T) {
+	const old = "- Go and Postgres internals"
+	cases := map[string]string{
+		"example list": old + " (e.g., MVCC, the scheduler)",
+		"such as":      "- Databases such as Postgres",
+		"long bullet":  "- " + strings.Repeat("x", maxBulletChars+1),
+		"many bullets": strings.Repeat("- Homelab networking\n", maxSectionBullets+1),
+	}
+	for name, bullets := range cases {
+		store := &fakeStore{versions: []string{Normalize(seed)}}
+		rewriter := &fakeRewriter{output: strings.Replace(seed, old, bullets, 1)}
+		_, err := NewService(store, fakeSignals{{Title: "x", Vote: "up"}}, rewriter).Regenerate(context.Background())
+		if err == nil || len(store.versions) != 1 {
+			t.Errorf("%s: err=%v versions=%d, want rejection and no new version", name, err, len(store.versions))
+		}
+	}
+}
+
+// The limits bind the model, not the reader: a long bullet the reader wrote
+// must not make every later nightly run fail.
+func TestRegenerateKeepsTheReadersOwnLongBullets(t *testing.T) {
+	long := "- Databases, e.g. " + strings.Repeat("x", maxBulletChars)
+	current := Normalize(strings.Replace(seed, "- Go and Postgres internals", long, 1))
+	store := &fakeStore{versions: []string{current}}
+	rewriter := &fakeRewriter{output: strings.Replace(current, long, long+"\n- Homelab networking", 1)}
+	result, err := NewService(store, fakeSignals{{Title: "x", Vote: "up"}}, rewriter).Regenerate(context.Background())
+	if err != nil || !result.Changed {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+}
+
 func TestEvidencePutsVotesBeforeOpensAndNewestOpensFirst(t *testing.T) {
 	older, newer := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
 	signals := boundSignals([]preferenceexport.Signal{

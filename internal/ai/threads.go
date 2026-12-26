@@ -32,7 +32,7 @@ func (p *CloudflareProvider) Continues(ctx context.Context, earlier, newer Threa
 // previousWriteUp is the {{previous}} variable of write_up: the earlier
 // Story's Write-up summary with its Edition's date, "(none)" for a Story
 // that continues none.
-func previousWriteUp(p *writeups.Previous) string {
+func previousWriteUp(p *writeups.Previous, joined []string) string {
 	if p == nil {
 		return "(none)"
 	}
@@ -48,6 +48,9 @@ func previousWriteUp(p *writeups.Previous) string {
 		if len(sentences) > 0 {
 			b.WriteString("\n" + strings.Join(sentences, " "))
 		}
+	}
+	if len(joined) > 0 {
+		fmt.Fprintf(&b, "\n\nThis Write-up told this same Story. Articles that joined since: %s. The first sentence says what they add to it; if they add nothing new, it says plainly what happened, without calling it new.", strings.Join(joined, ", "))
 	}
 	return b.String()
 }

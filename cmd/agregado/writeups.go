@@ -18,7 +18,7 @@ type editionWriter struct{ builder *writeups.Builder }
 func (e editionWriter) WriteUps(ctx context.Context, day time.Time, list []digestartifact.WindowStory) (map[string]digestartifact.Written, error) {
 	in := make([]writeups.Story, len(list))
 	for i, c := range list {
-		in[i] = writeups.Story{ID: c.ID, Members: c.Members}
+		in[i] = writeups.Story{ID: c.ID, Members: c.Members, SeenOn: c.SeenOn}
 	}
 	written, err := e.builder.Build(ctx, day, in)
 	if err != nil {

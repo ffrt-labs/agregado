@@ -69,6 +69,11 @@ type Item struct {
 	// UpdateURL is, for a Story that continues an earlier one in its
 	// Thread, the earlier Story's page in its Edition (#257); "" otherwise.
 	UpdateURL string `json:",omitempty"`
+	// SeenOn is, for a Story an earlier Digest already showed, the date of
+	// the latest that did, and SeenURL its page in that Edition; nil and ""
+	// otherwise.
+	SeenOn  *time.Time `json:",omitempty"`
+	SeenURL string     `json:",omitempty"`
 }
 
 // The Digest's two sections (CONTEXT.md: Digest). An item is in one only.
@@ -126,6 +131,10 @@ type Pool struct {
 type WindowStory struct {
 	ID      string
 	Members []stories.Member
+	// SeenOn is the date of the latest earlier Digest that showed the Story
+	// as an item, zero for none. A Story that only had a Write-up in an
+	// Edition was not shown.
+	SeenOn time.Time
 }
 
 // FallbackLookback bounds the candidate window when there is no previous
@@ -292,8 +301,14 @@ func (s *Service) compute(ctx context.Context, span trace.Span, day time.Time) (
 		"pool", len(pool.Articles), "stories", countStories(pooled), "headlines", len(headlines),
 		"unique", candidates.total, "floor_pass", candidates.floorPass, "selected", len(candidates.items))
 	artifact := Artifact{ID: day.Format("20060102"), Date: day, CandidateCount: candidates.total + len(headlines), FloorPassCount: candidates.floorPass, Subject: "Your Daily Digest - " + day.Format("January 2, 2006"), WindowStart: pool.Since, WindowEnd: pool.Until}
+	seenOn := map[string]time.Time{}
+	for _, c := range pool.Stories {
+		if !c.SeenOn.IsZero() {
+			seenOn[c.ID] = c.SeenOn
+		}
+	}
 	for _, h := range headlines {
-		item := s.item(day, Candidate{Article: h})
+		item := s.item(day, Candidate{Article: h}, seenOn)
 		// "Qualifies for For you" is the Score floor: the select call never
 		// judged a Headline, so the floor is the only taste test it had.
 		item.Section, item.MatchesInterests = SectionHeadlines, h.Score >= s.floor
@@ -314,7 +329,7 @@ func (s *Service) compute(ctx context.Context, span trace.Span, day time.Time) (
 		}
 		for _, candidate := range candidates.items {
 			if _, ok := byID[candidate.ID]; ok {
-				item := s.item(day, candidate)
+				item := s.item(day, candidate, seenOn)
 				item.Section = SectionForYou
 				artifact.Items = append(artifact.Items, item)
 			}
@@ -573,12 +588,17 @@ func storyCandidates(window []WindowStory, minCoverage int) []Article {
 
 // item links the Article to its PWA page, which records the Open (#252) and
 // takes the Vote. Old Digests' /r/{id} and GET vote links keep working.
-func (s *Service) item(day time.Time, c Candidate) Item {
+// seenOn dates the Stories an earlier Digest showed.
+func (s *Service) item(day time.Time, c Candidate, seenOn map[string]time.Time) Item {
 	if c.IsStory() {
 		// The Edition's Story page, so a link opens the Write-up this
 		// Digest quoted, never a later one (#256).
 		page := s.baseURL + EditionStoryPath(day, c.ID)
-		return Item{Candidate: c, ReadURL: page}
+		item := Item{Candidate: c, ReadURL: page}
+		if seen, ok := seenOn[c.ID]; ok {
+			item.SeenOn, item.SeenURL = &seen, s.baseURL+EditionStoryPath(seen, c.ID)
+		}
+		return item
 	}
 	return Item{Candidate: c, ReadURL: s.baseURL + "/articles/" + c.ID}
 }

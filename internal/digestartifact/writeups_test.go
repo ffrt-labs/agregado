@@ -173,3 +173,31 @@ func TestAStoryWithoutAWriteUpKeepsItsHeadlinesClaims(t *testing.T) {
 		t.Errorf("a Story with no Write-up lost its claims:\n%s", text)
 	}
 }
+
+func TestAStoryAnEarlierDigestShowedIsMarkedAsSeenBefore(t *testing.T) {
+	seen := heatingLaw()
+	seen.SeenOn = editionDay.AddDate(0, 0, -1)
+	for name, rules := range map[string]HeadlineRules{"for you": {}, "headlines": {MinCoverage: 2}} {
+		t.Run(name, func(t *testing.T) {
+			store := &memoryStore{articles: storyPool(), stories: []WindowStory{seen}, headlines: rules, artifacts: map[string]Artifact{}}
+			artifact, _, err := NewService(store, &recordingFrontier{}, "https://agregado.example", 3, 10, WithWriter(&fakeWriter{})).
+				ForDate(context.Background(), editionDay)
+			if err != nil {
+				t.Fatal(err)
+			}
+			story, page := artifact.Items[0], "https://agregado.example/e/2026-12-08/s/story-1"
+			if story.SeenOn == nil || !story.SeenOn.Equal(seen.SeenOn) || story.SeenURL != page {
+				t.Fatalf("seen = %v %q, want 2026-12-08 and its page", story.SeenOn, story.SeenURL)
+			}
+			if !strings.Contains(artifact.Text, "Seen before, in the Digest of Tue, Dec 8: "+page) {
+				t.Errorf("text part lacks the marker:\n%s", artifact.Text)
+			}
+			if !strings.Contains(visible(artifact.HTML), "Seen before") || !strings.Contains(artifact.HTML, `href="`+page+`"`) {
+				t.Error("html part lacks the marker")
+			}
+			if artifact.Items[1].SeenOn != nil || strings.Count(artifact.Text, "Seen before") != 1 {
+				t.Error("an item not seen before was marked")
+			}
+		})
+	}
+}

@@ -139,6 +139,9 @@
       {{- if .MatchesInterests }}
       <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:13px; line-height:1.4; font-weight:600; color:#000; margin-top:6px;">Matches your interests</div>
       {{- end }}
+      {{- if .SeenOn }}
+      <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:13px; line-height:1.4; color:#555; margin-top:6px;"><span style="font-weight:600; color:#000;">Seen before</span> in the <a href="{{ .SeenURL }}" target="_blank" style="color:#000; text-decoration:underline;">Digest of {{ .SeenOn.Format "Mon, Jan 2" }}</a></div>
+      {{- end }}
       {{- with .UpdateURL }}
       <div style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:13px; line-height:1.4; color:#555; margin-top:6px;"><span style="font-weight:600; color:#000;">Update to:</span> <a href="{{ . }}" target="_blank" style="color:#000; text-decoration:underline;">the earlier story</a></div>
       {{- end }}

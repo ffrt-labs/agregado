@@ -28,6 +28,8 @@ type ContentReader interface {
 type Store interface {
 	WriteUps(ctx context.Context, day time.Time) (map[string]WriteUp, error)
 	SaveWriteUp(ctx context.Context, day time.Time, w WriteUp) (WriteUp, error)
+	// WriteUp is the Story's Write-up in the Edition of day.
+	WriteUp(ctx context.Context, day time.Time, storyID string) (WriteUp, bool, error)
 }
 
 // Config bounds a build. Zero values take the defaults.
@@ -152,7 +154,12 @@ const attempts = 2
 
 func (b *Builder) write(ctx context.Context, day time.Time, s Story) (WriteUp, error) {
 	in := b.input(ctx, s)
-	in.Previous = b.previous(ctx, day, s)
+	continued := b.previous(ctx, day, s)
+	in.Previous = continued
+	if seen := b.seen(ctx, s); seen != nil {
+		// What the reader last read of this event is this Story itself.
+		in.Previous, in.Joined = seen, joined(in.Articles, seen.WriteUp)
+	}
 	var w WriteUp
 	var err error
 	for try := 1; try <= attempts; try++ {
@@ -167,7 +174,7 @@ func (b *Builder) write(ctx context.Context, day time.Time, s Story) (WriteUp, e
 	if err != nil {
 		return WriteUp{}, err
 	}
-	if p := in.Previous; p != nil {
+	if p := continued; p != nil {
 		w.UpdateTo = &ThreadLink{StoryID: p.StoryID, Date: p.Date.Format("2006-01-02")}
 	}
 	return b.store.SaveWriteUp(ctx, day, w)
@@ -195,6 +202,41 @@ func (b *Builder) previous(ctx context.Context, day time.Time, s Story) *Previou
 		return nil
 	}
 	return p
+}
+
+// seen is the Story's own Write-up in the latest earlier Digest that showed
+// it, nil for none. A failed read, or a Story shown without a Write-up, costs
+// only the "what is new": the Write-up is written in full.
+func (b *Builder) seen(ctx context.Context, s Story) *Previous {
+	if s.SeenOn.IsZero() {
+		return nil
+	}
+	w, found, err := b.store.WriteUp(ctx, s.SeenOn, s.ID)
+	if err != nil {
+		slog.Warn("writeups: reading the Write-up already shown failed, writing without it", "component", "writeups",
+			"date", s.SeenOn.Format("2006-01-02"), "story_id", s.ID, "err", err)
+		return nil
+	}
+	if !found {
+		return nil
+	}
+	return &Previous{StoryID: s.ID, Date: s.SeenOn, WriteUp: w}
+}
+
+// joined are the refs of the articles that were not in the Story when
+// earlier was written.
+func joined(articles []InputArticle, earlier WriteUp) []string {
+	known := map[string]bool{}
+	for _, source := range earlier.Sources {
+		known[source.ArticleID] = true
+	}
+	var refs []string
+	for _, a := range articles {
+		if !known[a.ArticleID] {
+			refs = append(refs, a.Ref)
+		}
+	}
+	return refs
 }
 
 // input reads each member's content under a ref, and its images.

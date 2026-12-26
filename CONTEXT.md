@@ -227,7 +227,8 @@ A Digest has two sections, and an item appears in only one of them:
 **Headlines**, the Stories your Sources covered most widely, picked by Coverage, not
 taste, except that topics you skip are still left out; and **For you**, Stories and
 Articles picked by Score. A Story that qualifies for both appears in Headlines,
-marked as matching your interests.
+marked as matching your interests. A Story can return in a later Digest when new Articles
+join it: it is then marked as seen before, and its text opens with what is new since.
 Once a week, on Friday unless you set another day, it also carries the **weekend block**:
 the Happenings of the coming Friday to Sunday, the runs opening on those days, and the runs
 whose stated end is no later than that Sunday. The block is

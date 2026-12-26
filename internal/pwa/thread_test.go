@@ -100,3 +100,16 @@ func TestTheEditionMarksAContinuation(t *testing.T) {
 		t.Errorf("the Edition does not mark the continuation:\n%s", body)
 	}
 }
+
+func TestTheEditionMarksAStorySeenBefore(t *testing.T) {
+	f := newFixture()
+	seen := threadDay(8)
+	f.editions.artifact = digestartifact.Artifact{Date: threadDay(9), SelectedCount: 1, Items: []digestartifact.Item{{
+		SeenOn: &seen, SeenURL: "https://agregado.example" + digestartifact.EditionStoryPath(seen, storyID),
+		Candidate: digestartifact.Candidate{Article: digestartifact.Article{ID: storyID, Kind: digestartifact.KindStory, Title: "Heating law", Coverage: 2}}}}}
+	f.editions.found = true
+	body := f.serve(get("/")).Body.String()
+	if !strings.Contains(body, "Seen before") || !strings.Contains(body, `href="/e/2026-12-08/s/`+storyID+`"`) {
+		t.Errorf("the Edition does not mark the returning Story:\n%s", body)
+	}
+}

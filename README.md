@@ -489,10 +489,10 @@ with no job, and stays stored. In order:
 - **Date unclear**: the newsletter's own words, until its issue's period ends.
 
 Happenings have no end time, so each lasts to the end of its last day. Each
-names every Listings Source that announced it, once. The tab after today's
-Edition's tag tabs links to the page; it is not part of the stored Edition, so
-past Editions have none. The service worker keeps the page as of its last
-visit, whose day it states.
+names every Listings Source that announced it, once. The second tab on
+today's Edition, after All, links to the page; it is not part of the stored
+Edition, so past Editions have none. The service worker keeps the page as of
+its last visit, whose day it states.
 
 **The weekend block** (#291) is in the Digest of one day a week, Friday unless
 Settings' Weekend tab says otherwise; a change applies from the next Digest

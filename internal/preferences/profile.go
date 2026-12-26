@@ -7,7 +7,9 @@ package preferences
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // MaxBytes bounds the profile. It travels in every preference_score prompt,
@@ -81,6 +83,61 @@ func Validate(text string) (string, error) {
 		}
 	}
 	return text, nil
+}
+
+// Limits on what a regeneration may write. Without them each nightly rewrite
+// appends to the last one's bullets and the profile only grows. The reader's
+// own edits are bound by MaxBytes alone.
+const (
+	maxBulletChars    = 120
+	maxSectionBullets = 12
+)
+
+// exampleListRe matches the openings of an example list inside a bullet.
+var exampleListRe = regexp.MustCompile(`(?i)\be\.g\.|\bsuch as\b|\bfor example\b`)
+
+// checkConcise rejects a regenerated profile whose bullets are long, list
+// examples, or are too many. Bullets carried over verbatim from current pass,
+// and a section may stay as long as it was, so a reader's own wording never
+// blocks the nightly run. Both texts are already validated.
+func checkConcise(proposed, current string) error {
+	before := bulletsBySection(current)
+	after := bulletsBySection(proposed)
+	for _, section := range Sections {
+		kept := map[string]bool{}
+		for _, bullet := range before[section] {
+			kept[bullet] = true
+		}
+		if n, limit := len(after[section]), max(maxSectionBullets, len(before[section])); n > limit {
+			return fmt.Errorf("section %q has %d bullets; the limit is %d", section, n, limit)
+		}
+		for _, bullet := range after[section] {
+			if kept[bullet] || strings.HasPrefix(bullet, examplePrefix) {
+				continue
+			}
+			if n := utf8.RuneCountInString(bullet); n > maxBulletChars {
+				return fmt.Errorf("section %q: bullet is %d characters; the limit is %d: %s", section, n, maxBulletChars, truncate(bullet, 80))
+			}
+			if exampleListRe.MatchString(bullet) {
+				return fmt.Errorf("section %q: bullet lists examples: %s", section, bullet)
+			}
+		}
+	}
+	return nil
+}
+
+// bulletsBySection maps each section to its bullets' texts, in order.
+func bulletsBySection(text string) map[string][]string {
+	bullets := map[string][]string{}
+	section := ""
+	for _, line := range strings.Split(text, "\n") {
+		if name, ok := strings.CutPrefix(line, "## "); ok {
+			section = strings.TrimSpace(name)
+		} else if section != "" && isBullet(line) {
+			bullets[section] = append(bullets[section], strings.TrimSpace(line[2:]))
+		}
+	}
+	return bullets
 }
 
 // ForModel strips the placeholder bullets, leaving what the reader actually

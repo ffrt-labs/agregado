@@ -214,8 +214,9 @@ topics skipped, sources trusted, kinds of articles skipped) describing your tast
 You edit it in the PWA, and Agregado keeps every accepted version in its own database,
 the only copy (ADR-0010, ADR-0015). The Bookmarker never scores, so it has no reason to
 read it (ADR-0005). It is personal, editable data, not deployment configuration. The
-nightly regeneration replaces it from your Votes and Opens after validation; restoring
-an earlier version is the rollback. Distinct from CONTEXT.md,
+nightly regeneration replaces it from your Votes and Opens after validation; it writes
+short, general bullets without example lists, and restoring an earlier version is the
+rollback. Distinct from CONTEXT.md,
 which is this project's glossary, not a taste profile.
 _Avoid_: Preferences (too vague — always the file), Profile (ambiguous outside context), Weights (the old `topic_weights` shape this replaces)
 

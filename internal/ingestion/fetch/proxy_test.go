@@ -47,7 +47,8 @@ func fetchBehindProxy(t *testing.T) {
 	}}
 	t.Cleanup(func() { net.DefaultResolver = saved })
 
-	f := newTestFetcher(0, 0)
+	f := New(0, 0, 0, "") // as in production, checking addresses
+	f.hostDelay = 0
 	for _, raw := range []string{
 		"https://www.dw.com/en/bundestag-passes-heating-law/a-1001",
 		"http://dispatch.example.com/p/weekly-dispatch-42",

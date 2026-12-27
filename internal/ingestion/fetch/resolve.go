@@ -3,11 +3,9 @@ package fetch
 import (
 	"context"
 	"fmt"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
-	"syscall"
 	"time"
 )
 
@@ -33,21 +31,11 @@ func NewResolver(timeout time.Duration, userAgent string) *Resolver {
 		userAgent = defaultUserAgent
 	}
 	r := &Resolver{userAgent: userAgent, allowed: publicAddress}
-	dialer := &net.Dialer{Timeout: timeout, Control: func(_, address string, _ syscall.RawConn) error {
-		addr, err := netip.ParseAddrPort(address)
-		if err != nil {
-			return err
-		}
-		if !r.allowed(addr.Addr()) {
-			return fmt.Errorf("%s is not a public address", addr.Addr())
-		}
-		return nil
-	}}
+	transport := guardedTransport(timeout, func(a netip.Addr) bool { return r.allowed(a) })
+	transport.DisableKeepAlives = true
 	r.client = &http.Client{
-		Timeout: timeout,
-		// The proxy is still honoured: dev-safe relies on it to keep every
-		// request on the machine.
-		Transport:     &http.Transport{Proxy: http.ProxyFromEnvironment, DialContext: dialer.DialContext, ForceAttemptHTTP2: true, DisableKeepAlives: true},
+		Timeout:       timeout,
+		Transport:     transport,
 		CheckRedirect: limitRedirects,
 	}
 	return r
@@ -76,31 +64,4 @@ func (r *Resolver) Resolve(ctx context.Context, link string) (string, error) {
 		return "", fmt.Errorf("fetch: resolve: status %d", resp.StatusCode)
 	}
 	return resp.Request.URL.String(), nil
-}
-
-// notPublic are ranges netip has no predicate for: shared address space
-// (Tailscale's), benchmarking, protocol assignments, reserved, and the IPv6
-// ranges that embed an IPv4 address.
-var notPublic = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"),
-	netip.MustParsePrefix("100.64.0.0/10"),
-	netip.MustParsePrefix("192.0.0.0/24"),
-	netip.MustParsePrefix("198.18.0.0/15"),
-	netip.MustParsePrefix("240.0.0.0/4"),
-	netip.MustParsePrefix("64:ff9b::/96"),
-	netip.MustParsePrefix("64:ff9b:1::/48"),
-	netip.MustParsePrefix("2002::/16"),
-}
-
-func publicAddress(a netip.Addr) bool {
-	a = a.Unmap()
-	if !a.IsGlobalUnicast() || a.IsPrivate() {
-		return false
-	}
-	for _, p := range notPublic {
-		if p.Contains(a) {
-			return false
-		}
-	}
-	return true
 }

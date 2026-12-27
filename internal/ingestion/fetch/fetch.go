@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -44,12 +45,15 @@ type Result struct {
 	Length   int // rune count of the extracted plain text (pre-Markdown)
 }
 
-// Fetcher retrieves and extracts article bodies. It is safe for concurrent
-// use; requests to the same host are serialized with a small delay between
-// them so a batch of new articles doesn't hammer one origin.
+// Fetcher retrieves and extracts article bodies. An Article's URL comes from a
+// feed or an email, which anyone can write, so it connects only to public
+// addresses (#296). It is safe for concurrent use; requests to the same host
+// are serialized with a small delay between them so a batch of new articles
+// doesn't hammer one origin.
 type Fetcher struct {
 	client          *http.Client
 	userAgent       string
+	allowed         func(netip.Addr) bool
 	maxBytes        int64
 	minContentChars int
 	hostDelay       time.Duration
@@ -74,17 +78,20 @@ func New(timeout time.Duration, maxBytes int64, minContentChars int, userAgent s
 		userAgent = defaultUserAgent
 	}
 
-	return &Fetcher{
-		client: &http.Client{
-			Timeout:       timeout,
-			CheckRedirect: limitRedirects,
-		},
+	f := &Fetcher{
+		allowed:         publicAddress,
 		userAgent:       userAgent,
 		maxBytes:        maxBytes,
 		minContentChars: minContentChars,
 		hostDelay:       defaultHostDelay,
 		hostLocks:       make(map[string]*sync.Mutex),
 	}
+	f.client = &http.Client{
+		Timeout:       timeout,
+		Transport:     guardedTransport(timeout, func(a netip.Addr) bool { return f.allowed(a) }),
+		CheckRedirect: limitRedirects,
+	}
+	return f
 }
 
 func limitRedirects(_ *http.Request, via []*http.Request) error {

@@ -4,15 +4,18 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 )
 
 // newTestFetcher returns a Fetcher with no inter-request delay, so tests
-// don't pay the real-world politeness cost.
+// don't pay the real-world politeness cost, that may reach the test's own
+// loopback server.
 func newTestFetcher(minContentChars int, maxBytes int64) *Fetcher {
 	f := New(0, maxBytes, minContentChars, "")
 	f.hostDelay = 0
+	f.allowed = func(netip.Addr) bool { return true }
 	return f
 }
 
@@ -185,4 +188,57 @@ func TestFetch_PerHostSerialization(t *testing.T) {
 	}
 	<-done
 	<-done
+}
+
+// An Article's URL comes from a feed or an email, and the service runs on a
+// home network: a fetch must not call anything there (#296).
+func TestFetchNeverConnectsToAPrivateAddress(t *testing.T) {
+	hits := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(realArticleHTML))
+	}))
+	defer server.Close()
+
+	// By address, and by a name that resolves to one.
+	for _, link := range []string{server.URL, strings.Replace(server.URL, "127.0.0.1", "localhost", 1)} {
+		f := New(0, 0, 200, "")
+		f.hostDelay = 0
+		_, err := f.Fetch(t.Context(), link)
+		if err == nil || !strings.Contains(err.Error(), "not a public address") {
+			t.Errorf("Fetch(%s) error = %v, want it refused as not public", link, err)
+		}
+	}
+	if hits != 0 {
+		t.Errorf("the private server was reached %d times", hits)
+	}
+}
+
+func TestFetchNeverFollowsARedirectToAPrivateAddress(t *testing.T) {
+	hits := 0
+	private := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(realArticleHTML))
+	}))
+	defer private.Close()
+	public := httptest.NewServer(http.RedirectHandler(private.URL, http.StatusFound))
+	defer public.Close()
+
+	// Both servers are on loopback, so the first connection stands in for the
+	// public page and every later one gets the real check.
+	f := newTestFetcher(200, 0)
+	dials := 0
+	f.allowed = func(a netip.Addr) bool {
+		dials++
+		return dials == 1 || publicAddress(a)
+	}
+	_, err := f.Fetch(t.Context(), public.URL)
+	if err == nil || !strings.Contains(err.Error(), "not a public address") {
+		t.Errorf("Fetch() error = %v, want the redirect refused as not public", err)
+	}
+	if dials != 2 || hits != 0 {
+		t.Errorf("dials = %d, private hits = %d; want 2 and 0", dials, hits)
+	}
 }

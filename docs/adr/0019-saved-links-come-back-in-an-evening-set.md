@@ -24,8 +24,9 @@ optional things nobody waits for are the first to be dropped.
 
 ## Decision
 
-**The PWA gets a section, the Evening Set: up to five Bookmarks, one at a time,
-those matching a Goal first, and then an end.** Terms are in `CONTEXT.md`.
+**The PWA gets a section, the Evening Set: up to five things to read, one at a
+time, and then an end.** Bookmarks come first, those matching a Goal ahead of the
+rest. Terms are in `CONTEXT.md`.
 
 - **Karakeep is storage only**, as Miniflux is (ADR-0006). It fetches and keeps
   the readable copy, and is never opened. Agregado reads it through its API.
@@ -33,6 +34,9 @@ those matching a Goal first, and then an end.** Terms are in `CONTEXT.md`.
   by the Bookmark. It never changes or deletes the copy in Karakeep.
 - **Goals are edited in Settings.** Three are active at most. Others can be parked
   and swapped in at any time, without a deploy.
+- **Up to two Discoveries fill the set**, from Articles Agregado already has and no
+  Digest showed. The owner saves fewer than 10 links a week (#307), too few to
+  fill a set alone.
 - **Todoist is the only way in.** n8n moves links from the Todoist Inbox into
   Karakeep. This replaces the Telegram route planned in #87.
 - **One evening notification** opens the set. It is silent when nothing is

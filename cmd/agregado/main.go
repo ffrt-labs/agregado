@@ -14,9 +14,11 @@ import (
 	"github.com/felipeafreitas/agregado/internal/articleindex"
 	"github.com/felipeafreitas/agregado/internal/config"
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/eveningset"
 	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/goals"
 	"github.com/felipeafreitas/agregado/internal/ingestion/fetch"
+	"github.com/felipeafreitas/agregado/internal/karakeep"
 	"github.com/felipeafreitas/agregado/internal/langfuse"
 	"github.com/felipeafreitas/agregado/internal/logging"
 	"github.com/felipeafreitas/agregado/internal/miniflux"
@@ -192,6 +194,17 @@ func main() {
 		queryEmbedder = storyModel{provider}
 	}
 	searchService := search.NewService(searchRepo, queryEmbedder, search.Config{})
+	// The Evening Set (#311, ADR-0019). Without Karakeep the page says it is
+	// not set up.
+	evening := eveningset.Config{Store: storage.NewEveningSetRepo(db), Goals: goalRepo, Matcher: provider}
+	if cfg.Karakeep.Address != "" && cfg.Karakeep.APIKey != "" {
+		evening.Bookmarks = karakeep.New(cfg.Karakeep.Address, cfg.Karakeep.APIKey, cfg.Karakeep.Timeout)
+	}
+	devSafe := cfg.DevSafe && router.Offline()
+	if devSafe {
+		// The offline stack is looked at and tested at any hour.
+		evening.Opens = func(context.Context) (eveningset.TimeOfDay, error) { return eveningset.Rollover, nil }
+	}
 	web := pwa.New(pwa.Deps{
 		Editions:    storage.NewDigestArtifactRepo(db),
 		Articles:    articleIndexRepo,
@@ -211,15 +224,16 @@ func main() {
 		Search:        searchService,
 		Happenings:    happeningRepo,
 		Goals:         goalRepo,
+		Evening:       eveningset.New(evening),
 	})
-	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil, "semantic_search", queryEmbedder != nil)
+	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil, "semantic_search", queryEmbedder != nil, "evening_set", evening.Bookmarks != nil)
 
 	server := api.NewServer(db, articleIndexHandler, digestArtifactHandler, preferenceExportHandler, articleIndexOpenHandler, preferencesHandler, goals.NewHandler(cfg.Enrichment.Secret, goalRepo), scores, web.Register)
 	// The seed posts only to a server whose /health says dev_safe (#262).
-	if cfg.DevSafe && !router.Offline() {
+	if cfg.DevSafe && !devSafe {
 		slog.Warn("DEV_SAFE is set but a model route is not fake:; /health will not report dev_safe", "component", "main")
 	}
-	server.SetDevSafe(cfg.DevSafe && router.Offline())
+	server.SetDevSafe(devSafe)
 
 	if err := server.Start(ctx, cfg.Http.Port); errors.Is(err, api.ErrNotServing) {
 		fatal("http server failed", err)

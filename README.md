@@ -59,6 +59,8 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET /editions`, `GET /e/{date}` | PWA | past Editions by date, each rendered from its stored selection like today's |
 | `GET /search?q=` | PWA | search past Editions' Stories and Articles (never Bookmarks); records no Open |
 | `GET /coming-up` | PWA | the Happenings still ahead, live: by day, then runs still going, then date unclear; each links to its own page and records no Open |
+| `GET /evening` | PWA | tonight's Evening Set, one item at a time (ADR-0019): built on the first visit from 17:00 Berlin, then frozen until 04:00; reads offline after one visit; records no Open |
+| `POST /evening/{date}/{position}/{done\|skip\|open}` | PWA | what was done with an item of that evening's set; safe to repeat, and kept in the browser to send later when offline. Done archives the Bookmark in Karakeep |
 | `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
 | `GET /e/{date}/s/{id}`, `POST /e/{date}/s/{id}/vote` | Digest link, PWA | a Story's page in one Edition: the Write-up that Edition's email quoted and its Thread up to then; records the Story's first Open; its one Vote |
 | `GET /e/{date}/s/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the Edition's page |
@@ -100,7 +102,9 @@ with the `migrate/migrate` image, runs the app on the settings of the
 committed `dev-safe.env`, then `make seed` (below). `dev-safe.env` sets every
 variable Agregado reads, so a real `.env` does not leak in: models on the
 fake provider, and Cloudflare, OpenRouter, Anthropic, Langfuse, Miniflux and
-Karakeep blank. Agregado itself sends no mail (n8n does), so there is no
+Karakeep blank. The script then points Karakeep at a fake one
+(`cmd/fake-karakeep`, loopback port `DEV_SAFE_KARAKEEP_PORT`, default 18092), so
+`/evening` has a set at any hour. Agregado itself sends no mail (n8n does), so there is no
 SMTP or Resend to stub. The app also gets `HTTP(S)_PROXY` on a closed local
 port, so a stray non-loopback HTTP request fails instead of leaving the
 machine. `DEV_SAFE_HTTP_PORT` and `DEV_SAFE_DB_PORT` pick other ports when
@@ -209,7 +213,7 @@ test fails on any browser request whose host is not the app's (`e2e/fixtures.ts`
 the PWA keeps no CDN or third-party dependency; the service worker is
 blocked so its cache cannot hide one, except in the offline test. Defaults stay clear of a production
 Agregado and of `make dev-safe` on the same host: `E2E_HTTP_PORT` 18080,
-`E2E_DB_PORT` 15432, `E2E_PROJECT` `agregado-e2e`. It refuses 8080, 5432, a
+`E2E_DB_PORT` 15432, `E2E_KARAKEEP_PORT` 18090, `E2E_PROJECT` `agregado-e2e`. It refuses 8080, 5432, a
 port already in use and the `agregado` / `agregado-dev-safe` projects. It is
 not part of `make check`; CI runs it as the **E2E (Playwright)** job.
 
@@ -266,6 +270,13 @@ and Editions do not use it.
    Use an address that does not redirect: a redirected archive request
    changes nothing.
 3. `KARAKEEP_TIMEOUT` (repository variable, default `10s`) bounds one call.
+4. With Langfuse, run `make seed-langfuse-prompts` once for
+   `agregado/goal_match`; until then the in-code prompt is used.
+
+A Bookmark is matched to the active Goals with one short `goal_match` call,
+stored until the Goals change, at most 40 a UTC day (`MaxMatchCallsPerDay` in
+`internal/eveningset`): some 3% of Workers AI's free allowance. The usage is in
+the `ai: usage` log lines with `operation=goal_match`.
 
 ### Model providers (#253)
 
@@ -279,7 +290,7 @@ Workers AI error 4006). A bare model id is Workers AI's, so an existing
 |---|---|
 | `AI_MODEL` | default route of every chat operation |
 | `AI_EMBEDDING_MODEL` | embedding route for Stories, default `@cf/baai/bge-m3` (multilingual) |
-| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `story_match`, `roundup_split`, `listings_extract`, `happening_match`, `write_up`, `continuation`, `embedding` |
+| `AI_OPERATION_MODELS` | per-operation overrides, `op=route;op=route`; operations: `article_summary`, `categorize`, `preference_score`, `digest_select`, `preference_regenerate`, `story_match`, `roundup_split`, `listings_extract`, `happening_match`, `goal_match`, `write_up`, `continuation`, `embedding` |
 | `OPENROUTER_API_KEY` | enables `openrouter:` |
 | `ANTHROPIC_API_KEY` | enables `anthropic:` (chat only, no embeddings) |
 | `OPENAI_BASE_URL`, `OPENAI_API_KEY` | enables `openai:` for any OpenAI-compatible endpoint |
@@ -289,11 +300,12 @@ deterministically from the call's input, for dev and tests that must stay off
 Workers AI's free tier: a structured Summary from the title and lead, a
 category and Score picked by hashing the title, the supplied Digest candidates
 by Score, same-event, same-Happening and continuation "yes" when the two share most of
-their words, one Roundup item or Listings entry per Markdown link, a cited Write-up, and
+their words, one Roundup item or Listings entry per Markdown link, the first Goal that shares a
+long word with a Bookmark, a cited Write-up, and
 word-hashed embeddings that put near-identical texts close together. For the
 template operations (`article_summary`, `categorize`, `preference_score`,
 `digest_select`, `story_match`, `continuation`, `roundup_split`,
-`listings_extract`, `happening_match`, `write_up`)
+`listings_extract`, `happening_match`, `goal_match`, `write_up`)
 it reads the variables the prompt was compiled from, not the prompt text, so
 a Langfuse-managed prompt changes nothing. The operations built in Go
 (`score`, `summarize`, `digest`, `reason`, `preference_regenerate`) have no

@@ -11,11 +11,18 @@
 // visited. The list at /editions is kept too, and Coming Up (#289) as of its
 // last visit. Search needs the server and is never cached. Bump CACHE whenever the templates change.
 //
+// The Evening Set (#311): /evening holds the whole set, so one visit keeps it.
+// What the reader does with it goes through the outbox (outbox.js), which this
+// worker also sends: when the browser says the network is back, and before it
+// asks for /evening, so that tonight's set knows what last night's was.
+//
 // Static files are network-first too: app.css and app.js change with each
 // release, and serving them from the cache kept an installed app on the old
 // ones until CACHE was bumped. The cache is only for offline.
-const CACHE = "agregado-v7";
-const SHELL = ["/", "/static/app.css", "/static/app.js", "/manifest.webmanifest", "/static/icon-192.png"];
+importScripts("/static/outbox.js");
+
+const CACHE = "agregado-v8";
+const SHELL = ["/", "/static/app.css", "/static/app.js", "/static/outbox.js", "/manifest.webmanifest", "/static/icon-192.png"];
 const PREFETCH_HEADER = "X-Agregado-Prefetch";
 
 self.addEventListener("install", (event) => {
@@ -38,11 +45,11 @@ self.addEventListener("activate", (event) => {
 });
 
 // Only Editions (today's and past), their Story pages, Article pages, the
-// list of past Editions, Coming Up and static files are cached. Search,
+// list of past Editions, Coming Up, the Evening Set and static files are cached. Search,
 // Settings, votes, the private API and the legacy /r and /f links always go
 // to the network.
 function cacheable(url) {
-	return url.pathname === "/" || url.pathname === "/editions" || url.pathname === "/coming-up" || url.pathname.startsWith("/articles/") || url.pathname.startsWith("/e/") ||
+	return url.pathname === "/" || url.pathname === "/editions" || url.pathname === "/coming-up" || url.pathname === "/evening" || url.pathname.startsWith("/articles/") || url.pathname.startsWith("/e/") ||
 		url.pathname.startsWith("/static/") || url.pathname === "/manifest.webmanifest";
 }
 
@@ -51,10 +58,30 @@ self.addEventListener("fetch", (event) => {
 	const url = new URL(request.url);
 	if (request.method !== "GET" || url.origin !== self.location.origin || !cacheable(url)) return;
 
+	const ready = url.pathname === "/evening" ? sendFirst() : Promise.resolve();
 	event.respondWith(
-		fetchAndCache(request).catch(() =>
+		ready.then(() => fetchAndCache(request)).catch(() =>
 			caches.match(request, { ignoreSearch: true }).then((hit) => hit || caches.match("/")),
 		),
+	);
+});
+
+// Sends the outbox, but holds the page up for three seconds at most.
+function sendFirst() {
+	return Promise.race([outbox.flush().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 3000))]);
+}
+
+// Background Sync, where the browser has it: the reader need not come back.
+self.addEventListener("sync", (event) => {
+	if (event.tag !== "outbox") return;
+	event.waitUntil(
+		outbox.flush().then((empty) => {
+			if (empty) return;
+			// Rejecting asks the browser to try again; it is not a fault.
+			const later = new Error("still offline");
+			later.expected = true;
+			throw later;
+		}),
 	);
 });
 

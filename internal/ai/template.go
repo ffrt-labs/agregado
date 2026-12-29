@@ -42,6 +42,7 @@ var defaultUserTemplates = map[string]string{
 	OpRoundupSplit:    "Issue: {{title}}\n\n{{content}}",
 	OpListingsExtract: "Issue: {{title}}\nPublished: {{published}}\n\n{{content}}",
 	OpHappeningMatch:  "Stored:\n{{stored}}\n\nNew:\n{{new}}\n\nAre they the same thing to go to?",
+	OpGoalMatch:       "Goals:\n{{goals}}\n\nArticle title: {{title}}\nArticle text: {{extract}}\n\nWhich goal does the article help with?",
 	OpWriteUp:         "Articles:\n\n{{articles}}\n\nImages:\n{{images}}\n\nPrevious Write-up:\n{{previous}}",
 	OpContinuation:    "Earlier story (Edition of {{earlier_date}}):\n{{earlier_title}}\n{{earlier_summary}}\n\nNewer story ({{newer_date}}):\n{{newer_title}}\n{{newer_summary}}\n\nIs the newer story a new development of the earlier story's event?",
 	OpStoryMatch:      "The Story's articles so far:\n\n{{story_articles}}\n\nNew article (published {{article_published}}):\n{{article_title}}\n{{article_summary}}\n\nDoes the new article belong to the Story?",

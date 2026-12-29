@@ -1,6 +1,6 @@
 // Package pwa is Agregado's reading surface (ADR-0013): a server-rendered,
 // installable web app with the current Edition, each Article's page,
-// Coming Up, and Settings for Source types and PREFERENCES.md (ADR-0015). Like
+// Coming Up, the Evening Set, and Settings for Source types and PREFERENCES.md (ADR-0015). Like
 // the /r and /f links it is tailnet-only and has no accounts (ADR-0008).
 package pwa
 
@@ -114,6 +114,8 @@ type Deps struct {
 	Happenings Happenings
 	// Goals are what the Goals tab in Settings edits.
 	Goals Goals
+	// Evening is the Evening Set; nil says it is not set up.
+	Evening Evening
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -140,15 +142,18 @@ func (a *App) Register(r chi.Router) {
 	r.Get("/manifest.webmanifest", serveFile(static, "manifest.webmanifest", "application/manifest+json", "public, max-age=3600"))
 	// The worker's scope is its path's directory, so it must live at /.
 	worker, page := readFile(static, "sw.js"), readFile(static, "app.js")
+	outbox := readFile(static, "outbox.js")
 	r.Get("/sw.js", serve(weberrors.Worker(worker), "text/javascript; charset=utf-8", "no-cache"))
 	r.Get("/static/app.css", serveFile(static, "app.css", "text/css; charset=utf-8", "no-cache"))
 	r.Get("/static/app.js", serve(page, "text/javascript; charset=utf-8", "no-cache"))
+	r.Get("/static/outbox.js", serve(outbox, "text/javascript; charset=utf-8", "no-cache"))
 	r.Get("/static/icon-192.png", serveFile(static, "icon-192.png", "image/png", "public, max-age=86400"))
 	r.Get("/static/icon-512.png", serveFile(static, "icon-512.png", "image/png", "public, max-age=86400"))
 
 	// What app.js and sw.js throw. It checks the origin itself.
 	r.Method(http.MethodPost, weberrors.Path, weberrors.New("pwa",
 		weberrors.Script{Path: "/static/app.js", File: "internal/pwa/static/app.js", Source: page},
+		weberrors.Script{Path: "/static/outbox.js", File: "internal/pwa/static/outbox.js", Source: outbox},
 		weberrors.Script{Path: "/sw.js", File: "internal/pwa/static/sw.js", Source: worker},
 	))
 
@@ -160,6 +165,8 @@ func (a *App) Register(r chi.Router) {
 		r.Get("/e/{date}", a.pastEdition)
 		r.Get("/search", a.search)
 		r.Get("/coming-up", a.comingUp)
+		r.Get("/evening", a.showEvening)
+		r.Post("/evening/{date}/{position}/{action}", a.actOnEvening)
 		r.Get("/articles/{id}", a.article)
 		r.Post("/articles/{id}/vote", a.vote)
 		r.Get("/stories/{id}", a.story)

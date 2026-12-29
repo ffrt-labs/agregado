@@ -125,3 +125,75 @@ if ("serviceWorker" in navigator) {
 		}
 	});
 })();
+
+// The Evening Set: one item at a time. An action goes into the outbox and the
+// next item shows at once, online or not; without script the forms post and
+// the server shows the next.
+(() => {
+	const send = () => outbox.flush().catch(() => {});
+	window.addEventListener("online", send);
+	document.addEventListener("visibilitychange", () => {
+		if (document.visibilityState === "visible") send();
+	});
+
+	const set = document.querySelector("[data-evening]");
+	if (!set) {
+		send();
+		return;
+	}
+	const items = [...set.querySelectorAll("[data-item]")];
+	const end = set.querySelector("[data-end]");
+	const path = (item, action) => "/evening/" + set.dataset.evening + "/" + item.dataset.item + "/" + action;
+	const finished = new Set();
+
+	// Shows the first item not finished with, or the end.
+	const showNext = () => {
+		const next = items.find((i) => !finished.has(i)) || end;
+		for (const part of [...items, end]) part.hidden = part !== next;
+		return next;
+	};
+	// A step after Done, such as a question about the item, goes before this.
+	const finish = (item) => {
+		finished.add(item);
+		const next = showNext();
+		window.scrollTo(0, 0);
+		next.querySelector("h1").focus({ preventScroll: true });
+		// The buttons are where the last item's were, so the second tap of a
+		// double tap would finish this one unread.
+		const buttons = next.querySelectorAll(".evening-actions button");
+		buttons.forEach((b) => (b.disabled = true));
+		setTimeout(() => buttons.forEach((b) => (b.disabled = false)), 400);
+	};
+	const keep = async (url) => {
+		await outbox.add(url);
+		send();
+		const registration = await navigator.serviceWorker?.getRegistration();
+		await registration?.sync?.register("outbox").catch(() => {}); // not in every browser
+	};
+
+	set.addEventListener("submit", (e) => {
+		const form = e.target;
+		const item = form.closest("[data-item]");
+		if (!item) return;
+		e.preventDefault();
+		// Where the browser keeps nothing, post the plain way.
+		keep(form.getAttribute("action")).then(
+			() => finish(item),
+			() => form.submit(),
+		);
+	});
+	set.addEventListener("click", (e) => {
+		const link = e.target.closest("a[data-original]");
+		if (link) keep(path(link.closest("[data-item]"), "open")).catch(() => {});
+	});
+
+	// A page from the cache is older than what was done on it since.
+	outbox.all().then((entries) => {
+		const urls = new Set(entries.map((e) => e.url));
+		for (const item of items) {
+			if (urls.has(path(item, "done")) || urls.has(path(item, "skip"))) finished.add(item);
+		}
+		showNext();
+		return send();
+	}).catch(() => {});
+})();

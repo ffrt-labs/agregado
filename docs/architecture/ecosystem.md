@@ -40,7 +40,7 @@ flowchart LR
 
 By [ADR-0019](../adr/0019-saved-links-come-back-in-an-evening-set.md), Agregado reads
 Bookmarks from Karakeep for the Evening Set and archives the ones read (optional
-configuration, `internal/karakeep`), and n8n saves links from the Todoist Inbox instead
+configuration, `internal/karakeep`, `internal/eveningset`), and n8n saves links from the Todoist Inbox instead
 of Telegram. Bookmarks still never teach the preference profile.
 
 ## System boundaries and authorities

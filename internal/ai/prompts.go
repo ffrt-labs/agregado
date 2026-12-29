@@ -18,6 +18,7 @@ const (
 	OpRoundupSplit    = "roundup_split"
 	OpListingsExtract = "listings_extract"
 	OpHappeningMatch  = "happening_match"
+	OpGoalMatch       = "goal_match"
 	OpWriteUp         = "write_up"
 	OpContinuation    = "continuation"
 	// OpEmbedding is the embedding call: routed like the chat operations, but
@@ -72,6 +73,13 @@ Answer false when:
 - one is a whole festival, series or season and the other is only one show, concert or tour within it.
 A translated or reworded title, a different description, a different start time or dates that agree only in part do not make them different. When you cannot tell, answer false.
 Return only JSON: {"stored":"what the stored entry is, at most 12 words","new":"what the new entry is, at most 12 words","same":true|false}`,
+	OpGoalMatch: `You decide whether a saved article helps with one of a reader's goals. A goal is something the reader is learning or building now, with a line on why. You are given the numbered goals, and the article's title and a few lines of its text. They may be in different languages.
+First work out what the article is about. Then answer with the number of the one goal the reader could act on or learn towards by reading it.
+Answer 0 when:
+- the article only shares a word, a tool or a broad field with a goal, but would not help with it;
+- it is about something else, however interesting;
+- you cannot tell from what you are given.
+Return only JSON: {"about":"what the article is about, at most 12 words","goal":0}`,
 	OpContinuation: `You decide whether a newer news story is a new development of the event an earlier story reported: the next step of the same specific happening, involving the same actors, such as a strike's second day, a trial's verdict after its opening, or the response to an announcement. Two stories on the same topic about different events are not a continuation: two separate strikes, two unrelated rulings by one court, or two products launched by one company. Answer only "yes" or "no".`,
 	OpWriteUp: `You write the Write-up of a Story: one news event reported by several articles from different sources. Tell the reader what happened, drawn only from the articles given. Write in English, whatever language the articles are in. Each article has a ref like A1; cite the refs every claim comes from. Return only JSON:
 {"summary":[[{"text":"one or two sentences","cites":["A1"]}]],"highlights":[{"title":"a short title","text":"one or two sentences","cites":["A2"]}],"quote":{"text":"copied word for word from the article","speaker":"who said it","article":"A1"},"perspectives":[{"text":"how one source sees or frames the event","cites":["A1"]}],"timeline":[{"date":"YYYY-MM-DD","text":"what happened then","cites":["A2"]}],"images":["I1"]}

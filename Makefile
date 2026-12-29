@@ -119,8 +119,8 @@ dev-safe:
 	scripts/dev-safe.sh
 
 # Playwright smoke tests of the PWA (#274): boots dev-safe on its own compose
-# project and ports (E2E_HTTP_PORT 18080, E2E_DB_PORT 15432, E2E_PROJECT
-# agregado-e2e; refuses taken ones), runs e2e/ with traces off, then removes
+# project and ports (E2E_HTTP_PORT 18080, E2E_DB_PORT 15432,
+# E2E_KARAKEEP_PORT 18090, E2E_PROJECT agregado-e2e; refuses taken ones), runs e2e/ with traces off, then removes
 # the stack. Needs Docker and Node, so it is not part of `make check`.
 # ARGS go to `playwright test`, e.g. ARGS=--update-snapshots.
 e2e:

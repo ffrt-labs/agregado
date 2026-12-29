@@ -7,7 +7,8 @@
 #
 # Its defaults stay clear of a real Agregado on the same host (8080, 5432)
 # and of a `make dev-safe` beside it: E2E_HTTP_PORT (default 18080),
-# E2E_DB_PORT (default 15432), E2E_PROJECT (default agregado-e2e). It refuses
+# E2E_DB_PORT (default 15432), E2E_KARAKEEP_PORT (default 18090, the fake
+# Karakeep), E2E_PROJECT (default agregado-e2e). It refuses
 # a port that is already taken rather than test, or seed, whatever holds it.
 # Extra arguments go to `playwright test`, e.g. `make e2e ARGS=--headed`.
 set -euo pipefail
@@ -16,11 +17,12 @@ cd "$(dirname "$0")/.."
 
 http_port="${E2E_HTTP_PORT:-18080}"
 db_port="${E2E_DB_PORT:-15432}"
+karakeep_port="${E2E_KARAKEEP_PORT:-18090}"
 project="${E2E_PROJECT:-agregado-e2e}"
 
 # shellcheck source=lib/ports.sh
 . scripts/lib/ports.sh
-refuse_production_ports e2e "E2E_HTTP_PORT / E2E_DB_PORT" "$http_port" "$db_port"
+refuse_production_ports e2e "E2E_HTTP_PORT / E2E_DB_PORT / E2E_KARAKEEP_PORT" "$http_port" "$db_port" "$karakeep_port"
 if [ "$project" = agregado ] || [ "$project" = agregado-dev-safe ]; then
 	echo "e2e: refusing compose project $project; E2E_PROJECT must be a throwaway one" >&2
 	exit 1
@@ -31,14 +33,14 @@ compose=(docker compose -f docker-compose.dev.yml -p "$project")
 # throwaway, so clear it before checking that the ports are free.
 "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
 
-refuse_taken_ports e2e "E2E_HTTP_PORT / E2E_DB_PORT" "$http_port" "$db_port"
+refuse_taken_ports e2e "E2E_HTTP_PORT / E2E_DB_PORT / E2E_KARAKEEP_PORT" "$http_port" "$db_port" "$karakeep_port"
 
 # Install the pinned Playwright, and its Chromium only when it is missing.
 [ -d e2e/node_modules ] || (cd e2e && npm ci --no-audit --no-fund)
 (cd e2e && npx playwright install chromium --only-shell >/dev/null)
 
 log="$(mktemp "${TMPDIR:-/tmp}/agregado-e2e.XXXXXX")"
-DEV_SAFE_HTTP_PORT="$http_port" DEV_SAFE_DB_PORT="$db_port" DEV_SAFE_PROJECT="$project" \
+DEV_SAFE_HTTP_PORT="$http_port" DEV_SAFE_DB_PORT="$db_port" DEV_SAFE_PROJECT="$project" DEV_SAFE_KARAKEEP_PORT="$karakeep_port" \
 	scripts/dev-safe.sh >"$log" 2>&1 &
 stack=$!
 cleanup() {
@@ -75,7 +77,7 @@ secret="$(sed -n 's/^ENRICHMENT_SECRET=//p' dev-safe.env)"
 
 echo "e2e: running Playwright against http://localhost:$http_port"
 status=0
-(cd e2e && E2E_BASE_URL="http://localhost:$http_port" E2E_DIGEST_PREVIEW="$preview" E2E_ENRICHMENT_SECRET="$secret" \
+(cd e2e && E2E_BASE_URL="http://localhost:$http_port" E2E_DIGEST_PREVIEW="$preview" E2E_ENRICHMENT_SECRET="$secret" E2E_KARAKEEP_URL="http://127.0.0.1:$karakeep_port" \
 	npx playwright test --trace off "$@") || status=$?
 rm -f "$preview"
 exit "$status"

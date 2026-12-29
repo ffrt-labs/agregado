@@ -39,7 +39,9 @@ next to D1 and R2, or the homelab, next to Miniflux and n8n.
    `cmd/bridge-admin`**, with its own container in `docker-compose.yml`,
    built and started by the existing deploy pipeline. It renders HTML on the
    server (`html/template`) and uses no JavaScript beyond small conveniences
-   (alias suggestion, copy button).
+   (alias suggestion, copy button) and, since 2026-12-29, the script that
+   reports errors in its pages to its own `POST /evidence` (ADR-0008's
+   amendment of that date).
 2. **It runs on the homelab and is served at `newsletters.felipefreitas.dev`
    by the homelab-edge Caddy.** The route admits only `remote_ip
    100.64.0.0/10` (the tailnet range). This is the first homelab-edge route

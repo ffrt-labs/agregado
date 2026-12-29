@@ -22,7 +22,15 @@
     "preferences.regenerate_failed": "The nightly rewrite of the preference profile failed",
     "preferences.save_failed": "The preference profile could not be stored",
     "pwa.load_failed": "A page of the reading app could not read what it shows",
-    "pwa.save_failed": "The reading app could not store a vote or a setting"
+    "pwa.save_failed": "The reading app could not store a vote or a setting",
+    "web.dom_exception": "The browser refused something a page or the service worker asked of it",
+    "web.error": "A page or the service worker threw an error nobody caught",
+    "web.other": "Something else went wrong in a page or the service worker, perhaps in a browser extension",
+    "web.range_error": "A script used a value outside its allowed range",
+    "web.reference_error": "A script used a name that does not exist",
+    "web.syntax_error": "A script, or text it read as JSON, could not be parsed",
+    "web.type_error": "A script used a value of the wrong type, such as a missing element",
+    "web.uri_error": "A script could not encode or decode an address"
   },
   "ops": {
     "article.enrich": "Enrich an Article, or read a Roundup or Listings issue",

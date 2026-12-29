@@ -17,6 +17,7 @@ import (
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/evidence"
+	"github.com/felipeafreitas/agregado/internal/weberrors"
 )
 
 //go:embed templates/*.html
@@ -25,8 +26,9 @@ var templateFS embed.FS
 // templateFuncs are the email's formatting helpers, so an item reads the same
 // in the PWA as in the Digest it came from.
 var templateFuncs = template.FuncMap{
-	"dots": digestartifact.ScoreDots,
-	"pad2": func(n int) string { return fmt.Sprintf("%02d", n) },
+	"reporter": weberrors.Tag,
+	"dots":     digestartifact.ScoreDots,
+	"pad2":     func(n int) string { return fmt.Sprintf("%02d", n) },
 	// voteOn is the data of the "votes" template: where it posts, and the
 	// current Vote.
 	"voteOn": func(action, vote string) voteForm { return voteForm{Action: action, Vote: vote} },

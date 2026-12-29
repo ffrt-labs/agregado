@@ -199,6 +199,7 @@ func TestOperatorToolExemptionStaysNarrow(t *testing.T) {
 var errorsAllowed = map[string]bool{
 	"internal/evidence/evidence.go":                  true,
 	"internal/evidence/panic.go":                     true,
+	"internal/evidence/web.go":                       true,
 	"internal/evidence/evidencetest/evidencetest.go": true,
 	"internal/logging/logging.go":                    true, // reads LOG_LEVEL
 	"cmd/seed/main.go":                               true, // run by hand; no collector reads it

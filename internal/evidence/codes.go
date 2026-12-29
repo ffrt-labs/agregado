@@ -56,6 +56,16 @@ var (
 	PWASaveFailed           = newCode("pwa.save_failed")
 	NewslettersLoadFailed   = newCode("newsletters.load_failed")
 	NewslettersChangeFailed = newCode("newsletters.change_failed")
+
+	// Errors in a browser. The format fixes these; only Web writes them.
+	WebError          = newCode("web.error")
+	WebTypeError      = newCode("web.type_error")
+	WebRangeError     = newCode("web.range_error")
+	WebReferenceError = newCode("web.reference_error")
+	WebSyntaxError    = newCode("web.syntax_error")
+	WebURIError       = newCode("web.uri_error")
+	WebDOMException   = newCode("web.dom_exception")
+	WebOther          = newCode("web.other")
 )
 
 var (

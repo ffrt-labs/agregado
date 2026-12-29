@@ -159,6 +159,8 @@ jobs:
           if ! docker compose --profile prod up -d --force-recreate --wait --wait-timeout 120 agregado bridge-admin; then
             echo "::error::Service did not become healthy within 120s."
             docker compose --profile prod ps
-            docker compose --profile prod logs --tail 50 agregado bridge-admin
+            # Not the apps' logs: this repo is public, and so is this log. They can
+            # hold URLs, article titles and provider responses.
+            echo "Read the logs on the server: docker compose --profile prod logs --tail 50 agregado bridge-admin"
             exit 1
           fi

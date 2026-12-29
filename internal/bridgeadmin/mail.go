@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/resend"
 	"github.com/go-chi/chi/v5"
 )
@@ -75,7 +76,7 @@ func (a *App) mailTo(ctx context.Context, address string) ([]receivedMail, strin
 	emails, err := a.mail.ReceivedEmails(ctx, address)
 	if err != nil {
 		slog.Warn("resend mail unavailable", "component", "bridge-admin", "err", err)
-		return nil, err.Error()
+		return nil, seeLog
 	}
 	var out []receivedMail
 	for _, e := range emails {
@@ -87,7 +88,8 @@ func (a *App) mailTo(ctx context.Context, address string) ([]receivedMail, strin
 			m.Opened = true
 			full, err := a.mail.ReceivedEmail(ctx, e.ID)
 			if err != nil {
-				m.LinkError = err.Error()
+				slog.Warn("resend mail could not be opened", "component", "bridge-admin", "err", err)
+				m.LinkError = seeLog
 			} else {
 				m.Links = ExtractLinks(full.HTML, full.Text)
 			}
@@ -107,7 +109,7 @@ func (a *App) unclaimed(ctx context.Context, sources []Source) ([]unclaimedAlias
 	emails, err := a.mail.ReceivedEmails(ctx)
 	if err != nil {
 		slog.Warn("resend mail unavailable", "component", "bridge-admin", "err", err)
-		return nil, err.Error()
+		return nil, seeLog
 	}
 	known := make(map[string]bool, len(sources))
 	for _, s := range sources {
@@ -151,7 +153,7 @@ func (a *App) activate(w http.ResponseWriter, r *http.Request) {
 	}
 	ok, err := a.store.Activate(r.Context(), alias)
 	if err != nil {
-		a.fail(w, "Could not activate the Source in D1", err)
+		a.fail(w, r, evidence.NewslettersChangeFailed, "Could not activate the Source in D1", err)
 		return
 	}
 	if !ok {

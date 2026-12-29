@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/miniflux"
 	"github.com/go-chi/chi/v5"
 )
@@ -30,7 +31,7 @@ type editPage struct {
 func (a *App) feedFor(ctx context.Context, alias string) (feed miniflux.Feed, ok bool, err error) {
 	feeds, err := a.miniflux.Feeds(ctx)
 	if err != nil {
-		return miniflux.Feed{}, false, fmt.Errorf("could not read the Miniflux feeds: %w", err)
+		return miniflux.Feed{}, false, failedStep("could not read the Miniflux feeds", err, "")
 	}
 	if matched := feedsOf(feeds, alias); len(matched) > 0 {
 		return matched[0], true, nil
@@ -58,6 +59,7 @@ func (a *App) editSource(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) renderEdit(w http.ResponseWriter, status int, page editPage) {
+	evidence.Helper()
 	page.Address = a.address(page.Alias)
 	a.render(w, status, "edit.html", page)
 }
@@ -74,7 +76,7 @@ func (a *App) renameSource(w http.ResponseWriter, r *http.Request) {
 	}
 	hadFeed, err := a.rename(ctx, source, strings.TrimSpace(r.PostFormValue("display_name")))
 	if err != nil {
-		a.renderEdit(w, failureStatus(err, "rename", source.Alias), editPage{Source: source, Error: err.Error()})
+		a.renderEdit(w, failureStatus(ctx, err, "rename", source.Alias), editPage{Source: source, Error: shown(err)})
 		return
 	}
 	slog.Info("newsletter source renamed", "component", "bridge-admin", "alias", source.Alias, "miniflux_feed", hadFeed)
@@ -98,10 +100,10 @@ func (a *App) rename(ctx context.Context, source Source, name string) (hadFeed b
 	}
 	feed, hadFeed, err := a.feedFor(ctx, source.Alias)
 	if err != nil {
-		return false, fmt.Errorf("%w. Nothing was renamed", err)
+		return false, withNote(err, "Nothing was renamed")
 	}
 	if err := a.store.RenameSource(ctx, source.Alias, name); err != nil {
-		return false, fmt.Errorf("could not rename the Source in D1: %w. Nothing was renamed", err)
+		return false, failedStep("could not rename the Source in D1", err, "Nothing was renamed")
 	}
 	if !hadFeed {
 		return false, nil
@@ -114,9 +116,10 @@ func (a *App) rename(ctx context.Context, source Source, name string) (hadFeed b
 	rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
 	defer cancel()
 	if err := a.store.RenameSource(rollbackCtx, source.Alias, source.DisplayName); err != nil {
-		return true, fmt.Errorf("Miniflux could not retitle the feed (%v), and putting the old name back in D1 failed too (%v); D1 says %q, Miniflux %q. Rename again to line them up", updateErr, err, name, feed.Title)
+		return true, failedStep("Miniflux could not retitle the feed, and putting the old name back in D1 failed too", fmt.Errorf("%w; %w", updateErr, err),
+			fmt.Sprintf("D1 says %q, Miniflux %q. Rename again to line them up", name, feed.Title))
 	}
-	return true, fmt.Errorf("Miniflux could not retitle the feed: %v. Nothing was renamed", updateErr)
+	return true, failedStep("Miniflux could not retitle the feed", updateErr, "Nothing was renamed")
 }
 
 func (a *App) reconnectSource(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +130,7 @@ func (a *App) reconnectSource(w http.ResponseWriter, r *http.Request) {
 	}
 	resubscribed, err := a.reconnect(ctx, source.Alias)
 	if err != nil {
-		a.renderEdit(w, failureStatus(err, "reconnect", source.Alias), editPage{Source: source, Error: err.Error()})
+		a.renderEdit(w, failureStatus(ctx, err, "reconnect", source.Alias), editPage{Source: source, Error: shown(err)})
 		return
 	}
 	slog.Info("newsletter source reconnected", "component", "bridge-admin", "alias", source.Alias, "resubscribed", resubscribed)
@@ -153,34 +156,34 @@ func (a *App) reconnect(ctx context.Context, alias string) (resubscribed bool, e
 	const untouched = "The old password still works"
 	feed, hasFeed, err := a.feedFor(ctx, alias)
 	if err != nil {
-		return false, fmt.Errorf("%w. %s", err, untouched)
+		return false, withNote(err, untouched)
 	}
 	var category int64
 	if !hasFeed {
 		if category, err = a.resolveCategory(ctx, ""); err != nil {
-			return false, fmt.Errorf("%w. %s", err, untouched)
+			return false, withNote(err, untouched)
 		}
 	}
 	secret, err := a.newSecret()
 	if err != nil {
-		return false, fmt.Errorf("could not generate a feed password: %w. %s", err, untouched)
+		return false, failedStep("could not generate a feed password", err, untouched)
 	}
 	if err := a.store.SetSecretHash(ctx, alias, HashSecret(secret)); err != nil {
-		return false, fmt.Errorf("could not save the new password hash in D1: %w. %s", err, untouched)
+		return false, failedStep("could not save the new password hash in D1", err, untouched)
 	}
 
 	const retry = "D1 already has the new password, so the feed fails until it gets it: Reconnect again"
 	if !hasFeed {
 		if err := a.subscribe(ctx, alias, category, secret); err != nil {
-			return true, fmt.Errorf("Miniflux could not subscribe: %v. %s", err, retry)
+			return true, failedStep("Miniflux could not subscribe", err, retry)
 		}
 		return true, nil
 	}
 	if err := a.miniflux.UpdateFeed(ctx, feed.ID, miniflux.FeedUpdate{Username: alias, Password: secret}); err != nil {
-		return false, fmt.Errorf("Miniflux could not take the new password: %v. %s", err, retry)
+		return false, failedStep("Miniflux could not take the new password", err, retry)
 	}
 	if err := a.miniflux.RefreshFeed(ctx, feed.ID); err != nil {
-		return false, fmt.Errorf("Miniflux has the new password, but fetching the feed with it failed: %v", err)
+		return false, failedStep("Miniflux has the new password, but fetching the feed with it failed", err, "")
 	}
 	return false, nil
 }

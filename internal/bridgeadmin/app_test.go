@@ -196,7 +196,7 @@ func TestList_StillRendersWhenMinifluxIsDown(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "TLDR", "Miniflux is unreachable", "connection refused", "Fetch unknown")
+	mustContain(t, rec.Body.String(), "TLDR", "Miniflux is unreachable", seeLog, "Fetch unknown")
 }
 
 func TestAddForm_DefaultsToTheNewslettersCategory(t *testing.T) {
@@ -345,7 +345,7 @@ func TestAdd_RollsTheSourceBackWhenMinifluxCannotSubscribe(t *testing.T) {
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "Miniflux could not subscribe", "unauthorized", "Nothing was saved")
+	mustContain(t, rec.Body.String(), "Miniflux could not subscribe: "+seeLog+". Nothing was saved")
 	if len(store.sources) != 0 || len(store.removed) != 1 || store.removed[0] != "syntax" {
 		t.Errorf("after the failed subscription D1 holds %+v (removed %v); want the Pending row rolled back", store.sources, store.removed)
 	}
@@ -360,7 +360,7 @@ func TestAdd_DoesNotSubscribeWhenTheD1InsertFails(t *testing.T) {
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "UNIQUE constraint failed")
+	mustContain(t, rec.Body.String(), "could not save the Source in D1: "+seeLog)
 	if len(mf.subscribed) != 0 {
 		t.Errorf("subscribed %+v without a D1 row behind it", mf.subscribed)
 	}

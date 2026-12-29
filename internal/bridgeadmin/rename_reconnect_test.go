@@ -166,7 +166,7 @@ func TestRename_PutsTheOldNameBackInD1WhenMinifluxRefuses(t *testing.T) {
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "boom", "Nothing was renamed")
+	mustContain(t, rec.Body.String(), "Miniflux could not retitle the feed: "+seeLog+". Nothing was renamed")
 	if store.sources[0].DisplayName != "Lenny" || mf.feeds[1].Title != "Lenny" {
 		t.Errorf("D1 %q, Miniflux %q: want both still Lenny", store.sources[0].DisplayName, mf.feeds[1].Title)
 	}
@@ -181,7 +181,7 @@ func TestRename_LeavesMinifluxAloneWhenD1Fails(t *testing.T) {
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "d1: 503")
+	mustContain(t, rec.Body.String(), "could not rename the Source in D1: "+seeLog+". Nothing was renamed")
 	if len(mf.updates) != 0 || store.sources[0].DisplayName != "Lenny" {
 		t.Errorf("updates %+v, D1 %q", mf.updates, store.sources[0].DisplayName)
 	}
@@ -310,7 +310,7 @@ func TestReconnect_WritesNothingWhenMinifluxIsUnreachable(t *testing.T) {
 	if rec.Code != http.StatusBadGateway || store.hashes["lenny"] != "old-hash" {
 		t.Fatalf("status %d, hash %q: want 502 and the old password kept", rec.Code, store.hashes["lenny"])
 	}
-	mustContain(t, rec.Body.String(), "connection refused", "The old password still works")
+	mustContain(t, rec.Body.String(), "could not read the Miniflux feeds: "+seeLog+". The old password still works")
 }
 
 func TestReconnect_LeavesMinifluxAloneWhenD1Fails(t *testing.T) {
@@ -322,7 +322,7 @@ func TestReconnect_LeavesMinifluxAloneWhenD1Fails(t *testing.T) {
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "d1: 503", "The old password still works")
+	mustContain(t, rec.Body.String(), "could not save the new password hash in D1: "+seeLog+". The old password still works")
 	if len(mf.updates) != 0 || len(mf.subscribed) != 0 {
 		t.Errorf("updates %+v, subscribed %+v", mf.updates, mf.subscribed)
 	}
@@ -337,7 +337,7 @@ func TestReconnect_SaysToRetryWhenMinifluxMissesTheNewPassword(t *testing.T) {
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "boom", "Reconnect again")
+	mustContain(t, rec.Body.String(), seeLog, "Reconnect again")
 }
 
 func TestReconnect_ReportsAFeedThatStillFailsAfterTheNewPassword(t *testing.T) {
@@ -349,7 +349,7 @@ func TestReconnect_ReportsAFeedThatStillFailsAfterTheNewPassword(t *testing.T) {
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "Miniflux has the new password", "401 Unauthorized")
+	mustContain(t, rec.Body.String(), "Miniflux has the new password, but fetching the feed with it failed: "+seeLog)
 	if store.hashes["lenny"] != HashSecret(mf.updates[0].Password) {
 		t.Error("D1 and Miniflux disagree on the password")
 	}

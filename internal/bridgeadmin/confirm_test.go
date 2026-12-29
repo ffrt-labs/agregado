@@ -121,7 +121,7 @@ func TestConfirm_ResendDownStillLetsTheOwnerActivate(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "Could not read mail from Resend: resend: 401 restricted_api_key", `action="/sources/tldr/activate"`)
+	mustContain(t, rec.Body.String(), "Could not read mail from Resend: "+seeLog, `action="/sources/tldr/activate"`)
 }
 
 func TestConfirm_UnknownAliasIs404(t *testing.T) {
@@ -202,7 +202,7 @@ func TestList_ResendDownLeavesTheSourcesListed(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "TLDR", "Resend is unreachable, so unclaimed mail is unknown: resend: timeout")
+	mustContain(t, rec.Body.String(), "TLDR", "Resend is unreachable, so unclaimed mail is unknown: "+seeLog)
 }
 
 func TestD1Store_ActivateOnlyTurnsPendingRowsActive(t *testing.T) {

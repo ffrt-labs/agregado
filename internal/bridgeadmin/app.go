@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/miniflux"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -71,7 +72,7 @@ func New(store SourceStore, mf Miniflux, mail ReceivedMail, objects ObjectStore,
 
 func (a *App) Routes() http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.Recoverer)
+	r.Use(middleware.RequestID, evidence.Recover)
 	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"status":"ok"}`))
@@ -142,12 +143,12 @@ func (a *App) list(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	sources, err := a.store.Sources(ctx)
 	if err != nil {
-		a.fail(w, "Could not read the Newsletter Sources from D1", err)
+		a.fail(w, r, evidence.NewslettersLoadFailed, "Could not read the Newsletter Sources from D1", err)
 		return
 	}
 	stats, err := a.store.IssueStats(ctx, a.now().Add(-statsWindow))
 	if err != nil {
-		a.fail(w, "Could not read issue stats from D1", err)
+		a.fail(w, r, evidence.NewslettersLoadFailed, "Could not read issue stats from D1", err)
 		return
 	}
 
@@ -155,7 +156,7 @@ func (a *App) list(w http.ResponseWriter, r *http.Request) {
 	feeds, feedsErr := a.miniflux.Feeds(ctx)
 	if feedsErr != nil {
 		slog.Warn("miniflux feeds unavailable", "component", "bridge-admin", "err", feedsErr)
-		page.MinifluxError = feedsErr.Error()
+		page.MinifluxError = seeLog
 	}
 	for _, s := range sources {
 		row := sourceRow{Source: s, Address: a.address(s.Alias)}
@@ -214,10 +215,14 @@ func (a *App) newSource(w http.ResponseWriter, r *http.Request) {
 // renderForm fills in the category picker and renders the Add form. selected
 // is the category id the owner picked; empty means the default.
 func (a *App) renderForm(w http.ResponseWriter, ctx context.Context, status int, page addPage, selected string) {
+	evidence.Helper()
 	page.Domain = a.cfg.ReceivingDomain
 	categories, err := a.miniflux.Categories(ctx)
-	if err != nil && page.Error == "" {
-		page.Error = "Miniflux is unreachable, so no category can be picked: " + err.Error()
+	if err != nil {
+		slog.Warn("miniflux categories unavailable", "component", "bridge-admin", "err", err)
+		if page.Error == "" {
+			page.Error = "Miniflux is unreachable, so no category can be picked: " + seeLog
+		}
 	}
 	defaultID := ""
 	if c, ok := findCategory(categories, DefaultCategory); ok {
@@ -245,23 +250,6 @@ func findCategory(categories []miniflux.Category, title string) (miniflux.Catego
 	return miniflux.Category{}, false
 }
 
-// errInput is a problem with what the owner typed: 422 and the form again.
-type errInput struct{ msg string }
-
-func (e errInput) Error() string { return e.msg }
-
-// failureStatus is the status a failed action answers with: 422 for what the
-// owner typed (errInput), else 502, since every other failure is one of the
-// app's systems. Those are logged; input mistakes are not.
-func failureStatus(err error, action, alias string) int {
-	var input errInput
-	if errors.As(err, &input) {
-		return http.StatusUnprocessableEntity
-	}
-	slog.Error(action+" newsletter source failed", "component", "bridge-admin", "alias", alias, "err", err)
-	return http.StatusBadGateway
-}
-
 func (a *App) addSource(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
@@ -275,8 +263,8 @@ func (a *App) addSource(w http.ResponseWriter, r *http.Request) {
 
 	source, err := a.add(r.Context(), page.DisplayName, page.Alias, selected)
 	if err != nil {
-		status := failureStatus(err, "add", page.Alias)
-		page.Error = err.Error()
+		status := failureStatus(r.Context(), err, "add", page.Alias)
+		page.Error = shown(err)
 		a.renderForm(w, r.Context(), status, page, selected)
 		return
 	}
@@ -303,7 +291,7 @@ func (a *App) add(ctx context.Context, displayName, alias, categoryID string) (S
 	}
 	taken, err := a.store.SourceExists(ctx, alias)
 	if err != nil {
-		return Source{}, fmt.Errorf("could not check the alias in D1: %w", err)
+		return Source{}, failedStep("could not check the alias in D1", err, "")
 	}
 	if taken {
 		return Source{}, errInput{alias + " is already a Newsletter Source. Pick another alias."}
@@ -316,11 +304,11 @@ func (a *App) add(ctx context.Context, displayName, alias, categoryID string) (S
 
 	secret, err := a.newSecret()
 	if err != nil {
-		return Source{}, fmt.Errorf("could not generate a feed password: %w", err)
+		return Source{}, failedStep("could not generate a feed password", err, "")
 	}
 	source := Source{Alias: alias, DisplayName: displayName, Status: StatusPending}
 	if err := a.store.InsertPending(ctx, source, HashSecret(secret)); err != nil {
-		return Source{}, fmt.Errorf("could not save the Source in D1: %w", err)
+		return Source{}, failedStep("could not save the Source in D1", err, "")
 	}
 
 	subErr := a.subscribe(ctx, alias, category, secret)
@@ -331,9 +319,10 @@ func (a *App) add(ctx context.Context, displayName, alias, categoryID string) (S
 	rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
 	defer cancel()
 	if err := a.store.RemovePending(rollbackCtx, alias); err != nil {
-		return Source{}, fmt.Errorf("Miniflux could not subscribe (%v), and removing the Pending Source from D1 failed too (%v); remove %s by hand before retrying", subErr, err, alias)
+		return Source{}, failedStep("Miniflux could not subscribe, and removing the Pending Source from D1 failed too",
+			fmt.Errorf("%w; %w", subErr, err), "Remove "+alias+" by hand before retrying")
 	}
-	return Source{}, fmt.Errorf("Miniflux could not subscribe: %v. Nothing was saved", subErr)
+	return Source{}, failedStep("Miniflux could not subscribe", subErr, "Nothing was saved")
 }
 
 // rollbackTimeout bounds undoing a half-done write (Add's Pending row,
@@ -365,14 +354,14 @@ func (a *App) resolveCategory(ctx context.Context, picked string) (int64, error)
 	}
 	categories, err := a.miniflux.Categories(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("could not read Miniflux categories: %w", err)
+		return 0, failedStep("could not read Miniflux categories", err, "")
 	}
 	if c, ok := findCategory(categories, DefaultCategory); ok {
 		return c.ID, nil
 	}
 	created, err := a.miniflux.CreateCategory(ctx, DefaultCategory)
 	if err != nil {
-		return 0, fmt.Errorf("could not create the %s category in Miniflux: %w", DefaultCategory, err)
+		return 0, failedStep("could not create the "+DefaultCategory+" category in Miniflux", err, "")
 	}
 	return created.ID, nil
 }
@@ -414,7 +403,7 @@ func (a *App) pathSource(w http.ResponseWriter, r *http.Request) (source Source,
 	}
 	source, ok, err := a.findSource(r.Context(), alias)
 	if err != nil {
-		a.fail(w, "Could not read the Newsletter Sources from D1", err)
+		a.fail(w, r, evidence.NewslettersLoadFailed, "Could not read the Newsletter Sources from D1", err)
 		return Source{}, false
 	}
 	if !ok {
@@ -424,6 +413,7 @@ func (a *App) pathSource(w http.ResponseWriter, r *http.Request) (source Source,
 }
 
 func (a *App) notFound(w http.ResponseWriter, alias string) {
+	evidence.Helper()
 	a.render(w, http.StatusNotFound, "error.html", errorPage{Message: "Not found", Detail: errNoSource.Error() + " " + strconv.Quote(alias)})
 }
 
@@ -432,15 +422,20 @@ type errorPage struct {
 	Detail  string
 }
 
-func (a *App) fail(w http.ResponseWriter, message string, err error) {
-	slog.Error(message, "component", "bridge-admin", "err", err)
-	a.render(w, http.StatusBadGateway, "error.html", errorPage{Message: message, Detail: err.Error()})
+// fail records that the calling handler could not go on and answers with the
+// error page.
+func (a *App) fail(w http.ResponseWriter, r *http.Request, code evidence.Code, message string, err error) {
+	evidence.Helper()
+	evidence.Error(r.Context(), evidence.Failure{Code: code, Msg: message, Err: err}, "component", "bridge-admin")
+	a.render(w, http.StatusBadGateway, "error.html", errorPage{Message: message, Detail: seeLog})
 }
 
 func (a *App) render(w http.ResponseWriter, status int, name string, data any) {
+	evidence.Helper()
 	var buf strings.Builder
 	if err := templates.ExecuteTemplate(&buf, name, data); err != nil {
-		slog.Error("render failed", "component", "bridge-admin", "template", name, "err", err)
+		evidence.Error(context.Background(), evidence.Failure{Code: evidence.PageRenderFailed, Cause: evidence.Own, Msg: "render failed", Err: err},
+			"component", "bridge-admin", "template", name)
 		http.Error(w, "render failed", http.StatusInternalServerError)
 		return
 	}

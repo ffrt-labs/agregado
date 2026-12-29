@@ -147,8 +147,9 @@ func TestKarakeepBeingDownIsUnavailable(t *testing.T) {
 	defer close(release)
 
 	clients := map[string]*Client{
-		"refuses the connection": New(stopped.URL, "k", 0),
-		"never answers":          New(hanging.URL, "k", 20*time.Millisecond),
+		"refuses the connection":  New(stopped.URL, "k", 0),
+		"has a malformed address": New("http://kara keep:3000", "k", 0),
+		"never answers":           New(hanging.URL, "k", 20*time.Millisecond),
 		"is broken": serve(t, func(w http.ResponseWriter, _ *http.Request) {
 			http.Error(w, "bad gateway", http.StatusBadGateway)
 		}),

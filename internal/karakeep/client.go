@@ -110,9 +110,6 @@ func (b bookmark) title() string {
 }
 
 // Ping proves the address and API key are good before anything is written.
-// Without it, a misconfigured client answers every existence check with 404 —
-// "not bookmarked" — and a rerun would duplicate the whole Pile rather than
-// skip it. Cheap insurance against the one failure mode that is silent.
 func (c *Client) Ping(ctx context.Context) error {
 	response, err := c.do(ctx, http.MethodGet, "/api/v1/users/me", nil)
 	if err != nil {
@@ -213,7 +210,7 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader) (*
 	}
 	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %s %s: %w", ErrUnavailable, method, path, err)
 	}
 	request.Header.Set("Authorization", "Bearer "+c.apiKey)
 	request.Header.Set("Accept", "application/json")

@@ -41,8 +41,8 @@ rest. Terms are in `CONTEXT.md`.
   Digest showed. The owner saves fewer than 10 links a week (#307), too few to
   fill a set alone.
   *Clarified 2026-12-29 (#315):* an Article offered as a Discovery is left out of
-  later Digests too. In a Story it is dropped with its Source, so that Story's
-  Coverage can be lower; no other Digest pick changes.
+  later Digests too. The exception is a Story: it keeps every Article and its
+  Coverage, so an offered Article can still appear inside a later Story.
 - **Todoist is the only way in.** n8n moves links from the Todoist Inbox into
   Karakeep. This replaces the Telegram route planned in #87.
 - **One evening notification** opens the set. It is silent when nothing is
@@ -50,6 +50,12 @@ rest. Terms are in `CONTEXT.md`.
 - **Bookmarks are matched to Goals, never given a Score.** A Goal is what the
   owner is working on; PREFERENCES.md is taste. Saves, skips and Takeaways do
   not teach the profile.
+  *Clarified 2026-12-29 (review of #317):* links saved before the Evening Set
+  began start Expired, and the Goals active at that moment can bring them back as
+  a later Goal can: once each, one a set. There are hundreds, so matching goes on
+  all day, a few calls with each of n8n's polls and 40 a day at most; old links
+  get 35 of those, so all of them take about three weeks. Bookmarks that can be
+  offered anyway are matched first.
 - **The code stays apart from the Digest's**, so the section can move to another
   app later.
 

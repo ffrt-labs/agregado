@@ -55,12 +55,12 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET /api/private/preferences/signals` | n8n | `X-Enrichment-Secret` |
 | `GET`/`PUT /api/private/preferences`, `POST /api/private/preferences/regenerate` | n8n | `X-Enrichment-Secret` |
 | `GET /api/private/goals` | none yet | `X-Enrichment-Secret` |
-| `POST /api/private/evening/notification`, `POST /api/private/evening/notification/{evening}/sent` | n8n, every 5 minutes | `X-Enrichment-Secret`; the first says yes once an evening at most, the second records that it went out |
+| `POST /api/private/evening/notification`, `POST /api/private/evening/notification/{evening}/sent` | n8n, every 5 minutes | `X-Enrichment-Secret`; the first says yes once an evening at most, and each time has up to three Bookmarks matched to the Goals in the background; the second records that it went out |
 | `GET /` | PWA | the current Edition (the newest Digest) |
 | `GET /editions`, `GET /e/{date}` | PWA | past Editions by date, each rendered from its stored selection like today's |
 | `GET /search?q=` | PWA | search past Editions' Stories and Articles (never Bookmarks); records no Open |
 | `GET /coming-up` | PWA | the Happenings still ahead, live: by day, then runs still going, then date unclear; each links to its own page and records no Open |
-| `GET /evening` | PWA | tonight's Evening Set, one item at a time (ADR-0019), Bookmarks first and then at most two Discoveries: built on the first visit from 17:00 Berlin, or from the notification's time if that is earlier, then frozen until 04:00; reads offline after one visit; records no Open |
+| `GET /evening` | PWA | tonight's Evening Set, one item at a time (ADR-0019), Bookmarks first and then at most two Discoveries: built on the first visit from 17:00 Berlin, or from the notification's time if that is on and earlier, then frozen until 04:00; reads offline after one visit; records no Open |
 | `POST /evening/{date}/{position}/{done\|skip\|open}` | PWA | what was done with an item of that evening's set; safe to repeat, and kept in the browser to send later when offline. Done archives the Bookmark in Karakeep |
 | `GET`/`POST /evening/{date}/{position}/takeaway` | PWA | the Takeaway of a finished Bookmark that matched a Goal: the question on its own page, for a reader without script, and the answer; safe to repeat and kept offline like the actions |
 | `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
@@ -280,8 +280,12 @@ and Editions do not use it.
 
 A Bookmark is matched to the active Goals with one short `goal_match` call,
 stored until the Goals change, at most 40 a UTC day (`MaxMatchCallsPerDay` in
-`internal/eveningset`): some 3% of Workers AI's free allowance. The usage is in
-the `ai: usage` log lines with `operation=goal_match`. Discoveries (#315) add no
+`internal/eveningset`): some 3% of Workers AI's free allowance. The calls are made
+with n8n's polls for the evening notification, three at most each, whether or not
+the notification is on. Without that workflow only the few links that a set
+could offer are matched, when it is built, and links from before the first set do
+not come back. Those are matched last, 35 a day, so 700 take about three weeks. The
+usage is in the `ai: usage` log lines with `operation=goal_match`. Discoveries (#315) add no
 call per Article: building a set embeds each active Goal, a few hundredths of a
 neuron.
 

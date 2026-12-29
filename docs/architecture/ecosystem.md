@@ -2,7 +2,7 @@
 
 **Status:** Target architecture, with transition and roadmap context
 
-**Last reviewed:** 2026-09-24
+**Last reviewed:** 2026-12-29
 
 ## Purpose
 
@@ -30,11 +30,11 @@ flowchart LR
     PWA[Agregado PWA Settings] -->|edit or restore PREFERENCES.md| AGG
     AGG --> PREF[(preference_profiles in Postgres)]
     N8N -->|nightly regenerate call| AGG
-    N8N -->|ask if the evening notification is due| AGG
+    N8N -->|ask if the evening notification is due, which also matches a few Bookmarks| AGG
     N8N -->|send it| PHONE[Notification channel on the phone]
 
-    TELEGRAM[Telegram URL] --> N8N
-    N8N --> KEEP[Karakeep]
+    TODOIST[Links in the Todoist Inbox] -->|hourly| N8N
+    N8N -->|save| KEEP[Karakeep]
     BROWSER[Browser or Karakeep clients] --> KEEP
     AGG -->|read and archive Bookmarks| KEEP
     KEEP --> BACKUP[(Nightly off-box dump)]
@@ -42,8 +42,8 @@ flowchart LR
 
 By [ADR-0019](../adr/0019-saved-links-come-back-in-an-evening-set.md), Agregado reads
 Bookmarks from Karakeep for the Evening Set and archives the ones read (optional
-configuration, `internal/karakeep`, `internal/eveningset`), and n8n saves links from the Todoist Inbox instead
-of Telegram. Bookmarks still never teach the preference profile.
+configuration, `internal/karakeep`, `internal/eveningset`), and n8n saves links from the Todoist Inbox. The
+Telegram capture planned in #87 is not built. Bookmarks still never teach the preference profile.
 
 ## System boundaries and authorities
 
@@ -51,7 +51,7 @@ of Telegram. Bookmarks still never teach the preference profile.
 |---|---|---|---|
 | Miniflux | Sources and the Reader copy of Article content | Poll, parse, deduplicate, retain and prune Articles | Scoring, daily reading UI, preference learning |
 | Bridge | Newsletter conversion and email-only permalink content | Resend receives; n8n verifies, extracts, captures assets and writes; D1/R2 store; Worker serves Atom and permanent UUID permalinks | Enrichment, scoring, Bookmarks |
-| n8n | Orchestration state | Event routing, reconciliation, retries, schedules, the nightly preference-regeneration call, email delivery, failure notification, Telegram capture | Article content authority, Score policy |
+| n8n | Orchestration state | Event routing, reconciliation, retries, schedules, the nightly preference-regeneration call, email delivery, failure notification, link capture from Todoist | Article content authority, Score policy |
 | Agregado | Article Enrichment and Reader behavioral history | Fetch/extract, summarize, tag, Score, Article Index, Open/vote evidence, every accepted `PREFERENCES.md` version (the only copy, edited in the PWA, ADR-0015), immutable Digest artifacts | Sources, Article bodies, Bookmarks, SMTP scheduling |
 | Karakeep | Bookmarks and the Pile | Immutable readable archive, read/unread lifecycle, capture clients | Reader Enrichment, Reader feedback, profile learning in v1 |
 | SMTP/email provider | Digest transport | Deliver exactly the artifact supplied by n8n | Selection or rendering policy |
@@ -66,7 +66,7 @@ flowchart TB
         RSS[RSS publishers]
         RESEND[Resend inbound email]
         SMTP[SMTP or email provider]
-        TG[Telegram]
+        TODO[Todoist]
     end
 
     subgraph Cloudflare[Cloudflare edge]
@@ -93,7 +93,7 @@ flowchart TB
     RSS --> MF
     MF --> N8N
     N8N --> SMTP
-    TG --> N8N
+    TODO --> N8N
     N8N --> KEEP
 ```
 
@@ -185,14 +185,15 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant T as Telegram or browser
+    participant T as Todoist Inbox or browser
     participant N as n8n when needed
     participant K as Karakeep
     participant B as Off-box backup
 
-    alt Telegram capture
-        T->>N: URL
+    alt Todoist capture
+        N->>T: Every hour, read the links
         N->>K: Idempotent Save
+        N->>T: Complete the task
     else Native client capture
         T->>K: Save URL
     end
@@ -271,7 +272,7 @@ flowchart LR
     I84 --> I85[#85 Delete superseded system]
     I85 --> REFACTOR[Deep structural refactor]
     I79 -. evidence available .-> I86[#86 Summary bake-off]
-    I87[#87 Telegram capture] -. deferred .-> KEEP[Karakeep workflow]
+    I308[#308 Todoist capture, in place of #87] --> KEEP[Karakeep workflow]
     MAP110[Map #110 Resend Bridge redesign] --> BRIDGE[Complete and export Bridge workflow]
     BRIDGE --> I84
 ```

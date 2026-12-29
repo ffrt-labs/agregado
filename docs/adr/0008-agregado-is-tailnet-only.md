@@ -287,6 +287,9 @@ already gives.
 | Vote from an Article or Story page (`POST .../vote`) | Tailnet | Same-origin check |
 | Vote link from the Digest email (`GET /stories/{id}/vote/{vote}`, `GET /e/{date}/s/{id}/vote/{vote}`) | Tailnet | Unguessable Story ID, as the `/f` link |
 | Settings: Source types, PREFERENCES.md edit and restore, Stories, Headlines, weekend block, evening notification, Write-ups (`POST`) | Tailnet | Same-origin check |
+| Goals: add, edit, Park, make active, remove (`POST /settings/goals...`, added 2026-12-29) | Tailnet | Same-origin check |
+| Read the Goals (`GET /api/private/goals`, added 2026-12-29) | Tailnet | Shared secret |
+| Ask for and confirm the evening notification (`POST /api/private/evening/notification...`, added 2026-12-29) | Tailnet | Shared secret |
 | Manifest, service worker, static files | Tailnet | None |
 | Errors in the browser (`POST /evidence`, added 2026-12-29) | Tailnet | Same-origin check, 1 KiB body, one rate limit for the whole app |
 

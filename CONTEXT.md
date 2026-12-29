@@ -288,7 +288,8 @@ _Avoid_: Suggestion, Recommendation, Near miss
 **Expire**:
 A Bookmark leaving the Pile unread: undecided for 30 days without matching a Goal, or skipped
 three times. It is kept and can still be found, and a new Goal that matches it can bring it
-back once.
+back once. Bookmarks from before the first Evening Set start Expired, and any active Goal can
+bring those back once.
 _Avoid_: Delete, Archive (that means read), Prune
 
 **Takeaway**:

@@ -170,18 +170,23 @@ func TestRemovingAGoalFreesItsPlace(t *testing.T) {
 }
 
 func TestGoalsAddedAtOnceNeverMakeAFourthActive(t *testing.T) {
-	repo := NewGoalRepo(migratedDB(t))
-	var wg sync.WaitGroup
-	for _, title := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
-		wg.Go(func() {
-			if _, err := repo.Add(context.Background(), goalText(title), true); err != nil {
-				t.Errorf("add %q: %v", title, err)
-			}
-		})
-	}
-	wg.Wait()
-	if list := allGoals(t, repo); len(list) != 8 || len(list.Active()) != goals.MaxActive {
-		t.Errorf("%d Goals, %d active", len(list), len(list.Active()))
+	db := migratedDB(t)
+	repo := NewGoalRepo(db)
+	// Many rounds on open connections, so that the adds do overlap.
+	for range 20 {
+		exec(t, db, `DELETE FROM goals`)
+		var wg sync.WaitGroup
+		for _, title := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+			wg.Go(func() {
+				if _, err := repo.Add(context.Background(), goalText(title), true); err != nil {
+					t.Errorf("add %q: %v", title, err)
+				}
+			})
+		}
+		wg.Wait()
+		if list := allGoals(t, repo); len(list) != 8 || len(list.Active()) != goals.MaxActive {
+			t.Fatalf("%d Goals, %d active", len(list), len(list.Active()))
+		}
 	}
 }
 

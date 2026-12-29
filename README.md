@@ -868,6 +868,9 @@ or use `evidence.Mark` where the error starts. A function that only logs or
 answers for others calls `evidence.Helper()` first, so the record names its
 caller. A failure that may still recover is a `slog.Warn`.
 
+Each request to Agregado is one `INFO` line (`component` `http`) with its method,
+path, status and duration, without the query string.
+
 Startup logs a
 short list of non-sensitive fields; the `Config` struct is never serialized, so
 the database password and Cloudflare API token stay out of the log stream.

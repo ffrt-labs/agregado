@@ -193,3 +193,57 @@ func TestOperatorToolExemptionStaysNarrow(t *testing.T) {
 		}
 	}
 }
+
+// errorsAllowed are the files that may log at ERROR without internal/evidence,
+// or name the level.
+var errorsAllowed = map[string]bool{
+	"internal/evidence/evidence.go":                  true,
+	"internal/evidence/panic.go":                     true,
+	"internal/evidence/evidencetest/evidencetest.go": true,
+	"internal/logging/logging.go":                    true, // reads LOG_LEVEL
+	"cmd/seed/main.go":                               true, // run by hand; no collector reads it
+}
+
+// TestErrorsGoThroughEvidence: every ERROR line is a record a program can
+// read (evidence/v1/README.md), and only evidence.Error writes those. chi's
+// Logger and Recoverer would bring back lines that aren't JSON.
+func TestErrorsGoThroughEvidence(t *testing.T) {
+	banned := map[string]string{
+		"slog.Error": "evidence.Error", "slog.ErrorContext": "evidence.Error", "slog.LevelError": "evidence.Error",
+		"middleware.Logger": "logging.Access", "middleware.Recoverer": "evidence.Recover",
+	}
+	root, fset := moduleRoot(t), token.NewFileSet()
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && skipDirs[d.Name()] {
+			return fs.SkipDir
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || errorsAllowed[filepath.ToSlash(relative)] {
+			return nil
+		}
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok {
+				if pkg, ok := sel.X.(*ast.Ident); ok {
+					if instead := banned[pkg.Name+"."+sel.Sel.Name]; instead != "" {
+						t.Errorf("%s: %s.%s; use %s", fset.Position(n.Pos()), pkg.Name, sel.Sel.Name, instead)
+					}
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

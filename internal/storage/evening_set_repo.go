@@ -11,7 +11,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/eveningset"
 )
 
-// EveningSetRepo keeps the Evening Sets, what was done with them, and which
+// EveningSetRepo keeps the Evening Sets, what was done with them, which
 // Goal each Bookmark matches (000037), and what decides which can be offered
 // (000038).
 type EveningSetRepo struct{ db *DB }

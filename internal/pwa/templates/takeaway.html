@@ -1,0 +1,21 @@
+{{template "head" "Takeaway"}}
+<div class="evening">
+{{template "takeaway" .}}
+</div>
+{{template "end"}}
+
+{{- /* The question after a Bookmark that matched a Goal. app.js shows it in
+       place; without script it has its own page. */ -}}
+{{define "takeaway"}}
+<section class="takeaway" data-takeaway="{{.Position}}"{{if .Hidden}} hidden{{end}}>
+  <header class="masthead">
+    <p class="kicker">{{.Title}}</p>
+    <h1 tabindex="-1" id="takeaway-{{.Position}}">What will you use from this?</h1>
+    <p class="flag">Your Goal: <span class="strong">{{.Goal}}</span></p>
+  </header>
+  <form method="post" action="{{.Action}}">
+    <textarea name="text" rows="3" required maxlength="{{.MaxLength}}" aria-labelledby="takeaway-{{.Position}}" placeholder="One line, in your words"></textarea>
+    <div class="actions"><button class="primary">Save</button><a class="button" href="/evening" data-no-takeaway>Nothing this time</a></div>
+  </form>
+</section>
+{{end}}

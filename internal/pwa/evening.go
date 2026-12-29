@@ -23,6 +23,9 @@ type Evening interface {
 	Copies(ctx context.Context, set eveningset.Set) (map[int]eveningset.Copy, error)
 	Shown(ctx context.Context, set eveningset.Set, now time.Time) error
 	Act(ctx context.Context, evening time.Time, position int, action eveningset.Action, now time.Time) error
+	Item(ctx context.Context, evening time.Time, position int) (eveningset.Item, error)
+	Takeaway(ctx context.Context, evening time.Time, position int, text string, now time.Time) error
+	Trial(ctx context.Context, now time.Time) (eveningset.Trial, error)
 }
 
 type eveningView struct {
@@ -49,6 +52,8 @@ type eveningItem struct {
 	Shown bool
 	// Action is where its forms post, without the action's name.
 	Action string
+	// Takeaway is the question after Done, nil for an item that has none.
+	Takeaway *takeawayView
 }
 
 // showEvening shows tonight's Evening Set, one item at a time (CONTEXT.md:
@@ -91,10 +96,14 @@ func newEveningView(tonight eveningset.Tonight, copies map[int]eveningset.Copy, 
 	key := tonight.Evening.Format(time.DateOnly)
 	view := eveningView{Status: tonight.Status, Down: down, Date: tonight.Evening.Format("Monday, January 2"), Key: key, Opens: tonight.Opens.Format("15:04")}
 	for i, item := range tonight.Set.Waiting() {
-		view.Items = append(view.Items, eveningItem{
+		shown := eveningItem{
 			Item: item, Copy: copies[item.Position], Of: len(tonight.Set.Items), Shown: i == 0,
 			Action: "/evening/" + key + "/" + strconv.Itoa(item.Position) + "/",
-		})
+		}
+		if item.AsksTakeaway() {
+			shown.Takeaway = &takeawayView{Item: item, Hidden: true, Action: takeawayPath(tonight.Evening, item.Position)}
+		}
+		view.Items = append(view.Items, shown)
 	}
 	return view
 }
@@ -103,10 +112,12 @@ func newEveningView(tonight eveningset.Tonight, copies map[int]eveningset.Copy, 
 // names the evening, so an action made offline and sent the next day counts
 // for its own; each is safe to send twice.
 func (a *App) actOnEvening(w http.ResponseWriter, r *http.Request) {
-	evening, dateErr := time.Parse(time.DateOnly, chi.URLParam(r, "date"))
-	position, positionErr := strconv.Atoi(chi.URLParam(r, "position"))
+	evening, position, ok := a.itemOf(w, r)
+	if !ok {
+		return
+	}
 	action, ok := eveningset.ParseAction(chi.URLParam(r, "action"))
-	if a.Evening == nil || dateErr != nil || positionErr != nil || !ok {
+	if !ok {
 		a.notFound(w)
 		return
 	}
@@ -119,6 +130,13 @@ func (a *App) actOnEvening(w http.ResponseWriter, r *http.Request) {
 	case r.Header.Get(ActionHeader) != "":
 		w.WriteHeader(http.StatusNoContent)
 	default:
-		http.Redirect(w, r, "/evening", http.StatusSeeOther)
+		next := "/evening"
+		if action == eveningset.Done {
+			// It is Done whether or not the question can be asked.
+			if item, err := a.Evening.Item(r.Context(), evening, position); err == nil && item.AsksTakeaway() && item.Takeaway == "" {
+				next = takeawayPath(evening, position)
+			}
+		}
+		http.Redirect(w, r, next, http.StatusSeeOther)
 	}
 }

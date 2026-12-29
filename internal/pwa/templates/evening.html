@@ -19,6 +19,7 @@
     {{if and .URL .Copy.HTML}}<a class="button" href="{{.URL}}" target="_blank" rel="noopener noreferrer" data-original>Original <span aria-hidden="true">↗</span></a>{{end}}
   </div>
 </article>
+{{with .Takeaway}}{{template "takeaway" .}}{{end}}
 {{end}}
 <section data-end{{if .Items}} hidden{{end}}>
   <header class="masthead">
@@ -43,4 +44,4 @@
 </header>
 {{if .Down}}<p class="cta"><a class="button" href="/evening">Try again</a></p>{{end}}
 {{end}}
-{{template "foot"}}
+{{template "end"}}

@@ -142,6 +142,19 @@
   <button>Save</button>
 </form>
 </section>
+
+<section class="panel" id="tab-trial" data-tab="trial"{{if ne .Tab "trial"}} hidden{{end}}>
+<h2 class="label">Evening Set trial</h2>
+<p class="dek">It works if you open the set on at least 4 evenings a week, and write at least 3 Takeaways in three weeks.</p>
+{{if .Trial.Weeks}}
+<table class="form trial">
+  <tr><th>Week</th><th>Evenings opened</th><th>Takeaways</th></tr>
+  {{range .Trial.Weeks}}<tr><td>{{.From.Format "Jan 2"}} to {{.To.Format "Jan 2"}}{{if .Current}}<br><span class="muted">so far</span>{{end}}</td><td>{{.Opened}}</td><td>{{.Takeaways}}</td></tr>
+  {{end}}
+</table>
+<p class="counts">{{.Trial.Total}} in all.</p>
+{{else}}<p class="muted empty">The trial starts with the first Evening Set.</p>{{end}}
+</section>
 {{template "foot"}}
 
 {{define "goal"}}

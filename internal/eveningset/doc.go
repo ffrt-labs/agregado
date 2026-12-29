@@ -17,32 +17,42 @@
 // Bookmark and version of the Goals, stored (match.go), with a daily cap that
 // leaves Workers AI's free allowance to the Digest.
 //
+// # What is offered
+//
+// A Bookmark Expires after ExpireDays without matching a Goal, or once Skipped
+// on ExpireSkips evenings (rules.go). Expired is recorded and lasts: a Goal that
+// is made active later and matches it offers it once more, one such Bookmark a
+// set, and it counts only when that set is opened. What was saved before the
+// launch starts Expired, except what n8n saved in the ExpireDays before it, which
+// starts as new at the launch. Karakeep is told none of this.
+//
+// Saving a link again starts all of it over. Karakeep keeps no date for that, so
+// it is when a build first sees a new todoist:<id> marker in the note; n8n
+// un-archives the Bookmark when it adds one.
+//
 // A Bookmark's page is hostile input. Readable is the only way its HTML
 // reaches a page, and Karakeep's errors never leave this package, as they can
 // name the private host.
 //
 // # What is recorded
 //
-//   - evening_set_launch: the first try that reached Karakeep (Offer.Launch).
+//   - evening_set_launch: the first try that reached Karakeep.
 //   - evening_sets.opened_at: the first time the page showed the set. An
 //     evening is opened or not; there is no count of visits.
 //   - evening_set_items: what was offered, and when it was Skipped, Done,
-//     archived in Karakeep, or had its original opened.
+//     archived in Karakeep, or had its original opened; whether a Goal brought it
+//     back, and the reader's Takeaway.
+//   - bookmark_sightings, bookmark_expiries: what the rules need of a Bookmark
+//     over the evenings (Past).
+//
+// Finishing a Bookmark that matched a Goal asks for a Takeaway
+// (Item.AsksTakeaway). It can arrive days later, and before its Done, when both
+// were made offline; it counts for its own evening. Trial counts the evenings
+// opened and the Takeaways by week for the Trial tab in Settings.
 //
 // Done is kept even with Karakeep down; ToArchive is what it has not heard yet.
 //
 // # Seams
-//
-// Which Bookmarks are eligible (#312): Config.Eligible. It gets the whole
-// Pile, with each Bookmark's Goal, Skips and Karakeep data, the launch and the
-// Goals (ActivatedAt included), and returns those that may be offered, in the
-// order given. It must store nothing: the build can still fail after it. What
-// was offered on which evening is in evening_set_items.
-//
-// A step after Done (#312): Item.Goal says whether to ask. In
-// internal/pwa/static/app.js, finish(item) moves on to the next item; the step
-// goes before it. outbox.add(url, {field: text}) sends a form's fields, so the
-// text survives being offline. Without script, Done redirects to /evening.
 //
 // Is a set waiting tonight (#313): Service.Tonight, then Set.Waiting and
 // Set.MinutesWaiting. It builds the set if it may be built, so do not call it

@@ -172,9 +172,12 @@ li.read .claim { color: var(--meta); }
   padding: .75rem 0 calc(.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--ink);
 }
 .evening-actions form { margin: 0; }
-.evening-actions button:disabled { opacity: 1; }
 .evening-actions form:first-child { flex: 1; }
 .evening-actions form:first-child button { width: 100%; }
+
+/* What the reader will use from an item just finished: one line. */
+.takeaway form { margin-top: 1.5rem; }
+.takeaway textarea { field-sizing: content; min-height: 6rem; margin: 0; font: 1.125rem/1.5 var(--serif); resize: vertical; }
 
 /* Article and Story pages: one column of reading. */
 article.page .masthead { padding-top: 1.5rem; }
@@ -288,6 +291,7 @@ section.panel[hidden] { display: none; }
 section.panel > .label:first-of-type { margin-top: 1.75rem; }
 main > p.notice[role=status] { margin-top: 1rem; }
 .counts { margin-top: .75rem; font-size: .9375rem; }
+table.trial :is(th, td) + :is(th, td) { text-align: right; padding-right: 0; padding-left: .75rem; font-variant-numeric: tabular-nums; }
 /* Sources: check rows, set them all at once, save every change together. */
 .bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: 1rem; padding: .75rem 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: .9375rem; }
 .bulk label { display: inline-flex; align-items: center; gap: .5rem; }

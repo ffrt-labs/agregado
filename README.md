@@ -825,7 +825,7 @@ the app ships no agent and stores no logs itself.
 |----------|---------|--------|
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` — anything unrecognized falls back to `info` |
 | `LOG_FORMAT` | `json` | `json` for the deploy, `text` for readable local development |
-| `INSTALL_ID` | blank | a random value naming this installation, the same for both apps |
+| `INSTALL_ID` | blank | 32 random lower-case hex digits naming this installation, the same for both apps: `openssl rand -hex 16` |
 
 ```bash
 # readable lines while developing
@@ -837,7 +837,8 @@ LOG_FORMAT=text LOG_LEVEL=debug make dev
 
 `version` is the commit the image was built from, which the deploy passes as the
 `COMMIT` build argument. Without one (`make dev`, `make build`) it is blank, as
-`install_id` is when `INSTALL_ID` is unset.
+`install_id` is when `INSTALL_ID` is unset. Evidence records (below) say `unset`
+for either.
 
 Every record carries a `component` field (for example `main`, `api`,
 `articleindex`, `digestartifact`, `preferences`, `ai`, `langfuse`) —

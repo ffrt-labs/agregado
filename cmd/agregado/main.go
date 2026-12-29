@@ -48,8 +48,11 @@ func main() {
 		fatal("failed to load config", err)
 	}
 
-	provenance.SetInstallID(cfg.Install.ID)
+	installOK := provenance.SetInstallID(cfg.Install.ID)
 	logging.Setup(cfg.Level, cfg.Format)
+	if !installOK {
+		slog.Warn("INSTALL_ID is not 32 lower-case hex digits; Evidence will say unset", "component", "main")
+	}
 	// Non-sensitive fields only — see startupFields.
 	slog.Info("agregado starting", startupFields(cfg)...)
 

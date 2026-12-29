@@ -13,7 +13,7 @@ RUN go mod download
 COPY . ./
 # The commit the apps log at boot; blank when the builder does not pass one.
 ARG COMMIT=
-RUN CGO_ENABLED=0 GOOS=linux go build \
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
     -ldflags "-X github.com/felipeafreitas/agregado/internal/provenance.commit=${COMMIT}" \
     -o /bin/app ./cmd/${CMD}
 

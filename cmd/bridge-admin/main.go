@@ -37,8 +37,11 @@ func main() {
 		logging.Setup("info", "json")
 		fatal("failed to load config", err)
 	}
-	provenance.SetInstallID(cfg.Install.ID)
+	installOK := provenance.SetInstallID(cfg.Install.ID)
 	logging.Setup(cfg.Level, cfg.Format)
+	if !installOK {
+		slog.Warn("INSTALL_ID is not 32 lower-case hex digits; Evidence will say unset", "component", "main")
+	}
 	slog.Info("bridge-admin starting", startupFields(cfg)...)
 
 	store := bridgeadmin.NewD1Store(d1.New(d1.Options{

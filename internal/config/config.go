@@ -28,8 +28,10 @@ type Logging struct {
 }
 
 // Install names this installation in its logs, so records from different
-// installs can be told apart. Optional: a random value, the same for both apps,
-// that says nothing about the owner or the host. Blank is logged as blank.
+// installs can be told apart. Optional: 32 random lower-case hex digits
+// (`openssl rand -hex 16`), the same for both apps, that say nothing about the
+// owner or the host. Blank or malformed, Evidence records say "unset"
+// (internal/provenance).
 type Install struct {
 	ID string `env:"INSTALL_ID"`
 }

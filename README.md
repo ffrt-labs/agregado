@@ -846,7 +846,29 @@ deliberately low-cardinality, so it can become a log-store label.
 High-cardinality identifiers like `article_id` and `url` are line fields,
 never labels.
 
-Failures surface at `ERROR` or `WARN` the moment they happen. Startup logs a
+Every `ERROR` line is an **Evidence** record: beside the text for the owner it
+carries an `evidence` group with an ID, the app's version and install, an error
+code, a cause (`own`, `dependency` or `unknown`) and the file and function, so a
+program can read it. Three jobs also write a heartbeat at `INFO` once they are
+done: the Digest (`digest.build`), the preference profile's nightly rewrite
+(`preferences.regenerate`) and each enriched Article (`article.enrich`). The
+format is [`evidence/v1`](evidence/v1/README.md), and
+[`docs/evidence.json`](docs/evidence.json) lists the codes and operations. Both
+kinds are written whatever `LOG_LEVEL` says. Only the group's fields may ever be
+published; `msg`, `err` and the rest of the line are private.
+
+To log an error, call `evidence.Error` once, where the failure is handled:
+
+```go
+evidence.Error(ctx, evidence.Failure{Code: evidence.DigestBuildFailed, Msg: "digest failed", Err: err}, "component", "digestartifact")
+```
+
+Its cause comes from the error's type. Where only the place knows, set `Cause`,
+or use `evidence.Mark` where the error starts. A function that only logs or
+answers for others calls `evidence.Helper()` first, so the record names its
+caller. A failure that may still recover is a `slog.Warn`.
+
+Startup logs a
 short list of non-sensitive fields; the `Config` struct is never serialized, so
 the database password and Cloudflare API token stay out of the log stream.
 
@@ -875,6 +897,7 @@ agregado/
 │   ├── search/            # Search over past Editions: semantic + keyword, fused
 │   ├── preferences/       # Stored PREFERENCES.md versions and regeneration
 │   ├── preferenceexport/  # Preference signal export and Open recording
+│   ├── evidence/          # Error records and heartbeats, the Evidence format
 │   ├── ingestion/fetch/   # Article fetcher + readable-text extraction
 │   ├── logging/           # slog setup — the single logging seam
 │   ├── provenance/        # The commit and install ID of this process

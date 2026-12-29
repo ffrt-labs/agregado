@@ -17,6 +17,8 @@ import (
 
 	readability "codeberg.org/readeck/go-readability/v2"
 	htmltomarkdown "github.com/JohannesKaufmann/html-to-markdown/v2"
+
+	"github.com/felipeafreitas/agregado/internal/evidence"
 )
 
 const (
@@ -30,7 +32,7 @@ const (
 
 // ErrBlocked signals the origin refused the request (403/429). Callers must
 // not retry — the origin has made a deliberate access decision.
-var ErrBlocked = errors.New("fetch: blocked by origin")
+var ErrBlocked = evidence.WithCause(errors.New("fetch: blocked by origin"), evidence.Dependency)
 
 // ErrThinContent signals extraction technically succeeded but produced too
 // little text to trust. Consent walls, SPA shells and paywalls all return
@@ -171,7 +173,7 @@ func (f *Fetcher) get(ctx context.Context, rawURL string) (io.ReadCloser, error)
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("fetch: unexpected status %d", resp.StatusCode)
+		return nil, evidence.WithCause(fmt.Errorf("fetch: unexpected status %d", resp.StatusCode), evidence.Dependency)
 	}
 
 	ct := resp.Header.Get("Content-Type")

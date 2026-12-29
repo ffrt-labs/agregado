@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/felipeafreitas/agregado/internal/evidence"
 )
 
 // The model layer is provider-agnostic (#253): each operation is routed to a
@@ -200,7 +202,7 @@ func (r *Router) Chat(ctx context.Context, call Call, req ChatRequest) (ChatResu
 	if err != nil {
 		result.Content = ""
 	}
-	return result, err
+	return result, unusable(err)
 }
 
 // Embeds reports whether an embedding route is configured.
@@ -244,7 +246,14 @@ func (r *Router) Embed(ctx context.Context, texts []string) (Embeddings, error) 
 		return nil
 	})
 	out.Model = served.String()
-	return out, err
+	return out, unusable(err)
+}
+
+// unusable marks an error about what a model answered, for Evidence. One that
+// already says the call itself failed is left alone. Whether the prompt or
+// the model is at fault can't be told.
+func unusable(err error) error {
+	return evidence.MarkDefault(err, evidence.ModelAnswerUnusable, evidence.Unknown)
 }
 
 // attempt runs call on the primary, then on the fallback if the primary was
@@ -278,11 +287,11 @@ func post(ctx context.Context, client *http.Client, url string, header map[strin
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, evidence.Mark(err, evidence.ModelCallFailed, evidence.Dependency)
 	}
 	defer resp.Body.Close()
 	out, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
-	return resp.StatusCode, out, err
+	return resp.StatusCode, out, evidence.Mark(err, evidence.ModelCallFailed, evidence.Dependency)
 }
 
 // httpError turns a non-2xx response into an error, marked ErrRateLimited
@@ -294,10 +303,19 @@ func httpError(provider string, status int, body []byte, rateLimited ...int) err
 	}
 	for _, s := range rateLimited {
 		if status == s {
-			return fmt.Errorf("%s: HTTP %d: %w: %s", provider, status, ErrRateLimited, msg)
+			return rateLimitedError(fmt.Errorf("%s: HTTP %d: %w: %s", provider, status, ErrRateLimited, msg))
 		}
 	}
-	return fmt.Errorf("%s: HTTP %d: %s", provider, status, msg)
+	return callFailed(fmt.Errorf("%s: HTTP %d: %s", provider, status, msg), status)
+}
+
+// rateLimitedError and callFailed mark a provider's refusal for Evidence.
+func rateLimitedError(err error) error {
+	return evidence.Mark(err, evidence.ModelRateLimited, evidence.Dependency)
+}
+
+func callFailed(err error, status int) error {
+	return evidence.Mark(evidence.FromStatus(err, status), evidence.ModelCallFailed, "")
 }
 
 // workersAI is Cloudflare Workers AI's native /ai/run endpoint.
@@ -325,13 +343,16 @@ func (w *workersAI) run(ctx context.Context, model string, body any) ([]byte, er
 	_ = json.Unmarshal(data, &envelope)
 	for _, e := range envelope.Errors {
 		if e.Code == quotaExceededCode {
-			return nil, fmt.Errorf("cloudflare AI error %d: %w: %s", e.Code, ErrRateLimited, e.Message)
+			return nil, rateLimitedError(fmt.Errorf("cloudflare AI error %d: %w: %s", e.Code, ErrRateLimited, e.Message))
 		}
 	}
 	if status == http.StatusTooManyRequests {
 		return nil, httpError(ProviderCloudflare, status, data, http.StatusTooManyRequests)
 	}
-	if status >= 300 && envelope.Success {
+	if status >= 300 && !envelope.Success && len(envelope.Errors) > 0 {
+		return nil, callFailed(fmt.Errorf("cloudflare AI error: %v", envelope.Errors), status)
+	}
+	if status >= 300 {
 		return nil, httpError(ProviderCloudflare, status, data)
 	}
 	return data, nil
@@ -371,7 +392,7 @@ func (w *workersAI) embed(ctx context.Context, model string, texts []string) ([]
 		return nil, usage{}, fmt.Errorf("decode Workers AI embeddings: %w", err)
 	}
 	if !result.Success {
-		return nil, usage{}, fmt.Errorf("cloudflare AI error: %v", result.Errors)
+		return nil, usage{}, callFailed(fmt.Errorf("cloudflare AI error: %v", result.Errors), http.StatusOK)
 	}
 	return result.Result.Data, usage{Prompt: result.Result.Usage.Prompt}, nil
 }
@@ -433,9 +454,9 @@ func (o *openAICompatible) chat(ctx context.Context, model string, _ Call, req C
 	if result.Error != nil {
 		// OpenRouter can report an upstream rate limit inside a 200.
 		if fmt.Sprint(result.Error.Code) == "429" {
-			return "", usage{}, fmt.Errorf("%s: %w: %s", o.name(), ErrRateLimited, result.Error.Message)
+			return "", usage{}, rateLimitedError(fmt.Errorf("%s: %w: %s", o.name(), ErrRateLimited, result.Error.Message))
 		}
-		return "", usage{}, fmt.Errorf("%s error: %s", o.name(), result.Error.Message)
+		return "", usage{}, callFailed(fmt.Errorf("%s error: %s", o.name(), result.Error.Message), http.StatusOK)
 	}
 	used := usage{Prompt: result.Usage.Prompt, Completion: result.Usage.Completion}
 	if len(result.Choices) == 0 {

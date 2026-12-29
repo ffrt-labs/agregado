@@ -33,6 +33,14 @@ func Mark(err error, code Code, cause Cause) error {
 	return &marked{err: err, code: code, cause: cause}
 }
 
+// MarkDefault is Mark for an err that has no code of its own yet.
+func MarkDefault(err error, code Code, cause Cause) error {
+	if own, _ := classify(err); own != (Code{}) {
+		return err
+	}
+	return Mark(err, code, cause)
+}
+
 // WithCause gives err a cause where only the place it comes from can tell.
 func WithCause(err error, cause Cause) error { return Mark(err, Code{}, cause) }
 

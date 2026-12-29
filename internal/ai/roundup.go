@@ -40,7 +40,7 @@ func (p *CloudflareProvider) SplitRoundup(ctx context.Context, title, content st
 		Items []RoundupItem `json:"items"`
 	}
 	if err := json.Unmarshal([]byte(extractJSON(result)), &response); err != nil {
-		return nil, fmt.Errorf("decode roundup split: %w", err)
+		return nil, unusable(fmt.Errorf("decode roundup split: %w", err))
 	}
 	return response.Items, nil
 }

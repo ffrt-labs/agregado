@@ -22,6 +22,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/felipeafreitas/agregado/internal/evidence"
 )
 
 const (
@@ -82,7 +84,7 @@ func New(o Options) *Client {
 // similar) is treated the same, so a retried delete succeeds.
 func (c *Client) DeleteObject(ctx context.Context, key string) error {
 	if c.accessKey == "" || c.secret == "" {
-		return fmt.Errorf("r2: access key id and secret are required")
+		return evidence.WithCause(fmt.Errorf("r2: access key id and secret are required"), evidence.Dependency)
 	}
 	path := "/" + escape(c.bucket) + "/" + escape(key)
 	request, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.endpoint+path, nil)
@@ -103,7 +105,7 @@ func (c *Client) DeleteObject(ctx context.Context, key string) error {
 		io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 		return nil
 	}
-	return fmt.Errorf("r2: delete %s returned %s: %s", key, resp.Status, describe(resp.Body))
+	return evidence.FromStatus(fmt.Errorf("r2: delete %s returned %s: %s", key, resp.Status, describe(resp.Body)), resp.StatusCode)
 }
 
 // sign adds x-amz-date, x-amz-content-sha256 and Authorization. Header names

@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/felipeafreitas/agregado/internal/evidence"
 )
 
 // DefaultBaseURL is the Cloudflare API v4 root.
@@ -98,15 +100,15 @@ func (c *Client) Query(ctx context.Context, out any, sql string, params ...any) 
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 	if err != nil {
-		return Meta{}, fmt.Errorf("d1: read response: %w", err)
+		return Meta{}, evidence.WithCause(fmt.Errorf("d1: read response: %w", err), evidence.Dependency)
 	}
 
 	var decoded response
 	if err := json.Unmarshal(raw, &decoded); err != nil {
-		return Meta{}, fmt.Errorf("d1: query returned %s: %s", resp.Status, snippet(raw))
+		return Meta{}, evidence.FromStatus(fmt.Errorf("d1: query returned %s: %s", resp.Status, snippet(raw)), resp.StatusCode)
 	}
 	if resp.StatusCode/100 != 2 || !decoded.Success || len(decoded.Result) == 0 || !decoded.Result[0].Success {
-		return Meta{}, fmt.Errorf("d1: query returned %s: %s", resp.Status, describe(decoded.Errors, raw))
+		return Meta{}, evidence.FromStatus(fmt.Errorf("d1: query returned %s: %s", resp.Status, describe(decoded.Errors, raw)), resp.StatusCode)
 	}
 
 	first := decoded.Result[0]

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 )
 
@@ -146,16 +147,20 @@ func (s *Service) Regenerate(ctx context.Context) (Result, error) {
 	}
 	valid, err := Validate(proposed)
 	if err != nil {
-		return Result{}, fmt.Errorf("regenerated profile rejected: %w", err)
+		return Result{}, rejected(err)
 	}
 	if err := checkConcise(valid, current); err != nil {
-		return Result{}, fmt.Errorf("regenerated profile rejected: %w", err)
+		return Result{}, rejected(err)
 	}
 	changed, err := s.store.Save(ctx, valid, SourceRegenerated)
 	if err != nil {
 		return Result{}, err
 	}
 	return Result{Profile: valid, Previous: current, Changed: changed, Signals: len(signals)}, nil
+}
+
+func rejected(err error) error {
+	return evidence.Mark(fmt.Errorf("regenerated profile rejected: %w", err), evidence.ModelAnswerUnusable, evidence.Unknown)
 }
 
 // boundSignals keeps every vote before any Open, then the newest Opens, up to

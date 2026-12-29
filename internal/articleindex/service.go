@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/felipeafreitas/agregado/internal/ai"
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/ingestion/fetch"
 	"github.com/felipeafreitas/agregado/internal/telemetry"
 )
@@ -251,9 +252,9 @@ func (s *Service) content(ctx context.Context, request Request) (content string,
 			source, partial = "feed", true
 			slog.Warn("fetch failed or empty, using feed content", "component", "articleindex", "url", request.CanonicalURL, "err", fetchErr)
 		} else if fetchErr != nil {
-			err = fetchErr
+			err = evidence.Mark(fetchErr, evidence.ArticleFetchFailed, "")
 		} else {
-			err = fmt.Errorf("no readable article content")
+			err = evidence.Mark(fmt.Errorf("no readable article content"), evidence.ArticleFetchFailed, evidence.Unknown)
 		}
 	}
 	span.SetAttributes(
@@ -294,7 +295,7 @@ func (s *Service) enrichContent(ctx context.Context, record Record, title, conte
 		return s.fail(ctx, record, err)
 	}
 	if scored.Score < 1 || scored.Score > 5 {
-		return s.fail(ctx, record, fmt.Errorf("score out of range: %d", scored.Score))
+		return s.fail(ctx, record, unusable("score out of range: %d", scored.Score))
 	}
 
 	record.Summary, record.Tags, record.Score, record.Status = summary, []string{tag}, scored.Score, Complete
@@ -348,6 +349,11 @@ func (s *Service) summarize(ctx context.Context, title, content string, partial 
 	}
 	slog.Warn("summary: falling back to lead extract", "component", "articleindex", "title", title, "err", err)
 	return leadExtract(title, content, partial), false
+}
+
+// unusable is a model's answer that enrichment can't work with.
+func unusable(format string, args ...any) error {
+	return evidence.Mark(fmt.Errorf(format, args...), evidence.ModelAnswerUnusable, evidence.Unknown)
 }
 
 func (s *Service) fail(ctx context.Context, record Record, cause error) (Record, error) {

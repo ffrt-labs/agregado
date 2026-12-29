@@ -16,6 +16,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/felipeafreitas/agregado/internal/evidence"
 )
 
 const defaultTimeout = 60 * time.Second
@@ -167,5 +169,5 @@ func statusError(method, path string, resp *http.Response) error {
 	if json.Unmarshal(raw, &decoded) == nil && decoded.ErrorMessage != "" {
 		detail = decoded.ErrorMessage
 	}
-	return fmt.Errorf("miniflux: %s %s returned %s: %s", method, path, resp.Status, detail)
+	return evidence.FromStatus(fmt.Errorf("miniflux: %s %s returned %s: %s", method, path, resp.Status, detail), resp.StatusCode)
 }

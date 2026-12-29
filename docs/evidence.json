@@ -15,6 +15,7 @@
     "digest.weekend_failed": "The Digest went out without its weekend block, which could not be read",
     "feedback.export_failed": "The reader's votes and Opens could not be read for export",
     "feedback.vote_failed": "A vote from an email link could not be stored",
+    "goals.load_failed": "The Goals could not be read for the private API",
     "newsletters.change_failed": "A Newsletter Source could not be added, changed or removed",
     "newsletters.load_failed": "A page of the Newsletters app could not read what it shows",
     "page.render_failed": "A page's template failed",

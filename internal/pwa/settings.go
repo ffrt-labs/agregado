@@ -36,6 +36,7 @@ type versionRow struct {
 var settingsTabs = []struct{ Name, Title string }{
 	{"sources", "Sources"},
 	{"preferences", "Preferences"},
+	{"goals", "Goals"},
 	{"stories", "Stories"},
 	{"headlines", "Headlines"},
 	{"weekend", "Weekend"},
@@ -84,6 +85,7 @@ type settingsView struct {
 	WeekendDays []weekendDayRow
 	// WriteUpSections are the Story page sections, shown ones first in order.
 	WriteUpSections []sectionRow
+	Goals           goalsView
 }
 
 var notices = map[string]string{
@@ -96,6 +98,11 @@ var notices = map[string]string{
 	"headlines": "Headlines settings saved.",
 	"weekend":   "Weekend block settings saved.",
 	"writeups":  "Story page settings saved.",
+
+	"goal":         "Goals saved. They apply from the next Evening Set.",
+	"goal-parked":  "Goal Parked. It affects nothing from the next Evening Set.",
+	"goal-later":   "Goal kept Parked for later.",
+	"goal-removed": "Goal removed.",
 }
 
 func (a *App) settings(w http.ResponseWriter, r *http.Request) {
@@ -135,6 +142,10 @@ func (a *App) settingsView(r *http.Request, edit string) (settingsView, error) {
 		view.WeekendDays = append(view.WeekendDays, weekendDayRow{Day: day, Set: day == weekend})
 	}
 	view.WriteUpSections = sectionRows(a.sections(ctx))
+
+	if view.Goals, err = a.goalsView(r); err != nil {
+		return view, err
+	}
 
 	view.Profile = edit
 	if edit == "" {

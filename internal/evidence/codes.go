@@ -46,6 +46,7 @@ var (
 	DigestWeekendFailed         = newCode("digest.weekend_failed")
 	FeedbackVoteFailed          = newCode("feedback.vote_failed")
 	FeedbackExportFailed        = newCode("feedback.export_failed")
+	GoalsLoadFailed             = newCode("goals.load_failed")
 	PreferencesLoadFailed       = newCode("preferences.load_failed")
 	PreferencesSaveFailed       = newCode("preferences.save_failed")
 	PreferencesRegenerateFailed = newCode("preferences.regenerate_failed")

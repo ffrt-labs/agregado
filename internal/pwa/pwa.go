@@ -112,6 +112,8 @@ type Deps struct {
 	Search Searcher
 	// Happenings are what Coming Up lists.
 	Happenings Happenings
+	// Goals are what the Goals tab in Settings edits.
+	Goals Goals
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -174,6 +176,11 @@ func (a *App) Register(r chi.Router) {
 		r.Post("/settings/weekend", a.saveWeekendSettings)
 		r.Get("/settings", a.settings)
 		r.Post("/settings/sources", a.setSourceTypes)
+		r.Post("/settings/goals", a.addGoal)
+		r.Post("/settings/goals/{id}", a.rewordGoal)
+		r.Post("/settings/goals/{id}/activate", a.activateGoal)
+		r.Post("/settings/goals/{id}/park", a.parkGoal)
+		r.Post("/settings/goals/{id}/remove", a.removeGoal)
 		r.Post("/settings/preferences", a.saveProfile)
 		r.Post("/settings/preferences/versions/{id}/restore", a.restoreProfile)
 	})

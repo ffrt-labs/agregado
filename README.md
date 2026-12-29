@@ -54,6 +54,7 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `POST /api/private/digests`, `POST /api/private/digests/{date}` | n8n | `X-Enrichment-Secret` |
 | `GET /api/private/preferences/signals` | n8n | `X-Enrichment-Secret` |
 | `GET`/`PUT /api/private/preferences`, `POST /api/private/preferences/regenerate` | n8n | `X-Enrichment-Secret` |
+| `GET /api/private/goals` | none yet | `X-Enrichment-Secret` |
 | `GET /` | PWA | the current Edition (the newest Digest) |
 | `GET /editions`, `GET /e/{date}` | PWA | past Editions by date, each rendered from its stored selection like today's |
 | `GET /search?q=` | PWA | search past Editions' Stories and Articles (never Bookmarks); records no Open |
@@ -63,7 +64,7 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET /e/{date}/s/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the Edition's page |
 | `GET /stories/{id}`, `POST /stories/{id}/vote` | older Digests' links, PWA | Story page with its newest Write-up: records the Story's first Open; its one Vote |
 | `GET /stories/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the page |
-| `GET /settings`, `POST /settings/...` | PWA | Source types, minimum Coverage for a Story, Headlines, the weekend block's day, Story page sections, PREFERENCES.md editor, versions and restore |
+| `GET /settings`, `POST /settings/...` | PWA | Source types, minimum Coverage for a Story, Headlines, the weekend block's day, Story page sections, Goals, PREFERENCES.md editor, versions and restore |
 | `GET /manifest.webmanifest`, `GET /sw.js`, `GET /static/*` | PWA | none |
 | `GET /r/{id}` | older Digests' links | records the first Open, then redirects |
 | `GET /f/{id}/{up\|down}` | older Digests' links | records or replaces the explicit vote |

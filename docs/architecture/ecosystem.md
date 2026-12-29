@@ -34,13 +34,14 @@ flowchart LR
     TELEGRAM[Telegram URL] --> N8N
     N8N --> KEEP[Karakeep]
     BROWSER[Browser or Karakeep clients] --> KEEP
+    AGG -->|read and archive Bookmarks| KEEP
     KEEP --> BACKUP[(Nightly off-box dump)]
 ```
 
-Decided in [ADR-0019](../adr/0019-saved-links-come-back-in-an-evening-set.md), not
-built yet: Agregado reads Bookmarks from Karakeep for the Evening Set, and n8n saves
-links from the Todoist Inbox instead of Telegram. Bookmarks still never teach the
-preference profile.
+By [ADR-0019](../adr/0019-saved-links-come-back-in-an-evening-set.md), Agregado reads
+Bookmarks from Karakeep for the Evening Set and archives the ones read (optional
+configuration, `internal/karakeep`), and n8n saves links from the Todoist Inbox instead
+of Telegram. Bookmarks still never teach the preference profile.
 
 ## System boundaries and authorities
 
@@ -194,7 +195,7 @@ sequenceDiagram
         T->>K: Save URL
     end
     K->>B: Nightly full dump
-    Note over K: No Agregado call and no preference signal
+    Note over K: No preference signal
 ```
 
 ## n8n workflow source model
@@ -306,5 +307,5 @@ the intended product rather than reorganizing code scheduled for deletion.
 
 Use separate frames for ecosystem context, trust/deployment boundaries, four
 end-to-end workflows, and the cutover sequence. Preserve data-authority labels
-and the absence of an Agregado-to-Karakeep edge. Excalidraw is a presentation layer;
+and the single Agregado-to-Karakeep edge, the Evening Set's. Excalidraw is a presentation layer;
 these Markdown diagrams remain the diffable architecture source of truth.

@@ -282,7 +282,7 @@ uses current compact evidence, not an unbounded raw click log.
 | Preference profile | Stored in Postgres, edited in the PWA, nightly regeneration scheduled by n8n (ADR-0015, #252) | Same | One-time Doc import and n8n re-import are operator steps |
 | Reader/admin UI | Legacy UI removed (#238); PWA reading surface added (#252) | Tailnet-only PWA (ADR-0013) | Live install and offline check |
 | Source identity | `article_index.source_id` = Miniflux feed id, sent by n8n from #252; earlier rows have none | Same | No backfill of older rows |
-| Bookmarks | Bookmark UI removed (#238); Karakeep outside Agregado | Karakeep, completely outside Agregado | Done |
+| Bookmarks | Bookmark UI removed (#238); Agregado has a client that reads and archives them in Karakeep (#309) | Stored in Karakeep, read for the Evening Set (ADR-0019) | Evening Set page (#311) |
 | Ingress | Agregado is tailnet-only behind the homelab-edge Caddy; the tunnel carries only the Resend webhook to n8n, from a connector outside this repo | Agregado tailnet-only; Cloudflare keeps only the Bridge route to n8n | Done (ADR-0008 amendments) |
 | Model selection | One configured model | Task-tiered routing; stronger daily frontier call | Deferred bake-off #86 |
 

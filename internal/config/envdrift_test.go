@@ -23,11 +23,8 @@ const repoRoot = "../.."
 // notInContainer are variables Config reads that the agregado container
 // deliberately does not get.
 var notInContainer = map[string]string{
-	"DATABASE_PORT":    "compose fixes it: the container reaches db:5432 on the compose network",
-	"KARAKEEP_ADDRESS": "read only by cmd/migrate-ownership, run by hand outside compose",
-	"KARAKEEP_API_KEY": "read only by cmd/migrate-ownership, run by hand outside compose",
-	"KARAKEEP_TIMEOUT": "read only by cmd/migrate-ownership, run by hand outside compose",
-	"DEV_SAFE":         "marks a throwaway dev instance the seed may post to; production must never pass it",
+	"DATABASE_PORT": "compose fixes it: the container reaches db:5432 on the compose network",
+	"DEV_SAFE":      "marks a throwaway dev instance the seed may post to; production must never pass it",
 }
 
 // envVars lists the env tag names of a config struct, embedded and nested
@@ -128,10 +125,7 @@ func TestEnvDrift_ComposeBridgeAdminPassesWhatItsConfigReads(t *testing.T) {
 
 // notDeployed are variables a config reads that deploy.yml does not supply.
 var notDeployed = map[string]string{
-	"KARAKEEP_ADDRESS": notInContainer["KARAKEEP_ADDRESS"],
-	"KARAKEEP_API_KEY": notInContainer["KARAKEEP_API_KEY"],
-	"KARAKEEP_TIMEOUT": notInContainer["KARAKEEP_TIMEOUT"],
-	"DEV_SAFE":         notInContainer["DEV_SAFE"],
+	"DEV_SAFE": notInContainer["DEV_SAFE"],
 }
 
 // The deploy's env block feeds compose, so it carries what both services

@@ -51,15 +51,15 @@ type Digest struct {
 	BaseURL string `env:"PUBLIC_BASE_URL" envDefault:"http://localhost:8080"`
 }
 
-// Karakeep is the Bookmarker's REST API, used only by the ownership migration
-// (cmd/migrate-ownership). Deliberately not required: the long-running server
-// never talks to Karakeep — a Save reaches it through the capture endpoint,
-// not through Agregado — so a missing key must not stop the app from booting.
-// The migration binary validates these itself.
+// Karakeep is the Bookmarker's REST API, which the Evening Set reads
+// (ADR-0019, internal/karakeep). Optional: without an address or a key,
+// Agregado boots and works as before and there is no Evening Set.
+// cmd/migrate-ownership needs both and checks them itself.
 type Karakeep struct {
 	Address string        `env:"KARAKEEP_ADDRESS" envDefault:""`
 	APIKey  string        `env:"KARAKEEP_API_KEY" envDefault:""`
-	Timeout time.Duration `env:"KARAKEEP_TIMEOUT" envDefault:"30s"`
+	// Timeout bounds one call; an Evening Set page waits for it.
+	Timeout time.Duration `env:"KARAKEEP_TIMEOUT" envDefault:"10s"`
 }
 
 // AI is the provider-agnostic model layer (#253, internal/ai.Router). Each

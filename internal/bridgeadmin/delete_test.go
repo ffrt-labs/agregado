@@ -357,7 +357,7 @@ func TestDelete_StopsIfPauseFails(t *testing.T) {
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "network down")
+	mustContain(t, rec.Body.String(), "could not pause the Source in D1, so nothing was removed: "+seeLog)
 	if len(mf.deletedFeeds) != 0 || objects.deletes != 0 {
 		t.Error("Delete went on although the Source could not be paused")
 	}
@@ -394,7 +394,7 @@ func TestDelete_InterruptedAtAnyStepResumesOnRetry(t *testing.T) {
 			if first.Code != http.StatusBadGateway {
 				t.Fatalf("first delete: status = %d, want 502", first.Code)
 			}
-			mustContain(t, first.Body.String(), "boom", "Delete again", `action="/sources/syntax/delete"`)
+			mustContain(t, first.Body.String(), seeLog, "Delete again", `action="/sources/syntax/delete"`)
 			if got := statusOf(store, "syntax"); got != StatusPaused {
 				t.Fatalf("after the failure status = %s, want paused", got)
 			}
@@ -456,7 +456,7 @@ func TestDelete_FailsClearlyWhenMinifluxIsUnreachable(t *testing.T) {
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "connection refused")
+	mustContain(t, rec.Body.String(), "could not read Miniflux feeds to remove this one: "+seeLog)
 	if objects.deletes != 0 || len(store.issues.entries["syntax"]) != 3 {
 		t.Error("went past the Miniflux step without knowing whether the feed was removed")
 	}

@@ -2,13 +2,14 @@ package bridgeadmin
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/felipeafreitas/agregado/internal/evidence"
 )
 
 // deleteTimeout bounds one Delete run. It runs on a context detached from the
@@ -38,12 +39,15 @@ func (a *App) setStatus(w http.ResponseWriter, r *http.Request, verb string, app
 		return
 	}
 	if err := apply(r.Context(), alias); err != nil {
-		a.fail(w, "Could not "+verb+" "+alias+" in D1", err)
+		a.fail(w, r, evidence.NewslettersChangeFailed, "Could not "+verb+" "+alias+" in D1", err)
 		return
 	}
 	slog.Info("newsletter source "+verb+"d", "component", "bridge-admin", "alias", alias)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
+
+// errNoR2 is a missing setting, and all of it is ours to show.
+var errNoR2 = evidence.WithCause(&stepError{what: "could not remove the stored issues: R2 is not configured"}, evidence.Dependency)
 
 type deletePage struct {
 	Source
@@ -59,7 +63,7 @@ func (a *App) confirmDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	issues, err := a.store.IssueSummary(r.Context(), source.Alias)
 	if err != nil {
-		a.fail(w, "Could not count "+source.Alias+"'s issues in D1", err)
+		a.fail(w, r, evidence.NewslettersLoadFailed, "Could not count "+source.Alias+"'s issues in D1", err)
 		return
 	}
 	a.render(w, http.StatusOK, "delete.html", deletePage{Source: source, Address: a.address(source.Alias), Issues: issues})
@@ -81,7 +85,7 @@ func (a *App) deleteSource(w http.ResponseWriter, r *http.Request) {
 
 	source, found, err := a.findSource(ctx, alias)
 	if err != nil {
-		a.fail(w, "Could not read the Newsletter Sources from D1", err)
+		a.fail(w, r, evidence.NewslettersChangeFailed, "Could not read the Newsletter Sources from D1", err)
 		return
 	}
 	if !found {
@@ -96,8 +100,8 @@ func (a *App) deleteSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.Error("delete newsletter source failed", "component", "bridge-admin", "alias", alias, "err", err)
-		page := deletePage{Source: source, Address: a.address(alias), Error: err.Error()}
+		status := failureStatus(ctx, err, "delete", alias)
+		page := deletePage{Source: source, Address: a.address(alias), Error: shown(err)}
 		// remove paused it if it was Active; show the status it is left in.
 		if current, ok, err := a.findSource(ctx, alias); err == nil && ok {
 			page.Source = current
@@ -105,7 +109,7 @@ func (a *App) deleteSource(w http.ResponseWriter, r *http.Request) {
 		if issues, sumErr := a.store.IssueSummary(ctx, alias); sumErr == nil {
 			page.Issues = issues
 		}
-		a.render(w, http.StatusBadGateway, "delete.html", page)
+		a.render(w, status, "delete.html", page)
 		return
 	}
 	slog.Info("newsletter source deleted", "component", "bridge-admin", "alias", alias)
@@ -134,40 +138,40 @@ func (a *App) deleteSource(w http.ResponseWriter, r *http.Request) {
 // tells a Source-less Delete that cleaned up from one that found nothing.
 func (a *App) remove(ctx context.Context, alias string) (leftovers bool, err error) {
 	if err := a.store.Pause(ctx, alias); err != nil {
-		return leftovers, fmt.Errorf("could not pause the Source in D1, so nothing was removed: %w", err)
+		return leftovers, failedStep("could not pause the Source in D1, so nothing was removed", err, "")
 	}
 
 	feeds, err := a.miniflux.Feeds(ctx)
 	if err != nil {
-		return leftovers, fmt.Errorf("could not read Miniflux feeds to remove this one: %w", err)
+		return leftovers, failedStep("could not read Miniflux feeds to remove this one", err, "")
 	}
 	matched := feedsOf(feeds, alias)
 	leftovers = len(matched) > 0
 	for _, feed := range matched {
 		if err := a.miniflux.DeleteFeed(ctx, feed.ID); err != nil {
-			return leftovers, fmt.Errorf("could not remove the Miniflux feed: %w", err)
+			return leftovers, failedStep("could not remove the Miniflux feed", err, "")
 		}
 	}
 
 	ids, err := a.store.EntryIDs(ctx, alias)
 	if err != nil {
-		return leftovers, fmt.Errorf("could not list the stored issues in D1: %w", err)
+		return leftovers, failedStep("could not list the stored issues in D1", err, "")
 	}
 	leftovers = leftovers || len(ids) > 0
 	if len(ids) > 0 && a.objects == nil {
-		return leftovers, errors.New("could not remove the stored issues: R2 is not configured")
+		return leftovers, errNoR2
 	}
 	for i, id := range ids {
 		if err := a.objects.DeleteObject(ctx, id); err != nil {
-			return leftovers, fmt.Errorf("could not remove stored issue %d of %d from R2: %w", i+1, len(ids), err)
+			return leftovers, failedStep(fmt.Sprintf("could not remove stored issue %d of %d from R2", i+1, len(ids)), err, "")
 		}
 	}
 
 	if err := a.store.DeleteEntries(ctx, alias); err != nil {
-		return leftovers, fmt.Errorf("could not remove the issues from D1: %w", err)
+		return leftovers, failedStep("could not remove the issues from D1", err, "")
 	}
 	if err := a.store.DeleteSource(ctx, alias); err != nil {
-		return leftovers, fmt.Errorf("could not remove the Source row from D1: %w", err)
+		return leftovers, failedStep("could not remove the Source row from D1", err, "")
 	}
 	return leftovers, nil
 }

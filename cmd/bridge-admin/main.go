@@ -18,6 +18,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/cloudflare/d1"
 	"github.com/felipeafreitas/agregado/internal/cloudflare/r2"
 	"github.com/felipeafreitas/agregado/internal/config"
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/logging"
 	"github.com/felipeafreitas/agregado/internal/miniflux"
 	"github.com/felipeafreitas/agregado/internal/provenance"
@@ -25,12 +26,16 @@ import (
 	"github.com/joho/godotenv"
 )
 
+// fatal records why the app can't run and exits. That is a setting or a taken
+// port, so the cause is a dependency.
 func fatal(msg string, err error) {
-	slog.Error(msg, "component", "main", "err", err)
+	evidence.Helper()
+	evidence.Error(context.Background(), evidence.Failure{Code: evidence.StartFailed, Cause: evidence.Dependency, Msg: msg, Err: err}, "component", "main")
 	os.Exit(1)
 }
 
 func main() {
+	defer evidence.ExitOnPanic(context.Background())
 	godotenv.Load()
 	cfg, err := config.LoadBridgeAdmin()
 	if err != nil {
@@ -82,6 +87,6 @@ func main() {
 	shutdownCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
 	defer stop()
 	if err := server.Shutdown(shutdownCtx); err != nil {
-		slog.Error("shutdown failed", "component", "main", "err", err)
+		slog.Warn("shutdown failed", "component", "main", "err", err)
 	}
 }

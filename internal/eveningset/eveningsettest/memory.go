@@ -16,7 +16,7 @@ type Memory struct {
 	launch   time.Time
 	sets     []eveningset.Set
 	archived map[eveningset.ItemID]bool
-	matches  map[string]map[string]int64
+	matches  map[string]map[string]eveningset.Match
 	calls    map[time.Time]int
 	notified map[time.Time]notification
 	seen     map[string]map[string]time.Time
@@ -92,6 +92,9 @@ func (m *Memory) Act(_ context.Context, id eveningset.ItemID, action eveningset.
 		item.SkippedAt = &at
 	case action == eveningset.Done && item.DoneAt == nil:
 		for i := range m.sets {
+			if m.savedAgain(item.Ref, set.BuiltAt, m.sets[i].BuiltAt) {
+				continue
+			}
 			for j := range m.sets[i].Items {
 				same := &m.sets[i].Items[j]
 				if same.Kind == item.Kind && same.Ref == item.Ref && !m.sets[i].Evening.Before(id.Evening) && same.DoneAt == nil {
@@ -101,6 +104,17 @@ func (m *Memory) Act(_ context.Context, id eveningset.ItemID, action eveningset.
 		}
 	}
 	return nil
+}
+
+// savedAgain says whether a marker was first seen after one set was built and
+// by the time another was.
+func (m *Memory) savedAgain(ref string, after, by time.Time) bool {
+	for marker, at := range m.seen[ref] {
+		if marker != "" && at.After(after) && !at.After(by) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Memory) Takeaway(_ context.Context, id eveningset.ItemID, text string, _ time.Time) error {
@@ -122,27 +136,27 @@ func (m *Memory) Record(context.Context) (eveningset.Record, error) {
 		if set.OpenedAt != nil {
 			record.Opened = append(record.Opened, set.Evening)
 		}
-		for _, item := range set.Items {
+		for _, item := range slices.Backward(set.Items) {
 			if item.Takeaway != "" {
-				record.Takeaways = append(record.Takeaways, set.Evening)
+				record.Takeaways = append(record.Takeaways, eveningset.Written{Evening: set.Evening, Goal: item.Goal, Title: item.Title, URL: item.URL, Text: item.Takeaway})
 			}
 		}
 	}
 	slices.SortFunc(record.Opened, time.Time.Compare)
-	slices.SortFunc(record.Takeaways, time.Time.Compare)
+	slices.SortStableFunc(record.Takeaways, func(a, b eveningset.Written) int { return b.Evening.Compare(a.Evening) })
 	return record, nil
 }
 
-func (m *Memory) ToArchive(context.Context) ([]string, error) {
+func (m *Memory) ToArchive(context.Context) (map[string]time.Time, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	ids := map[string]bool{}
+	done := map[string]time.Time{}
 	m.done(func(k eveningset.ItemID, item eveningset.Item) {
-		if !m.archived[k] {
-			ids[item.Ref] = true
+		if built := m.find(k.Evening).BuiltAt; !m.archived[k] && !built.Before(done[item.Ref]) {
+			done[item.Ref] = built
 		}
 	})
-	return slices.Sorted(maps.Keys(ids)), nil
+	return done, nil
 }
 
 func (m *Memory) Archived(_ context.Context, id string, _ time.Time) error {
@@ -255,36 +269,62 @@ func (m *Memory) DiscoveryTrial(context.Context) (eveningset.DiscoveryTrial, err
 	return trial, nil
 }
 
-func (m *Memory) Matches(_ context.Context, version string) (map[string]int64, error) {
+func (m *Memory) Matches(_ context.Context, version string) (map[string]eveningset.Match, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return maps.Clone(m.matches[version]), nil
 }
 
-func (m *Memory) SaveMatch(_ context.Context, version, bookmarkID string, goalID int64) error {
+func (m *Memory) MatchCalls(_ context.Context, at time.Time) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.matches == nil {
-		m.matches = map[string]map[string]int64{}
-	}
-	if m.matches[version] == nil {
-		m.matches[version] = map[string]int64{}
-	}
-	m.matches[version][bookmarkID] = goalID
-	return nil
+	return m.calls[eveningset.MatchDay(at)], nil
 }
 
-func (m *Memory) TakeMatchCall(_ context.Context, day time.Time, limit int) (bool, error) {
+func (m *Memory) ClaimMatch(_ context.Context, version, bookmarkID string, at, until time.Time, limit int) (eveningset.Claim, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	match, asked := m.matches[version][bookmarkID]
+	if asked && (match.Answered() || at.Before(match.RetryAt)) {
+		return eveningset.Taken, nil
+	}
+	day := eveningset.MatchDay(at)
 	if m.calls[day] >= limit {
-		return false, nil
+		return eveningset.NoneLeft, nil
 	}
 	if m.calls == nil {
 		m.calls = map[time.Time]int{}
 	}
 	m.calls[day]++
-	return true, nil
+	match.At, match.RetryAt = at, until
+	m.putMatch(version, bookmarkID, match)
+	return eveningset.Claimed, nil
+}
+
+func (m *Memory) SaveMatch(_ context.Context, version, bookmarkID string, goalID int64, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.putMatch(version, bookmarkID, eveningset.Match{GoalID: goalID, At: at, Failures: m.matches[version][bookmarkID].Failures})
+	return nil
+}
+
+func (m *Memory) RetryMatch(_ context.Context, version, bookmarkID string, failures int, at, retryAt time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if match, asked := m.matches[version][bookmarkID]; !asked || !match.Answered() {
+		m.putMatch(version, bookmarkID, eveningset.Match{At: at, RetryAt: retryAt, Failures: failures})
+	}
+	return nil
+}
+
+func (m *Memory) putMatch(version, bookmarkID string, match eveningset.Match) {
+	if m.matches == nil {
+		m.matches = map[string]map[string]eveningset.Match{}
+	}
+	if m.matches[version] == nil {
+		m.matches[version] = map[string]eveningset.Match{}
+	}
+	m.matches[version][bookmarkID] = match
 }
 
 func (m *Memory) ClaimNotification(_ context.Context, evening, _ time.Time) (bool, error) {

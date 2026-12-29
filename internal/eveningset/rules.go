@@ -1,6 +1,7 @@
 package eveningset
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -41,7 +42,7 @@ type candidate struct {
 	Goal *goals.Goal
 	// GoalUnknown: the model has not been asked yet, or could not say.
 	GoalUnknown bool
-	// BroughtBack: it had Expired, and Goal is new.
+	// BroughtBack: it had Expired, and Goal can bring it back.
 	BroughtBack bool
 }
 
@@ -105,38 +106,65 @@ func (p Past) expired(c candidate, launch, now time.Time) (time.Time, bool) {
 	switch {
 	case !again.IsZero():
 		saved = again
+	case p.startsExpired(c.Bookmark, launch):
+		return now, true
 	case saved.Before(launch):
-		// Saved by n8n shortly before launch: it starts as new.
-		if len(markers(c.Bookmark.Note)) == 0 || saved.Before(launch.AddDate(0, 0, -ExpireDays)) {
-			return now, true
-		}
 		saved = launch
 	}
 	late := !now.Before(saved.AddDate(0, 0, ExpireDays))
 	return now, skips >= ExpireSkips || late && c.Goal == nil && !c.GoalUnknown
 }
 
-// eligible are the candidates that can be offered, in the order given, with at
-// most one Expired one that a new Goal brings back. expired are those that
-// Expired just now. One that would Expire unless it matches a Goal, which is
-// not known yet, is in neither.
+// see is p with what a look at b now adds: b itself, and markers not seen yet.
+func (p Past) see(b karakeep.Bookmark, now time.Time) Past {
+	seen := map[string]time.Time{}
+	for _, id := range append([]string{""}, markers(b.Note)...) {
+		seen[id] = now
+	}
+	maps.Copy(seen, p.Seen)
+	p.Seen = seen
+	return p
+}
+
+// startsExpired says whether b was in the Pile at the launch and is not one of
+// those that start as new: n8n's of the ExpireDays before it.
+func (p Past) startsExpired(b karakeep.Bookmark, launch time.Time) bool {
+	return p.savedAgain(b, launch).IsZero() && b.CreatedAt.Before(launch) &&
+		(len(markers(b.Note)) == 0 || b.CreatedAt.Before(launch.AddDate(0, 0, -ExpireDays)))
+}
+
+// canComeBack says whether one of the Goals can bring b back, which Expired at
+// since: a Goal that is new since then or, for what started Expired, any. Each
+// Goal does it once.
+func (p Past) canComeBack(b karakeep.Bookmark, by goals.List, launch, since time.Time) bool {
+	started := p.startsExpired(b, launch)
+	return slices.ContainsFunc(by, func(g goals.Goal) bool {
+		return (started || g.ActivatedAt != nil && g.ActivatedAt.After(since)) && !slices.Contains(p.BroughtBackBy, g.ID)
+	})
+}
+
+// eligible are the candidates that can be offered, in the order given, the
+// Expired ones that a Goal brings back included (pick takes one of them).
+// expired are those that Expired just now. One that would Expire unless it
+// matches a Goal, which is not known yet, is in neither.
 func eligible(all []candidate, pasts map[string]Past, launch, now time.Time) (offer []candidate, expired []string) {
-	broughtBack := false
 	for _, c := range all {
 		past := pasts[c.Bookmark.ID]
 		since, isExpired := past.expired(c, launch, now)
-		switch {
-		case !isExpired:
+		if !isExpired {
 			if c.GoalUnknown {
 				if _, would := past.expired(candidate{Bookmark: c.Bookmark}, launch, now); would {
 					continue
 				}
 			}
 			offer = append(offer, c)
-		case past.ExpiredAt == nil || !past.ExpiredAt.Equal(since):
+			continue
+		}
+		if past.ExpiredAt == nil || !past.ExpiredAt.Equal(since) {
 			expired = append(expired, c.Bookmark.ID)
-		case !broughtBack && c.Goal != nil && c.Goal.ActivatedAt != nil && c.Goal.ActivatedAt.After(since) && !slices.Contains(past.BroughtBackBy, c.Goal.ID):
-			broughtBack, c.BroughtBack = true, true
+		}
+		if c.Goal != nil && past.canComeBack(c.Bookmark, goals.List{*c.Goal}, launch, since) {
+			c.BroughtBack = true
 			offer = append(offer, c)
 		}
 	}

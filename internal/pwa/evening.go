@@ -8,8 +8,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/eveningset"
 	"github.com/felipeafreitas/agregado/internal/evidence"
+	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 )
 
 // ActionHeader marks an action app.js or sw.js sends for the reader, who has
@@ -45,6 +47,8 @@ type eveningView struct {
 type eveningItem struct {
 	eveningset.Item
 	Copy eveningset.Copy
+	// Claims are up to two of a Discovery's Summary, as the Digest shows them.
+	Claims []string
 	// Of is how many items the set has.
 	Of int
 	// Shown is the one item the page starts with.
@@ -88,14 +92,33 @@ func (a *App) showEvening(w http.ResponseWriter, r *http.Request) {
 		// The worker keeps only pages that are OK, so a copy it has stays.
 		status = http.StatusServiceUnavailable
 	}
-	a.render(w, status, "evening.html", newEveningView(tonight, copies, down))
+	a.render(w, status, "evening.html", newEveningView(tonight, copies, a.discoveryClaims(r.Context(), tonight.Set), down))
 }
 
-func newEveningView(tonight eveningset.Tonight, copies map[int]eveningset.Copy, down bool) eveningView {
+// discoveryClaims are what the stored Summaries say of the Discoveries still
+// waiting, by position. Without them the set is as good, so a failure is only
+// logged.
+func (a *App) discoveryClaims(ctx context.Context, set eveningset.Set) map[int][]string {
+	claims := map[int][]string{}
+	for _, item := range set.Waiting() {
+		if item.Kind != eveningset.Discovery {
+			continue
+		}
+		article, err := a.Articles.Article(ctx, item.Ref)
+		if err == nil {
+			claims[item.Position] = digestartifact.Claims(article.Summary)
+		} else if !errors.Is(err, preferenceexport.ErrNotFound) {
+			logWarn("read a Discovery's Summary", item.Ref, err)
+		}
+	}
+	return claims
+}
+
+func newEveningView(tonight eveningset.Tonight, copies map[int]eveningset.Copy, claims map[int][]string, down bool) eveningView {
 	view := eveningView{Status: tonight.Status, Down: down, Date: tonight.Evening.Format("Monday, January 2"), Key: tonight.Evening.Format(time.DateOnly), Opens: tonight.Opens.Format("15:04")}
 	for i, item := range tonight.Set.Waiting() {
 		id := eveningset.ItemID{Evening: tonight.Evening, Position: item.Position}
-		shown := eveningItem{Item: item, Copy: copies[item.Position], Of: len(tonight.Set.Items), Shown: i == 0, Action: itemPath(id)}
+		shown := eveningItem{Item: item, Copy: copies[item.Position], Claims: claims[item.Position], Of: len(tonight.Set.Items), Shown: i == 0, Action: itemPath(id)}
 		if item.AsksTakeaway() {
 			shown.Takeaway = &takeawayView{Item: item, Hidden: true, Action: takeawayPath(id)}
 		}

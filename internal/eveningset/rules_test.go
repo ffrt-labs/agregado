@@ -202,13 +202,13 @@ func TestSavingALinkAgainStartsItOver(t *testing.T) {
 
 func TestANewGoalBringsBackAMatchingExpiredBookmarkOnceAndOnePerSet(t *testing.T) {
 	r := newRig(t)
-	r.activate(1, "chess", on(-10))
-	for i, title := range []string{"sailing one", "sailing two", "old chess", "other"} {
+	for i, title := range []string{"sailing one", "sailing two", "other"} {
 		r.save(title, i, note(""))
 	}
 	r.want(on(1)) // all from before launch
 	r.activate(2, "sailing", on(1).Add(time.Hour))
 	r.save("new sailing", 0, created(on(1).Add(2*time.Hour)))
+	r.match(on(1).Add(3 * time.Hour))
 	r.want(on(2), "new sailing", "sailing two")
 	// Nobody saw that set, so it did not come back yet.
 	r.want(on(3), "new sailing", "sailing two")
@@ -217,14 +217,48 @@ func TestANewGoalBringsBackAMatchingExpiredBookmarkOnceAndOnePerSet(t *testing.T
 	r.open(on(4))
 	r.want(on(5), "new sailing")
 	// The same Goal, Parked and made active again, is not a new one.
-	r.goals.List = r.goals.List[:1]
+	r.goals.List = nil
 	r.want(on(6), "new sailing")
 	r.activate(2, "sailing", on(6))
 	r.want(on(7), "new sailing")
 	// Another one is.
+	r.goals.List = nil
 	r.activate(3, "two", on(7).Add(time.Hour))
-	r.goals.List = slices.DeleteFunc(r.goals.List, func(g goals.Goal) bool { return g.ID == 2 })
+	r.match(on(7).Add(2 * time.Hour))
 	r.want(on(8), "sailing two", "new sailing")
+}
+
+// The Goals are set before the first evening, and most links are older.
+func TestGoalsActiveAtTheLaunchBringBackWhatWasSavedBeforeIt(t *testing.T) {
+	r := newRig(t)
+	r.activate(1, "sailing", on(-10))
+	r.activate(2, "chess", on(-9))
+	for i, title := range []string{"old chess", "old sailing", "other"} {
+		r.save(title, i, note(""), created(on(-300+i)))
+	}
+	r.match(on(1).Add(-8 * time.Hour)) // polled since the morning
+	r.want(on(1), "old sailing")
+	r.open(on(1))
+	r.act(on(1), "old sailing", eveningset.Skip)
+	r.want(on(2), "old chess")
+	r.open(on(2))
+	r.want(on(3)) // each came back once
+	// Another Goal, later, can bring one back again.
+	r.activate(3, "old", on(3).Add(time.Hour))
+	r.goals.List = r.goals.List[2:]
+	r.match(on(3).Add(2 * time.Hour))
+	r.want(on(4), "old sailing")
+}
+
+// What was new at the launch and Skipped three times stays away.
+func TestAGoalActiveAtTheLaunchDoesNotBringBackWhatExpiredSince(t *testing.T) {
+	r := newRig(t)
+	r.activate(1, "sailing", on(-10))
+	r.save("sailing", 0, created(on(-5)))
+	for day := 1; day <= 3; day++ {
+		r.act(on(day), "sailing", eveningset.Skip)
+	}
+	r.want(on(4))
 }
 
 func TestWhatWasBroughtBackCanBeReadLikeAnyOther(t *testing.T) {
@@ -232,6 +266,7 @@ func TestWhatWasBroughtBackCanBeReadLikeAnyOther(t *testing.T) {
 	r.save("sailing", 0, note(""))
 	r.want(on(1))
 	r.activate(1, "sailing", on(1).Add(time.Hour))
+	r.match(on(2).Add(-time.Hour))
 	r.open(on(2))
 	items := r.tonight(on(2)).Set.Items
 	if len(items) != 1 || !items[0].BroughtBack || items[0].Goal != "sailing" {
@@ -240,5 +275,25 @@ func TestWhatWasBroughtBackCanBeReadLikeAnyOther(t *testing.T) {
 	r.act(on(2), "sailing", eveningset.Done)
 	if !r.karakeep.Archived("sailing") {
 		t.Error("not archived")
+	}
+}
+
+// Done offline before the link was saved again, and sent after.
+func TestALateDoneLeavesWhatWasSavedAgainSince(t *testing.T) {
+	r := launched(t)
+	r.save("a", 0, note("todoist:1"), created(on(2)))
+	first := r.tonight(on(3)).Evening
+	r.karakeep.Change("a", func(b *karakeepfake.Bookmark) { b.Note = "todoist:1\n\ntodoist:2" })
+	r.want(on(4), "a")
+	if err := r.service.Act(ctx, eveningset.ItemID{Evening: first, Position: 1}, eveningset.Done, on(4)); err != nil {
+		t.Fatal(err)
+	}
+	if waiting := r.tonight(on(4)).Set.Waiting(); len(waiting) != 1 || r.karakeep.Archived("a") {
+		t.Errorf("waiting = %+v, archived %v", waiting, r.karakeep.Archived("a"))
+	}
+	r.want(on(5), "a")
+	r.act(on(5), "a", eveningset.Done)
+	if !r.karakeep.Archived("a") {
+		t.Error("its own Done did not archive it")
 	}
 }

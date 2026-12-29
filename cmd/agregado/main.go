@@ -197,7 +197,7 @@ func main() {
 	// The Evening Set (#311, ADR-0019). Without Karakeep the page says it is
 	// not set up.
 	eveningRepo, settingsRepo := storage.NewEveningSetRepo(db), storage.NewSettingsRepo(db)
-	evening := eveningset.Config{Store: eveningRepo, Goals: goalRepo, Matcher: provider, Opens: eveningset.OpensWith(settingsRepo)}
+	evening := eveningset.Config{Store: eveningRepo, Goals: goalRepo, Matcher: provider, Opens: eveningset.OpensWith(settingsRepo, eveningRepo)}
 	if cfg.Karakeep.Address != "" && cfg.Karakeep.APIKey != "" {
 		evening.Bookmarks = karakeep.New(cfg.Karakeep.Address, cfg.Karakeep.APIKey, cfg.Karakeep.Timeout)
 	}
@@ -211,7 +211,7 @@ func main() {
 	devSafe := cfg.DevSafe && router.Offline()
 	if devSafe {
 		// The offline stack is looked at and tested at any hour.
-		evening.Opens = func(context.Context) (eveningset.TimeOfDay, error) { return eveningset.Rollover, nil }
+		evening.Opens = func(context.Context, time.Time) (eveningset.TimeOfDay, error) { return eveningset.Rollover, nil }
 	}
 	eveningService := eveningset.New(evening)
 	// Its one notification (#313), which n8n asks about and sends.
@@ -266,6 +266,11 @@ func main() {
 	// Shutdown
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer shutdownCancel()
+
+	// Matching calls that were made are paid for: their answers are kept.
+	matchingCtx, matchingCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer matchingCancel()
+	eveningService.Wait(matchingCtx)
 
 	// After the server, so spans of requests that just finished are flushed too.
 	if err := tracing.Shutdown(shutdownCtx); err != nil {

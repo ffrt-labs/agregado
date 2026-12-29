@@ -29,18 +29,18 @@ func NewHandler(secret string, notifier *Notifier, now func() time.Time) *Handle
 }
 
 // Claim answers with the Notification: whether to send one now. It is a POST
-// because a yes is given once an evening.
+// because a yes is given once an evening. Every poll, whatever the answer, also
+// has a few Bookmarks matched to the Goals (Service.MatchMore), after the answer
+// is known and without waiting: the model can be slow.
 func (h *Handler) Claim(w http.ResponseWriter, r *http.Request) {
 	if !privateapi.Allowed(w, r, h.secret) {
 		return
 	}
-	notification, err := h.notifier.Claim(r.Context(), h.now())
+	now := h.now()
+	notification, err := h.notifier.Claim(r.Context(), now)
+	h.notifier.service.MatchMore(r.Context(), now)
 	if err != nil {
 		evidence.Error(r.Context(), evidence.Failure{Code: evidence.EveningNotificationFailed, Msg: "decide on the evening notification failed", Err: err}, "component", "eveningset")
-		if errors.Is(err, ErrUnavailable) {
-			http.Error(w, ErrUnavailable.Error(), http.StatusServiceUnavailable)
-			return
-		}
 		http.Error(w, "the evening notification could not be decided on", http.StatusInternalServerError)
 		return
 	}

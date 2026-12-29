@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -19,6 +20,12 @@ import (
 const (
 	// buildBudget bounds one build, all of Karakeep and the models included.
 	buildBudget = time.Minute
+	// pickBudget is how much of that goes to reading the Bookmarks to offer.
+	pickBudget = 30 * time.Second
+	// severalUnreadable failures, with no Bookmark read, mean that Karakeep is
+	// down. Fewer are left out, and after maxUnreadable no more are tried.
+	severalUnreadable = 3
+	maxUnreadable     = 20
 	// maxPages bounds what is read of the Pile: 2,000 Bookmarks.
 	maxPages = 20
 )
@@ -60,10 +67,11 @@ type Config struct {
 	Goals     Goals
 	// Matcher may be nil: no Bookmark then matches a Goal.
 	Matcher Matcher
-	// MatchBudget is how long a build waits for matching, in all.
+	// MatchBudget is how long a build waits for matching, in all. The calls it
+	// made go on without it.
 	MatchBudget time.Duration
 	// Opens may be nil. An earlier time than OpensAt opens the set earlier.
-	Opens func(ctx context.Context) (TimeOfDay, error)
+	Opens func(ctx context.Context, now time.Time) (TimeOfDay, error)
 	// Discoveries may be nil: free places then stay free.
 	Discoveries Discoveries
 }
@@ -71,8 +79,15 @@ type Config struct {
 // Service builds each evening's set and records what is done with it.
 type Service struct {
 	Config
-	// building keeps a second build from asking the models the same again.
+	// building keeps a second build from doing the same work again.
 	building sync.Mutex
+	// polling is held while a poll's calls are made, background has those and
+	// a build's.
+	polling    sync.Mutex
+	background running
+
+	restMu    sync.Mutex
+	restUntil time.Time
 }
 
 func New(c Config) *Service {
@@ -115,7 +130,7 @@ func (s *Service) Tonight(ctx context.Context, now time.Time) (Tonight, error) {
 	asked := OpensAt
 	if s.Opens != nil {
 		var err error
-		if asked, err = s.Opens(ctx); err != nil {
+		if asked, err = s.Opens(ctx, now); err != nil {
 			return tonight, err
 		}
 	}
@@ -162,7 +177,7 @@ func (s *Service) build(ctx context.Context, evening, now time.Time) (Set, error
 		return Set{}, err
 	}
 	// Done, though Karakeep does not know yet.
-	pile = slices.DeleteFunc(pile, func(b karakeep.Bookmark) bool { return slices.Contains(undone, b.ID) })
+	pile = without(pile, undone)
 	// Before the launch is stored, so that what is there then is never taken
 	// for saved again.
 	seen := map[string][]string{}
@@ -184,16 +199,17 @@ func (s *Service) build(ctx context.Context, evening, now time.Time) (Set, error
 	if err != nil {
 		return Set{}, err
 	}
-	matches, err := s.match(ctx, pile, list, now)
+	matches, err := s.matches(ctx, pile, pasts, list, launch, now)
 	if err != nil {
 		return Set{}, err
 	}
 	matching := s.Matcher != nil && len(list.Active()) > 0
 	var candidates []candidate
 	for _, b := range pile {
-		goal, known := matches[b.ID]
+		match, asked := matches[b.ID]
+		known := asked && match.Answered()
 		c := candidate{Bookmark: b, GoalUnknown: matching && !known}
-		if i := slices.IndexFunc(list, func(g goals.Goal) bool { return g.Active && g.ID == goal }); i >= 0 {
+		if i := slices.IndexFunc(list, func(g goals.Goal) bool { return known && g.Active && g.ID == match.GoalID }); i >= 0 {
 			c.Goal = &list[i]
 		}
 		candidates = append(candidates, c)
@@ -228,6 +244,33 @@ func (s *Service) build(ctx context.Context, evening, now time.Time) (Set, error
 	return stored, err
 }
 
+// matches are the answers a build has: those there are, and what the model says
+// in time of the few that tonight's set could offer and nobody asked about yet.
+func (s *Service) matches(ctx context.Context, pile []karakeep.Bookmark, pasts map[string]Past, list goals.List, launch, now time.Time) (map[string]Match, error) {
+	active, version := list.Active(), list.Version()
+	if s.Matcher == nil || len(active) == 0 {
+		return nil, nil
+	}
+	known, err := s.Store.Matches(ctx, version)
+	if err != nil {
+		return nil, err
+	}
+	unasked := slices.DeleteFunc(questions(pile, known, pasts, active, launch, now), func(q question) bool { return q.expired })
+	if len(unasked) == 0 {
+		return known, nil
+	}
+	if err := s.matchForBuild(ctx, unasked, active, version, known, now); err != nil {
+		return nil, err
+	}
+	return s.Store.Matches(ctx, version)
+}
+
+// without is pile less the Bookmarks in done, which Karakeep does not know are
+// read.
+func without(pile []karakeep.Bookmark, done map[string]time.Time) []karakeep.Bookmark {
+	return slices.DeleteFunc(pile, func(b karakeep.Bookmark) bool { _, is := done[b.ID]; return is })
+}
+
 // pile lists every Bookmark not archived, newest first.
 func (s *Service) pile(ctx context.Context) ([]karakeep.Bookmark, error) {
 	var all []karakeep.Bookmark
@@ -247,24 +290,38 @@ func (s *Service) pile(ctx context.Context) ([]karakeep.Bookmark, error) {
 }
 
 // pick takes the first MaxItems candidates there is something to read of,
-// those matching a Goal first. It reads each one's copy for its length.
+// those matching a Goal first, and one of them at most that was brought back. It
+// reads each one's copy for its length. One that cannot be read is left out, and
+// the next takes its place, unless Karakeep looks down: then it is ErrUnavailable.
 func (s *Service) pick(ctx context.Context, offer []candidate) ([]Item, error) {
 	ordered := slices.Clone(offer)
 	slices.SortStableFunc(ordered, func(a, b candidate) int {
 		return cmp.Compare(b2i(a.Goal == nil), b2i(b.Goal == nil))
 	})
+	reading, cancel := context.WithTimeout(ctx, pickBudget)
+	defer cancel()
 	var items []Item
+	broughtBack := false
+	read, unreadable := 0, 0
 	for _, c := range ordered {
-		if len(items) == MaxItems {
+		if len(items) == MaxItems || unreadable == maxUnreadable || reading.Err() != nil {
 			break
 		}
-		b, err := s.Bookmarks.Bookmark(ctx, c.Bookmark.ID)
+		if c.BroughtBack && broughtBack {
+			continue
+		}
+		b, err := s.Bookmarks.Bookmark(reading, c.Bookmark.ID)
 		if errors.Is(err, karakeep.ErrNotFound) {
 			continue // deleted a moment ago
 		}
-		if err != nil {
+		if errors.Is(err, karakeep.ErrDown) {
 			return nil, unavailable(err)
 		}
+		if err != nil {
+			unreadable++
+			continue
+		}
+		read++
 		item := Item{Kind: Bookmark, Ref: b.ID, URL: webURL(b.URL), Why: why(b.Note), Minutes: Readable(b.UntrustedHTML, b.URL).Minutes, BroughtBack: c.BroughtBack}
 		if item.URL == "" && item.Minutes == 0 {
 			continue
@@ -274,6 +331,13 @@ func (s *Service) pick(ctx context.Context, offer []candidate) ([]Item, error) {
 			item.GoalID, item.Goal = c.Goal.ID, c.Goal.Title
 		}
 		items = append(items, item)
+		broughtBack = broughtBack || c.BroughtBack
+	}
+	if unreadable >= severalUnreadable && read == 0 {
+		return nil, unavailable(karakeep.ErrUnavailable)
+	}
+	if unreadable > 0 {
+		slog.WarnContext(ctx, "evening set: some Bookmarks could not be read and are left out tonight", "component", "eveningset", "count", unreadable)
 	}
 	return items, nil
 }
@@ -302,8 +366,9 @@ func (s *Service) discover(ctx context.Context, wanted Wanted) []Item {
 }
 
 // Copies reads the copies of the items still waiting, by position. An item
-// without one is absent: Karakeep has none, or the Bookmark is gone. It is
-// ErrUnavailable, with the copies it did get, when Karakeep did not answer.
+// without one is absent: Karakeep has none, or the Bookmark is gone. One that
+// could not be read is Failed. It is ErrUnavailable, with the copies it did get,
+// when that was Karakeep's doing: it is down, or none could be read.
 func (s *Service) Copies(ctx context.Context, set Set) (map[int]Copy, error) {
 	copies := map[int]Copy{}
 	if s.Bookmarks == nil {
@@ -311,7 +376,7 @@ func (s *Service) Copies(ctx context.Context, set Set) (map[int]Copy, error) {
 	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	var failed error
+	down, read, failed := false, 0, 0
 	for _, item := range set.Waiting() {
 		if item.Kind != Bookmark {
 			continue
@@ -323,14 +388,21 @@ func (s *Service) Copies(ctx context.Context, set Set) (map[int]Copy, error) {
 			defer mu.Unlock()
 			switch {
 			case err != nil && !errors.Is(err, karakeep.ErrNotFound):
-				failed = unavailable(err)
+				failed++
+				down = down || errors.Is(err, karakeep.ErrDown)
+				copies[item.Position] = Copy{Failed: true}
+				return
 			case readable.Minutes > 0:
 				copies[item.Position] = readable
 			}
+			read++
 		})
 	}
 	wg.Wait()
-	return copies, failed
+	if down || failed > 0 && read == 0 {
+		return copies, unavailable(karakeep.ErrUnavailable)
+	}
+	return copies, nil
 }
 
 // Shown records that the page showed the set: the evening was opened.
@@ -356,25 +428,26 @@ func (s *Service) Act(ctx context.Context, id ItemID, action Action, now time.Ti
 
 // archiveDone archives in Karakeep what is Done and not archived yet, and
 // returns the Bookmarks for which that still did not work.
-func (s *Service) archiveDone(ctx context.Context, now time.Time) []string {
-	ids, err := s.Store.ToArchive(ctx)
+func (s *Service) archiveDone(ctx context.Context, now time.Time) map[string]time.Time {
+	done, err := s.Store.ToArchive(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "evening set: reading what to archive failed", "component", "eveningset", "err", err)
 		return nil
 	}
-	if len(ids) == 0 {
+	if len(done) == 0 {
 		return nil
 	}
 	pasts, err := s.Store.Pasts(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "evening set: reading what to archive failed", "component", "eveningset", "err", err)
-		return ids
+		return done
 	}
-	for i, id := range ids {
-		if err := s.archive(ctx, id, pasts[id]); err != nil {
-			slog.WarnContext(ctx, "evening set: archiving failed, will try again", "component", "eveningset", "waiting", len(ids)-i)
-			return ids[i:] // the rest would wait for the same timeout
+	for _, id := range slices.Sorted(maps.Keys(done)) {
+		if err := s.archive(ctx, id, pasts[id], done[id]); err != nil {
+			slog.WarnContext(ctx, "evening set: archiving failed, will try again", "component", "eveningset", "waiting", len(done))
+			return done // the rest would wait for the same timeout
 		}
+		delete(done, id)
 		if err := s.Store.Archived(ctx, id, now); err != nil {
 			slog.WarnContext(ctx, "evening set: recording an archived Bookmark failed", "component", "eveningset", "err", err)
 		}
@@ -382,13 +455,14 @@ func (s *Service) archiveDone(ctx context.Context, now time.Time) []string {
 	return nil
 }
 
-// archive archives a Bookmark, unless it was saved again since it was offered:
-// then it stays in the Pile, to come back. One that is gone needs nothing.
-func (s *Service) archive(ctx context.Context, id string, past Past) error {
+// archive archives a Bookmark, unless it was saved again since the set it is
+// Done in was built: then it stays in the Pile, to come back. One that is gone
+// needs nothing.
+func (s *Service) archive(ctx context.Context, id string, past Past, built time.Time) error {
 	b, err := s.Bookmarks.Bookmark(ctx, id)
 	if err == nil {
 		for _, m := range markers(b.Note) {
-			if _, seen := past.Seen[m]; !seen {
+			if at, seen := past.Seen[m]; !seen || at.After(built) {
 				return nil
 			}
 		}

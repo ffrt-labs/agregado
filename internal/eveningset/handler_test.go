@@ -43,7 +43,7 @@ func TestTheAPIAnswersYesOnceAndHearsThatItWasSent(t *testing.T) {
 		t.Fatalf("answer = %s, %v", w.Body, err)
 	}
 	if got["due"] != true || got["evening"] != "2026-12-01" || got["title"] != "Evening Set" || got["link"] != "https://agregado.example/evening" ||
-		got["text"] != "1 article is waiting, about 1 minute to read.\nhttps://agregado.example/evening" {
+		got["text"] != "1 thing to read is waiting, about 1 minute.\nhttps://agregado.example/evening" {
 		t.Errorf("answer = %v", got)
 	}
 	if w := r.post("", "secret", at9(1)); strings.TrimSpace(w.Body.String()) != `{"due":false}` {
@@ -89,22 +89,52 @@ func (brokenSettings) EveningNotification(context.Context) (eveningset.Notificat
 }
 
 func TestAFailureIsAnErrorAndNamesNothingPrivate(t *testing.T) {
-	down := newNotifyRig(t, "")
-	down.karakeep.SetDown(true)
 	broken := newNotifyRig(t, "")
 	broken.notifier = eveningset.NewNotifier(broken.service, broken.store, brokenSettings{}, "")
-	for _, c := range []struct {
-		name string
-		r    *notifyRig
-		want int
-	}{{"Karakeep down", down, http.StatusServiceUnavailable}, {"the database down", broken, http.StatusInternalServerError}} {
-		log := evidencetest.Capture(t)
-		w := c.r.post("", "secret", at9(1))
-		if w.Code != c.want || strings.Contains(w.Body.String(), "private") || strings.Contains(w.Body.String(), "127.0.0.1") {
-			t.Errorf("%s = %d %s", c.name, w.Code, w.Body)
-		}
-		if rec := log.OneError(); rec.Code != "evening.notification_failed" || rec.Func != "Handler.Claim" {
-			t.Errorf("%s: record = %+v", c.name, rec)
-		}
+	log := evidencetest.Capture(t)
+	w := broken.post("", "secret", at9(1))
+	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "private") {
+		t.Errorf("the database down = %d %s", w.Code, w.Body)
+	}
+	if rec := log.OneError(); rec.Code != "evening.notification_failed" || rec.Func != "Handler.Claim" {
+		t.Errorf("record = %+v", rec)
+	}
+}
+
+func TestKarakeepBeingDownIsAnAnswerAndNoFailure(t *testing.T) {
+	r := newNotifyRig(t, "")
+	r.karakeep.SetDown(true)
+	log := evidencetest.Capture(t)
+	w := r.post("", "secret", at9(1))
+	r.service.Wait(ctx)
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"due":false,"reason":"the saved links cannot be reached"}` {
+		t.Errorf("answer = %d %s", w.Code, w.Body)
+	}
+	if strings.Contains(log.String(), "127.0.0.1") || strings.Contains(log.String(), "ERROR") || strings.Contains(log.String(), `"evidence"`) {
+		t.Errorf("log:\n%s", log)
+	}
+}
+
+func TestEveryPollMatchesAFewBookmarksWhateverTheHour(t *testing.T) {
+	r := newNotifyRig(t, "")
+	r.saveSetting(berlin(1, 0), "21:00", false)
+	r.goals.set("sailing")
+	for _, id := range []string{"a", "b", "c", "d"} {
+		r.save(id, 1)
+	}
+	hold := make(chan struct{})
+	r.matcher.before = func(context.Context) { <-hold }
+	r.post("", "wrong", berlin(2, 9))
+	r.post("", "secret", berlin(2, 9)) // answered though the model is not
+	r.post("", "secret", berlin(2, 10))
+	close(hold)
+	r.service.Wait(ctx)
+	if n := len(r.matcher.calls()); n != eveningset.MatchesPerPoll {
+		t.Errorf("asked %d times", n)
+	}
+	r.post("", "secret", berlin(2, 11))
+	r.service.Wait(ctx)
+	if n := len(r.matcher.calls()); n != 4 {
+		t.Errorf("asked %d times in all", n)
 	}
 }

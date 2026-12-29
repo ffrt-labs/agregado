@@ -207,7 +207,7 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 		if stored(t, s, day(3)).Items[0].DoneAt == nil {
 			t.Error("the later set still offers it")
 		}
-		if ids, err := s.ToArchive(ctx); err != nil || !slices.Equal(ids, []string{"a"}) {
+		if ids, err := s.ToArchive(ctx); err != nil || len(ids) != 1 || !ids["a"].Equal(hour(3, 18)) {
 			t.Errorf("ToArchive = %v, %v", ids, err)
 		}
 		must(t, s.Archived(ctx, "a", hour(3, 21)))
@@ -221,10 +221,32 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 		}
 	})
 
+	t.Run("a late Done does not finish what was saved again since", func(t *testing.T) {
+		s := open(t)
+		see := func(d int, markers ...string) {
+			t.Helper()
+			must(t, s.Saw(ctx, map[string][]string{"a": markers}, hour(d, 18)))
+			save(t, s, d, "a")
+		}
+		see(1, "1")
+		see(2, "1")
+		see(3, "1", "2") // saved again
+		see(4, "1", "2")
+		must(t, s.Act(ctx, eveningset.ItemID{Evening: day(1), Position: 1}, eveningset.Done, hour(4, 20)))
+		for d, want := range map[int]bool{1: true, 2: true, 3: false, 4: false} {
+			if got := stored(t, s, day(d)).Items[0].DoneAt != nil; got != want {
+				t.Errorf("evening %d: Done = %v, want %v", d, got, want)
+			}
+		}
+		if done, err := s.ToArchive(ctx); err != nil || !done["a"].Equal(hour(2, 18)) {
+			t.Errorf("ToArchive = %v, %v; want what the second evening had", done, err)
+		}
+	})
+
 	t.Run("a Takeaway is kept with its item, and one sent twice is one", func(t *testing.T) {
 		s := open(t)
 		items := append(bookmarks("a", "b"), eveningset.Item{Position: 3, Kind: eveningset.Discovery, Ref: "x", Title: "x", GoalID: 1, Goal: "G"})
-		items[0].GoalID, items[0].Goal = 1, "G"
+		items[0].GoalID, items[0].Goal, items[0].URL = 1, "G", "https://example.com/a"
 		must(t, s.Save(ctx, eveningset.Set{Evening: day(1), BuiltAt: hour(1, 18), Items: items}))
 		// Before its Done too: offline they can arrive in either order.
 		must(t, s.Takeaway(ctx, eveningset.ItemID{Evening: day(1), Position: 1}, "Use it", hour(1, 20)))
@@ -243,9 +265,24 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 				t.Errorf("on item %d = %v", position, err)
 			}
 		}
+		later := bookmarks("c", "d")
+		later[0].GoalID, later[0].Goal, later[1].GoalID, later[1].Goal = 2, "H", 2, "H"
+		must(t, s.Save(ctx, eveningset.Set{Evening: day(2), BuiltAt: hour(2, 18), Items: later}))
+		must(t, s.Takeaway(ctx, eveningset.ItemID{Evening: day(2), Position: 2}, "Second", hour(2, 20)))
+		must(t, s.Takeaway(ctx, eveningset.ItemID{Evening: day(2), Position: 1}, "First", hour(2, 20)))
 		r, err := s.Record(ctx)
-		if must(t, err); !slices.EqualFunc(r.Takeaways, []time.Time{day(1)}, time.Time.Equal) {
-			t.Errorf("Takeaways on %v", r.Takeaways)
+		must(t, err)
+		want := []eveningset.Written{ // the newest first
+			{Evening: day(2), Goal: "H", Title: "Title of d", Text: "Second"},
+			{Evening: day(2), Goal: "H", Title: "Title of c", Text: "First"},
+			{Evening: day(1), Goal: "G", Title: "Title of a", URL: "https://example.com/a", Text: "Use it more"},
+		}
+		if !slices.EqualFunc(r.Takeaways, want, func(a, b eveningset.Written) bool {
+			same := a.Evening.Equal(b.Evening)
+			a.Evening, b.Evening = time.Time{}, time.Time{}
+			return same && a == b
+		}) {
+			t.Errorf("Takeaways = %+v", r.Takeaways)
 		}
 	})
 
@@ -308,43 +345,99 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 		}
 	})
 
-	t.Run("matches are kept per version of the Goals", func(t *testing.T) {
+	t.Run("answers are kept per version of the Goals", func(t *testing.T) {
 		s := open(t)
-		must(t, s.SaveMatch(ctx, "v1", "a", 3))
-		must(t, s.SaveMatch(ctx, "v1", "b", 0))
-		must(t, s.SaveMatch(ctx, "v2", "a", 0))
-		must(t, s.SaveMatch(ctx, "v2", "a", 0))
+		must(t, s.SaveMatch(ctx, "v1", "a", 3, hour(1, 9)))
+		must(t, s.SaveMatch(ctx, "v1", "b", 0, hour(1, 9)))
+		must(t, s.SaveMatch(ctx, "v2", "a", 0, hour(1, 9)))
 		for version, want := range map[string]map[string]int64{"v1": {"a": 3, "b": 0}, "v2": {"a": 0}, "v3": {}} {
-			if got, err := s.Matches(ctx, version); err != nil || !maps.Equal(got, want) {
+			got, err := s.Matches(ctx, version)
+			if err != nil || len(got) != len(want) {
 				t.Errorf("Matches(%s) = %v, %v", version, got, err)
+			}
+			for id, goal := range want {
+				if m := got[id]; !m.Answered() || m.GoalID != goal || !m.At.Equal(hour(1, 9)) {
+					t.Errorf("%s of %s = %+v", id, version, m)
+				}
 			}
 		}
 	})
 
-	t.Run("a day has only so many matching calls, however many ask at once", func(t *testing.T) {
+	t.Run("a Bookmark is asked about by one at a time, and again only when it may be", func(t *testing.T) {
 		s := open(t)
-		var taken atomic.Int32
+		claim := func(id string, at time.Time, want eveningset.Claim) {
+			t.Helper()
+			if got, err := s.ClaimMatch(ctx, "v1", id, at, at.Add(time.Hour), 100); err != nil || got != want {
+				t.Errorf("claim of %s at %s = %v, %v; want %v", id, at.Format(time.RFC3339), got, err, want)
+			}
+		}
+		var claimed atomic.Int32
 		var wg sync.WaitGroup
 		for range 12 {
 			wg.Go(func() {
-				ok, err := s.TakeMatchCall(ctx, day(1), 5)
-				if err != nil {
+				if got, err := s.ClaimMatch(ctx, "v1", "a", hour(1, 9), hour(1, 10), 100); err != nil {
 					t.Error(err)
-				}
-				if ok {
-					taken.Add(1)
+				} else if got == eveningset.Claimed {
+					claimed.Add(1)
 				}
 			})
 		}
 		wg.Wait()
-		if taken.Load() != 5 {
-			t.Errorf("%d calls taken, want 5", taken.Load())
+		if calls, err := s.MatchCalls(ctx, hour(1, 9)); err != nil || calls != 1 || claimed.Load() != 1 {
+			t.Errorf("claimed %d times, for %d calls, %v", claimed.Load(), calls, err)
 		}
-		if ok, err := s.TakeMatchCall(ctx, day(2), 5); err != nil || !ok {
-			t.Errorf("the next day = %v, %v", ok, err)
+		claim("a", hour(1, 10).Add(-time.Second), eveningset.Taken)
+		claim("a", hour(1, 10), eveningset.Claimed) // whoever asked never came back
+
+		must(t, s.RetryMatch(ctx, "v1", "a", 2, hour(1, 10), hour(1, 14)))
+		got, err := s.Matches(ctx, "v1")
+		must(t, err)
+		if m := got["a"]; m.Answered() || m.Failures != 2 || !m.At.Equal(hour(1, 10)) || !m.RetryAt.Equal(hour(1, 14)) {
+			t.Errorf("after a failure = %+v", m)
 		}
-		if ok, err := s.TakeMatchCall(ctx, day(3), 0); err != nil || ok {
-			t.Errorf("a limit of none = %v, %v", ok, err)
+		claim("a", hour(1, 13), eveningset.Taken)
+		claim("a", hour(1, 14), eveningset.Claimed)
+		must(t, s.SaveMatch(ctx, "v1", "a", 7, hour(1, 14)))
+		must(t, s.RetryMatch(ctx, "v1", "a", 3, hour(1, 14), hour(1, 14))) // late, and an answer stays
+		claim("a", hour(9, 9), eveningset.Taken)
+		must(t, s.RetryMatch(ctx, "v1", "b", 1, hour(1, 9), hour(1, 10))) // never claimed
+		claim("b", hour(1, 9), eveningset.Taken)
+	})
+
+	t.Run("a day has only so many matching calls, however many ask at once", func(t *testing.T) {
+		s := open(t)
+		var claimed, none atomic.Int32
+		var wg sync.WaitGroup
+		for i := range 12 {
+			wg.Go(func() {
+				switch got, err := s.ClaimMatch(ctx, "v1", string(rune('a'+i)), hour(1, 9), hour(1, 10), 5); {
+				case err != nil:
+					t.Error(err)
+				case got == eveningset.Claimed:
+					claimed.Add(1)
+				case got == eveningset.NoneLeft:
+					none.Add(1)
+				}
+			})
+		}
+		wg.Wait()
+		if claimed.Load() != 5 || none.Load() != 7 {
+			t.Errorf("%d claimed and %d refused, want 5 and 7", claimed.Load(), none.Load())
+		}
+		// Refused, it was not asked about: with more calls it can be.
+		got, err := s.Matches(ctx, "v1")
+		if must(t, err); len(got) != 5 {
+			t.Errorf("%d are being asked about", len(got))
+		}
+		for _, c := range []struct {
+			at          time.Time
+			limit, want int
+			claim       eveningset.Claim
+		}{{hour(1, 23), 5, 5, eveningset.NoneLeft}, {hour(1, 23), 6, 6, eveningset.Claimed}, {hour(2, 0), 5, 1, eveningset.Claimed}, {hour(3, 0), 0, 0, eveningset.NoneLeft}} {
+			got, err := s.ClaimMatch(ctx, "v2", c.at.String()+string(rune('0'+c.limit)), c.at, c.at.Add(time.Hour), c.limit)
+			if calls, _ := s.MatchCalls(ctx, c.at); err != nil || got != c.claim || calls != c.want {
+				t.Errorf("at %s, limit %d: %v, %v, %d calls", c.at, c.limit, got, err, calls)
+			}
 		}
 	})
 

@@ -41,13 +41,19 @@ CREATE TABLE evening_set_launch (
 );
 
 -- Which Goal a Bookmark matches, asked of a model once per version of the
--- active Goals (goals.List.Version). goal_id is 0 for none.
+-- active Goals (goals.List.Version). goal_id is 0 for none, and NULL until
+-- there is an answer; it is then not asked about again before retry_at.
+-- failures are those of its own, not of an outage.
 CREATE TABLE bookmark_goal_matches (
     goals_version TEXT        NOT NULL,
     bookmark_id   TEXT        NOT NULL,
-    goal_id       BIGINT      NOT NULL,
-    matched_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (goals_version, bookmark_id)
+    goal_id       BIGINT,
+    -- When it was answered, or else last asked about.
+    asked_at      TIMESTAMPTZ NOT NULL,
+    retry_at      TIMESTAMPTZ,
+    failures      INT         NOT NULL DEFAULT 0 CHECK (failures >= 0),
+    PRIMARY KEY (goals_version, bookmark_id),
+    CHECK ((goal_id IS NULL) = (retry_at IS NOT NULL))
 );
 
 -- How many matching calls each UTC day made, as Workers AI counts its free

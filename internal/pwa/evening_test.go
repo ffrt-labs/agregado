@@ -341,6 +341,43 @@ func TestADiscoverySaysWhichKindItIsAndWhereItCameFrom(t *testing.T) {
 	}
 }
 
+func TestACopyThatCannotBeReadIsNotTheEndOfTheSet(t *testing.T) {
+	f, fake, _ := eveningFixture(t)
+	fake.Change("bk_2", func(b *karakeepfake.Bookmark) { b.HTML = "<p>Text</p>" })
+	f.serve(get("/evening"))
+	fake.SetBroken("bk_2")
+	w := f.serve(get("/evening"))
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Karakeep is not answering") {
+		t.Errorf("one copy that cannot be read = %d\n%s", w.Code, w.Body)
+	}
+	inSource(t, w.Body.String(), "<h2>Sowing</h2>", "Its copy could not be read just now. You can read it at the original.", `href="https://film.example/watch"`)
+}
+
+func TestADiscoveryShowsWhatItsArticleSays(t *testing.T) {
+	f, _, _ := eveningFixture(t)
+	f.evening.(*eveningset.Service).Discoveries = foundDiscoveries{}
+	f.articles["art-1"] = Article{ID: "art-1", Summary: `{"kind":"guide","claims":["The article is truncated.","Sow <garlic> in November.","Cover the bed.","A third."]}`}
+	f.articles["art-2"] = Article{ID: "art-2", Summary: "[content: partial]\n"}
+	items := strings.Split(f.serve(get("/evening")).Body.String(), "</article>")
+	inSource(t, items[2], "Winter &lt;sowing&gt;", `<p class="claim">Sow &lt;garlic&gt; in November.</p>`, `<p class="claim">Cover the bed.</p>`, "You did not save this one")
+	for _, no := range []string{"truncated", "A third"} {
+		if strings.Contains(items[2], no) {
+			t.Errorf("it says %q", no)
+		}
+	}
+	if n := strings.Count(items[3], `class="claim"`); n != 1 {
+		t.Errorf("with no usable claim there are %d paragraphs:\n%s", n, items[3])
+	}
+	if len(f.opens.opened) != 0 {
+		t.Error("showing it was an Open")
+	}
+	// Its Article may be gone, or its table out of reach: the set still shows.
+	delete(f.articles, "art-1")
+	if w := f.serve(get("/evening")); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Winter &lt;sowing&gt;") {
+		t.Errorf("without its Article = %d", w.Code)
+	}
+}
+
 // A Discovery has no copy to miss: with Karakeep down it reads as ever.
 func TestADiscoveryDoesNotNeedKarakeep(t *testing.T) {
 	f, fake, _ := eveningFixture(t)

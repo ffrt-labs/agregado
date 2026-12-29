@@ -93,9 +93,11 @@ func (r *EveningSetRepo) Act(ctx context.Context, id eveningset.ItemID, action e
 	case eveningset.Done:
 		sql = `
 			UPDATE evening_set_items i SET done_at = COALESCE(i.done_at, $3), skipped_at = NULL
-			FROM evening_set_items this
-			WHERE this.evening = $1 AND this.position = $2 AND i.kind = this.kind AND i.ref = this.ref
-			  AND (i.evening = this.evening OR i.evening > this.evening AND this.done_at IS NULL)`
+			FROM evening_set_items this JOIN evening_sets own USING (evening), evening_sets later
+			WHERE this.evening = $1 AND this.position = $2 AND i.kind = this.kind AND i.ref = this.ref AND later.evening = i.evening
+			  AND (i.evening = this.evening OR i.evening > this.evening AND this.done_at IS NULL AND NOT EXISTS (
+			      SELECT 1 FROM bookmark_sightings b WHERE b.bookmark_id = i.ref AND b.marker <> ''
+			      AND b.seen_at > own.built_at AND b.seen_at <= later.built_at))`
 	default:
 		return fmt.Errorf("no such action: %q", action)
 	}
@@ -106,14 +108,18 @@ func (r *EveningSetRepo) Act(ctx context.Context, id eveningset.ItemID, action e
 	return err
 }
 
-func (r *EveningSetRepo) ToArchive(ctx context.Context) ([]string, error) {
+func (r *EveningSetRepo) ToArchive(ctx context.Context) (map[string]time.Time, error) {
 	rows, err := r.db.pool.Query(ctx, `
-		SELECT DISTINCT ref FROM evening_set_items
-		WHERE kind = 'bookmark' AND done_at IS NOT NULL AND archived_at IS NULL ORDER BY ref`)
+		SELECT i.ref, MAX(s.built_at) FROM evening_set_items i JOIN evening_sets s USING (evening)
+		WHERE i.kind = 'bookmark' AND i.done_at IS NOT NULL AND i.archived_at IS NULL GROUP BY i.ref`)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
+	done := map[string]time.Time{}
+	var ref string
+	var built time.Time
+	_, err = pgx.ForEachRow(rows, []any{&ref, &built}, func() error { done[ref] = built; return nil })
+	return done, err
 }
 
 func (r *EveningSetRepo) Archived(ctx context.Context, bookmarkID string, at time.Time) error {
@@ -139,17 +145,21 @@ func (r *EveningSetRepo) Record(ctx context.Context) (eveningset.Record, error) 
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return record, err
 	}
-	for sql, evenings := range map[string]*[]time.Time{
-		`SELECT evening FROM evening_sets WHERE opened_at IS NOT NULL ORDER BY evening`:     &record.Opened,
-		`SELECT evening FROM evening_set_items WHERE takeaway IS NOT NULL ORDER BY evening`: &record.Takeaways,
-	} {
-		rows, err := r.db.pool.Query(ctx, sql)
-		if err != nil {
-			return record, err
-		}
-		if *evenings, err = pgx.CollectRows(rows, pgx.RowTo[time.Time]); err != nil {
-			return record, err
-		}
+	rows, err := r.db.pool.Query(ctx, `SELECT evening FROM evening_sets WHERE opened_at IS NOT NULL ORDER BY evening`)
+	if err != nil {
+		return record, err
+	}
+	if record.Opened, err = pgx.CollectRows(rows, pgx.RowTo[time.Time]); err != nil {
+		return record, err
+	}
+	rows, err = r.db.pool.Query(ctx, `
+		SELECT evening, goal, title, url, takeaway FROM evening_set_items
+		WHERE takeaway IS NOT NULL ORDER BY evening DESC, position DESC`)
+	if err != nil {
+		return record, err
+	}
+	if record.Takeaways, err = pgx.CollectRows(rows, pgx.RowToStructByPos[eveningset.Written]); err != nil {
+		return record, err
 	}
 	return record, nil
 }
@@ -228,22 +238,79 @@ func (r *EveningSetRepo) DiscoveryTrial(ctx context.Context) (eveningset.Discove
 	return t, err
 }
 
-func (r *EveningSetRepo) Matches(ctx context.Context, goalsVersion string) (map[string]int64, error) {
-	return collectMap[int64](ctx, r.db, `SELECT bookmark_id, goal_id FROM bookmark_goal_matches WHERE goals_version = $1`, goalsVersion)
+func (r *EveningSetRepo) Matches(ctx context.Context, goalsVersion string) (map[string]eveningset.Match, error) {
+	rows, err := r.db.pool.Query(ctx, `
+		SELECT bookmark_id, COALESCE(goal_id, 0), asked_at, retry_at, failures
+		FROM bookmark_goal_matches WHERE goals_version = $1`, goalsVersion)
+	if err != nil {
+		return nil, err
+	}
+	matches := map[string]eveningset.Match{}
+	var (
+		id      string
+		m       eveningset.Match
+		retryAt *time.Time
+	)
+	_, err = pgx.ForEachRow(rows, []any{&id, &m.GoalID, &m.At, &retryAt, &m.Failures}, func() error {
+		m.RetryAt = time.Time{}
+		if retryAt != nil {
+			m.RetryAt = *retryAt
+		}
+		matches[id] = m
+		return nil
+	})
+	return matches, err
 }
 
-func (r *EveningSetRepo) SaveMatch(ctx context.Context, goalsVersion, bookmarkID string, goalID int64) error {
+func (r *EveningSetRepo) MatchCalls(ctx context.Context, at time.Time) (int, error) {
+	var calls int
+	err := r.db.pool.QueryRow(ctx, `SELECT COALESCE(MAX(calls), 0) FROM goal_match_calls WHERE day = $1`, eveningset.MatchDay(at)).Scan(&calls)
+	return calls, err
+}
+
+func (r *EveningSetRepo) ClaimMatch(ctx context.Context, goalsVersion, bookmarkID string, at, until time.Time, limit int) (eveningset.Claim, error) {
+	claim := eveningset.Taken
+	noneLeft := errors.New("none left") // undoes the claim on the Bookmark
+	err := pgx.BeginFunc(ctx, r.db.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO bookmark_goal_matches AS m (goals_version, bookmark_id, asked_at, retry_at) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (goals_version, bookmark_id) DO UPDATE SET asked_at = EXCLUDED.asked_at, retry_at = EXCLUDED.retry_at
+			WHERE m.goal_id IS NULL AND m.retry_at <= $3`, goalsVersion, bookmarkID, at, until)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		tag, err = tx.Exec(ctx, `
+			INSERT INTO goal_match_calls AS c (day, calls) SELECT $1::date, 1 WHERE $2::int > 0
+			ON CONFLICT (day) DO UPDATE SET calls = c.calls + 1 WHERE c.calls < $2::int`, eveningset.MatchDay(at), limit)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return noneLeft
+		}
+		claim = eveningset.Claimed
+		return nil
+	})
+	if errors.Is(err, noneLeft) {
+		return eveningset.NoneLeft, nil
+	}
+	return claim, err
+}
+
+func (r *EveningSetRepo) SaveMatch(ctx context.Context, goalsVersion, bookmarkID string, goalID int64, at time.Time) error {
 	_, err := r.db.pool.Exec(ctx, `
-		INSERT INTO bookmark_goal_matches (goals_version, bookmark_id, goal_id) VALUES ($1, $2, $3)
-		ON CONFLICT (goals_version, bookmark_id) DO NOTHING`, goalsVersion, bookmarkID, goalID)
+		INSERT INTO bookmark_goal_matches (goals_version, bookmark_id, goal_id, asked_at) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (goals_version, bookmark_id) DO UPDATE SET goal_id = EXCLUDED.goal_id, asked_at = EXCLUDED.asked_at, retry_at = NULL`,
+		goalsVersion, bookmarkID, goalID, at)
 	return err
 }
 
-func (r *EveningSetRepo) TakeMatchCall(ctx context.Context, day time.Time, limit int) (bool, error) {
-	tag, err := r.db.pool.Exec(ctx, `
-		INSERT INTO goal_match_calls AS c (day, calls) SELECT $1::date, 1 WHERE $2::int > 0
-		ON CONFLICT (day) DO UPDATE SET calls = c.calls + 1 WHERE c.calls < $2::int`, day, limit)
-	return err == nil && tag.RowsAffected() == 1, err
+func (r *EveningSetRepo) RetryMatch(ctx context.Context, goalsVersion, bookmarkID string, failures int, at, retryAt time.Time) error {
+	_, err := r.db.pool.Exec(ctx, `
+		INSERT INTO bookmark_goal_matches AS m (goals_version, bookmark_id, asked_at, retry_at, failures) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (goals_version, bookmark_id) DO UPDATE SET asked_at = EXCLUDED.asked_at, retry_at = EXCLUDED.retry_at, failures = EXCLUDED.failures
+		WHERE m.goal_id IS NULL`, goalsVersion, bookmarkID, at, retryAt, failures)
+	return err
 }
 
 func (r *EveningSetRepo) ClaimNotification(ctx context.Context, evening, at time.Time) (bool, error) {
@@ -274,17 +341,4 @@ func (r *EveningSetRepo) IgnoredInARow(ctx context.Context, since, before time.T
 		SELECT COUNT(*) FROM notified
 		WHERE evening > COALESCE((SELECT MAX(evening) FROM notified WHERE used), '-infinity')`, since, before).Scan(&n)
 	return n, err
-}
-
-// collectMap reads rows of a text key and a value.
-func collectMap[V any](ctx context.Context, db *DB, sql string, args ...any) (map[string]V, error) {
-	rows, err := db.pool.Query(ctx, sql, args...)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]V{}
-	var key string
-	var value V
-	_, err = pgx.ForEachRow(rows, []any{&key, &value}, func() error { out[key] = value; return nil })
-	return out, err
 }

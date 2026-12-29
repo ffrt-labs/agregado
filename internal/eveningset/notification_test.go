@@ -22,7 +22,9 @@ type notifyRig struct {
 
 func newNotifyRig(t *testing.T, baseURL string) *notifyRig {
 	settings := &eveningsettest.Settings{}
-	r := newRig(t, func(c *eveningset.Config) { c.Opens = eveningset.OpensWith(settings) })
+	r := newRig(t, func(c *eveningset.Config) {
+		c.Opens = eveningset.OpensWith(settings, c.Store.(eveningset.NotificationStore))
+	})
 	return &notifyRig{rig: r, settings: settings, notifier: eveningset.NewNotifier(r.service, r.store, settings, baseURL)}
 }
 
@@ -125,13 +127,16 @@ func TestBeforeTheNotificationIsDueNothingIsBuilt(t *testing.T) {
 	r := newNotifyRig(t, "")
 	r.karakeep.SetDown(true) // a build would fail
 	r.poll("2026-12-29T03:00Z", "2026-12-29T20:00Z")
-	if _, err := r.notifier.Claim(ctx, utc(t, "2026-12-29T20:00Z")); !errors.Is(err, eveningset.ErrUnavailable) {
-		t.Errorf("when due, with Karakeep down: %v", err)
+	// Karakeep being down is an answer, not a failure: n8n alerts of those.
+	for now := utc(t, "2026-12-29T20:00Z"); now.Before(utc(t, "2026-12-29T20:50Z")); now = now.Add(5 * time.Minute) {
+		if n := r.claim(now); n.Due || n.Reason != eveningset.ErrUnavailable.Error() {
+			t.Errorf("when due, with Karakeep down: %+v", n)
+		}
 	}
-	// Failing used nothing up: it is sent once Karakeep is back.
+	// It used nothing up: the notification goes out once Karakeep is back.
 	r.karakeep.SetDown(false)
 	r.save("a", 1)
-	if !r.claim(utc(t, "2026-12-29T20:05Z")).Due {
+	if !r.claim(utc(t, "2026-12-29T20:55Z")).Due {
 		t.Error("not due after Karakeep came back")
 	}
 }
@@ -194,18 +199,18 @@ func TestTheTextCountsWhatWaitsAndLinksToTheSet(t *testing.T) {
 		want eveningset.Notification
 	}{
 		{"several", func(r *notifyRig) { r.save("a", 1, words(1200)); r.save("b", 2, words(1200)) }, "https://agregado.example/",
-			eveningset.Notification{Text: "2 articles are waiting, about 12 minutes to read.\nhttps://agregado.example/evening", Link: "https://agregado.example/evening"}},
+			eveningset.Notification{Text: "2 things to read are waiting, about 12 minutes.\nhttps://agregado.example/evening", Link: "https://agregado.example/evening"}},
 		{"one, of a minute", func(r *notifyRig) { r.save("a", 1) }, "https://agregado.example",
-			eveningset.Notification{Text: "1 article is waiting, about 1 minute to read.\nhttps://agregado.example/evening", Link: "https://agregado.example/evening"}},
+			eveningset.Notification{Text: "1 thing to read is waiting, about 1 minute.\nhttps://agregado.example/evening", Link: "https://agregado.example/evening"}},
 		{"one without a copy", func(r *notifyRig) { r.save("a", 1, words(1200)); r.save("b", 2, nothing) }, "https://agregado.example",
-			eveningset.Notification{Text: "2 articles are waiting, at least 6 minutes to read.\nhttps://agregado.example/evening", Link: "https://agregado.example/evening"}},
+			eveningset.Notification{Text: "2 things to read are waiting, at least 6 minutes.\nhttps://agregado.example/evening", Link: "https://agregado.example/evening"}},
 		{"none with a copy", func(r *notifyRig) { r.save("a", 1, nothing) }, "https://agregado.example",
-			eveningset.Notification{Text: "1 article is waiting.\nhttps://agregado.example/evening", Link: "https://agregado.example/evening"}},
+			eveningset.Notification{Text: "1 thing to read is waiting.\nhttps://agregado.example/evening", Link: "https://agregado.example/evening"}},
 		// A link to this machine opens nothing on the phone.
-		{"no address set", func(r *notifyRig) { r.save("a", 1) }, "", eveningset.Notification{Text: "1 article is waiting, about 1 minute to read."}},
-		{"the default address", func(r *notifyRig) { r.save("a", 1) }, "http://localhost:8080", eveningset.Notification{Text: "1 article is waiting, about 1 minute to read."}},
-		{"a loopback address", func(r *notifyRig) { r.save("a", 1) }, "http://127.0.0.2", eveningset.Notification{Text: "1 article is waiting, about 1 minute to read."}},
-		{"no web address", func(r *notifyRig) { r.save("a", 1) }, "agregado.example", eveningset.Notification{Text: "1 article is waiting, about 1 minute to read."}},
+		{"no address set", func(r *notifyRig) { r.save("a", 1) }, "", eveningset.Notification{Text: "1 thing to read is waiting, about 1 minute."}},
+		{"the default address", func(r *notifyRig) { r.save("a", 1) }, "http://localhost:8080", eveningset.Notification{Text: "1 thing to read is waiting, about 1 minute."}},
+		{"a loopback address", func(r *notifyRig) { r.save("a", 1) }, "http://127.0.0.2", eveningset.Notification{Text: "1 thing to read is waiting, about 1 minute."}},
+		{"no web address", func(r *notifyRig) { r.save("a", 1) }, "agregado.example", eveningset.Notification{Text: "1 thing to read is waiting, about 1 minute."}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := newNotifyRig(t, c.base)
@@ -225,7 +230,7 @@ func TestWhatIsAlreadyReadIsNotCounted(t *testing.T) {
 	due := utc(t, "2026-12-29T20:00Z")
 	set := r.tonight(due.Add(-time.Hour)).Set
 	_ = r.service.Act(ctx, eveningset.ItemID{Evening: set.Evening, Position: 1}, eveningset.Done, due)
-	if n := r.claim(due); !strings.HasPrefix(n.Text, "1 article is waiting") {
+	if n := r.claim(due); !strings.HasPrefix(n.Text, "1 thing to read is waiting") {
 		t.Errorf("text = %q", n.Text)
 	}
 }

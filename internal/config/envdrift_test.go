@@ -145,6 +145,57 @@ func TestEnvDrift_DeployPassesWhatTheConfigsRead(t *testing.T) {
 	assertSameVars(t, "deploy.yml env", want, keys(deploy.Env))
 }
 
+// COMMIT is a build argument, not config, so the tests above miss it. A break
+// anywhere on its way in is silent (the linker ignores an unknown -X symbol),
+// so follow it: deploy.yml's checkout ref, both compose builds, the Dockerfile.
+func TestDeployBuildsBothAppsWithTheCommitItChecksOut(t *testing.T) {
+	var deploy struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string            `yaml:"name"`
+				With map[string]string `yaml:"with"`
+				Env  map[string]string `yaml:"env"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	readYAML(t, ".github/workflows/deploy.yml", &deploy)
+	var ref, commit string
+	for _, s := range deploy.Jobs["deploy"].Steps {
+		switch s.Name {
+		case "Checkout":
+			ref = s.With["ref"]
+		case "Build images":
+			commit = s.Env["COMMIT"]
+		}
+	}
+	if ref == "" || commit != ref {
+		t.Errorf("deploy.yml: builds with COMMIT %q but checks out %q", commit, ref)
+	}
+
+	var compose struct {
+		Services map[string]struct {
+			Build struct {
+				Args map[string]string `yaml:"args"`
+			} `yaml:"build"`
+		} `yaml:"services"`
+	}
+	readYAML(t, "docker-compose.yml", &compose)
+	for _, service := range []string{"agregado", "bridge-admin"} {
+		if got := compose.Services[service].Build.Args["COMMIT"]; got != "${COMMIT:-}" {
+			t.Errorf("docker-compose.yml %s: build arg COMMIT = %q", service, got)
+		}
+	}
+
+	dockerfile, err := os.ReadFile(filepath.Join(repoRoot, "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const flag = "-X github.com/felipeafreitas/agregado/internal/provenance.commit=${COMMIT}"
+	if !strings.Contains(string(dockerfile), flag) {
+		t.Errorf("Dockerfile: go build lacks %q", flag)
+	}
+}
+
 // notConfig are variables .env.example documents for a reader other than
 // internal/config.
 var notConfig = []string{

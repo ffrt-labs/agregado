@@ -20,6 +20,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/config"
 	"github.com/felipeafreitas/agregado/internal/logging"
 	"github.com/felipeafreitas/agregado/internal/miniflux"
+	"github.com/felipeafreitas/agregado/internal/provenance"
 	"github.com/felipeafreitas/agregado/internal/resend"
 	"github.com/joho/godotenv"
 )
@@ -36,6 +37,7 @@ func main() {
 		logging.Setup("info", "json")
 		fatal("failed to load config", err)
 	}
+	provenance.SetInstallID(cfg.Install.ID)
 	logging.Setup(cfg.Level, cfg.Format)
 	slog.Info("bridge-admin starting", startupFields(cfg)...)
 

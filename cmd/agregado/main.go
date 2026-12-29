@@ -19,6 +19,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/miniflux"
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 	"github.com/felipeafreitas/agregado/internal/preferences"
+	"github.com/felipeafreitas/agregado/internal/provenance"
 	"github.com/felipeafreitas/agregado/internal/pwa"
 	"github.com/felipeafreitas/agregado/internal/search"
 	"github.com/felipeafreitas/agregado/internal/sources"
@@ -47,6 +48,7 @@ func main() {
 		fatal("failed to load config", err)
 	}
 
+	provenance.SetInstallID(cfg.Install.ID)
 	logging.Setup(cfg.Level, cfg.Format)
 	// Non-sensitive fields only — see startupFields.
 	slog.Info("agregado starting", startupFields(cfg)...)

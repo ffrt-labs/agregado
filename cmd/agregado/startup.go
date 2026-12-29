@@ -1,6 +1,9 @@
 package main
 
-import "github.com/felipeafreitas/agregado/internal/config"
+import (
+	"github.com/felipeafreitas/agregado/internal/config"
+	"github.com/felipeafreitas/agregado/internal/provenance"
+)
 
 // The functions below are the allowlist for everything boot puts on the wire:
 // short sets of non-sensitive values, named one by one. They exist as their own
@@ -16,6 +19,8 @@ import "github.com/felipeafreitas/agregado/internal/config"
 func startupFields(cfg *config.Config) []any {
 	return []any{
 		"component", "main",
+		"version", provenance.Commit(),
+		"install_id", cfg.Install.ID,
 		"http_port", cfg.Http.Port,
 		"ai_model", cfg.AI.Model,
 		"ai_embedding_model", cfg.AI.EmbeddingModel,

@@ -825,14 +825,19 @@ the app ships no agent and stores no logs itself.
 |----------|---------|--------|
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` — anything unrecognized falls back to `info` |
 | `LOG_FORMAT` | `json` | `json` for the deploy, `text` for readable local development |
+| `INSTALL_ID` | blank | a random value naming this installation, the same for both apps |
 
 ```bash
 # readable lines while developing
 LOG_FORMAT=text LOG_LEVEL=debug make dev
 
 # what the deploy emits
-{"time":"...","level":"INFO","msg":"agregado starting","component":"main","http_port":"8080"}
+{"time":"...","level":"INFO","msg":"agregado starting","component":"main","version":"<commit>","install_id":"<INSTALL_ID>","http_port":"8080"}
 ```
+
+`version` is the commit the image was built from, which the deploy passes as the
+`COMMIT` build argument. Without one (`make dev`, `make build`) it is blank, as
+`install_id` is when `INSTALL_ID` is unset.
 
 Every record carries a `component` field (for example `main`, `api`,
 `articleindex`, `digestartifact`, `preferences`, `ai`, `langfuse`) —
@@ -871,6 +876,7 @@ agregado/
 │   ├── preferenceexport/  # Preference signal export and Open recording
 │   ├── ingestion/fetch/   # Article fetcher + readable-text extraction
 │   ├── logging/           # slog setup — the single logging seam
+│   ├── provenance/        # The commit and install ID of this process
 │   ├── langfuse/, telemetry/ # Prompt serving, tracing and scores
 │   └── storage/           # PostgreSQL repositories
 ├── email-worker/          # The Bridge's Cloudflare Worker (feeds, permalinks)

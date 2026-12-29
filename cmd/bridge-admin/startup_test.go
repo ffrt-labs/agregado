@@ -20,6 +20,7 @@ var safeFields = map[string]bool{
 	"Bridge.Origin":          true,
 	"Bridge.ReceivingDomain": true,
 	"Miniflux.URL":           true,
+	"Install.ID":             true,
 }
 
 // TestStartupFieldsLeakNoSecrets mirrors cmd/agregado's: seed every string in
@@ -44,6 +45,18 @@ func TestStartupFieldsLeakNoSecrets(t *testing.T) {
 	}
 	if fields := startupFields(cfg); len(fields)%2 != 0 {
 		t.Errorf("startup fields must be key/value pairs, got %d", len(fields))
+	}
+}
+
+// TestStartupShowsAnUnsetVersionAndInstallID mirrors cmd/agregado's: both keys
+// stay in the line, blank.
+func TestStartupShowsAnUnsetVersionAndInstallID(t *testing.T) {
+	var buf bytes.Buffer
+	slog.New(slog.NewJSONHandler(&buf, nil)).Info("bridge-admin starting", startupFields(&config.BridgeAdmin{})...)
+	for _, want := range []string{`"version":""`, `"install_id":""`} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("boot line lacks %s\nlog output: %s", want, buf.String())
+		}
 	}
 }
 

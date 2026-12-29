@@ -27,6 +27,13 @@ type Logging struct {
 	Format string `env:"LOG_FORMAT" envDefault:"json"`
 }
 
+// Install names this installation in its logs, so records from different
+// installs can be told apart. Optional: a random value, the same for both apps,
+// that says nothing about the owner or the host. Blank is logged as blank.
+type Install struct {
+	ID string `env:"INSTALL_ID"`
+}
+
 // Enrichment protects the n8n-to-Agregado ingress. It is intentionally
 // distinct from the email bridge secret: the two callers have different trust
 // boundaries and must be independently revocable.
@@ -174,6 +181,7 @@ type Config struct {
 	Database
 	Http
 	Logging
+	Install Install
 	Enrichment
 	Digest
 	AI

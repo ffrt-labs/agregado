@@ -34,6 +34,8 @@ services:
     build:
       context: .
       network: host
+      args:
+        COMMIT: ${COMMIT:-}
     image: agregado
     depends_on:
       db:
@@ -51,6 +53,7 @@ services:
       # step with internal/config.
       LOG_LEVEL: ${LOG_LEVEL}
       LOG_FORMAT: ${LOG_FORMAT}
+      INSTALL_ID: ${INSTALL_ID:-}
 
       ENRICHMENT_SECRET: ${ENRICHMENT_SECRET}
 
@@ -114,11 +117,13 @@ services:
       network: host
       args:
         CMD: bridge-admin
+        COMMIT: ${COMMIT:-}
     image: agregado-bridge-admin
     environment:
       HTTP_PORT: "8080"
       LOG_LEVEL: ${LOG_LEVEL}
       LOG_FORMAT: ${LOG_FORMAT}
+      INSTALL_ID: ${INSTALL_ID:-}
 
       CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID}
       BRIDGE_ADMIN_CF_API_TOKEN: ${BRIDGE_ADMIN_CF_API_TOKEN}

@@ -40,7 +40,7 @@ func (r *rig) act(now time.Time, ref string, action eveningset.Action) {
 	if i < 0 {
 		r.t.Fatalf("%s is not in the set of %s: %v", ref, now, refs(set.Items))
 	}
-	if err := r.service.Act(ctx, set.Evening, i+1, action, now); err != nil {
+	if err := r.service.Act(ctx, eveningset.ItemID{Evening: set.Evening, Position: i + 1}, action, now); err != nil {
 		r.t.Fatal(err)
 	}
 }

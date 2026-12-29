@@ -240,8 +240,17 @@ func main() {
 	})
 	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil, "semantic_search", queryEmbedder != nil, "evening_set", evening.Bookmarks != nil)
 
-	server := api.NewServer(db, articleIndexHandler, digestArtifactHandler, preferenceExportHandler, articleIndexOpenHandler, preferencesHandler, goals.NewHandler(cfg.Enrichment.Secret, goalRepo),
-		eveningset.NewHandler(cfg.Enrichment.Secret, eveningNotifier, nil), scores, web.Register)
+	server := api.NewServer(db, api.Handlers{
+		ArticleIndex:     articleIndexHandler,
+		DigestArtifact:   digestArtifactHandler,
+		PreferenceExport: preferenceExportHandler,
+		Opens:            articleIndexOpenHandler,
+		Preferences:      preferencesHandler,
+		Goals:            goals.NewHandler(cfg.Enrichment.Secret, goalRepo),
+		Evening:          eveningset.NewHandler(cfg.Enrichment.Secret, eveningNotifier, nil),
+		Scores:           scores,
+		Web:              web.Register,
+	})
 	// The seed posts only to a server whose /health says dev_safe (#262).
 	if cfg.DevSafe && !devSafe {
 		slog.Warn("DEV_SAFE is set but a model route is not fake:; /health will not report dev_safe", "component", "main")

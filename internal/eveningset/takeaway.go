@@ -20,13 +20,13 @@ var ErrTakeaway = errors.New("a Takeaway is one line of at most 500 characters")
 func (i Item) AsksTakeaway() bool { return i.Kind == Bookmark && i.GoalID != 0 }
 
 // Item is one item of an evening's set, or ErrNoItem.
-func (s *Service) Item(ctx context.Context, evening time.Time, position int) (Item, error) {
-	set, _, err := s.Store.Set(ctx, evening)
+func (s *Service) Item(ctx context.Context, id ItemID) (Item, error) {
+	set, _, err := s.Store.Set(ctx, id.Evening)
 	if err != nil {
 		return Item{}, err
 	}
 	for _, i := range set.Items {
-		if i.Position == position {
+		if i.Position == id.Position {
 			return i, nil
 		}
 	}
@@ -37,10 +37,10 @@ func (s *Service) Item(ctx context.Context, evening time.Time, position int) (It
 // ErrTakeaway when that is no Takeaway, and ErrNoItem on an item that does not
 // ask for one. Sent again it replaces what is there, so a repeat changes
 // nothing.
-func (s *Service) Takeaway(ctx context.Context, evening time.Time, position int, text string, now time.Time) error {
+func (s *Service) Takeaway(ctx context.Context, id ItemID, text string, now time.Time) error {
 	line := strings.Join(strings.FieldsFunc(strings.ToValidUTF8(text, ""), func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 	if line == "" || utf8.RuneCountInString(line) > MaxTakeaway {
 		return ErrTakeaway
 	}
-	return s.Store.Takeaway(ctx, evening, position, line, now)
+	return s.Store.Takeaway(ctx, id, line, now)
 }

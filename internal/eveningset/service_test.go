@@ -229,7 +229,7 @@ func TestLaunchIsTheFirstTryThatReachedKarakeepEvenWithNothingToOffer(t *testing
 }
 
 func TestWithoutKarakeepSettingsItIsNotSetUp(t *testing.T) {
-	for name, bookmarks := range map[string]eveningset.Library{"none": nil, "a client without settings": karakeep.New("", "", 0)} {
+	for name, bookmarks := range map[string]eveningset.Bookmarker{"none": nil, "a client without settings": karakeep.New("", "", 0)} {
 		r := newRig(t, func(c *eveningset.Config) { c.Bookmarks = bookmarks })
 		if got := r.tonight(berlin(2, 20)); got.Status != eveningset.NotSetUp {
 			t.Errorf("%s: %+v", name, got)
@@ -414,7 +414,7 @@ func TestDoneArchivesTheBookmarkAndSkipLeavesIt(t *testing.T) {
 	evening := r.tonight(berlin(2, 20)).Evening
 	act := func(position int, action eveningset.Action) {
 		t.Helper()
-		if err := r.service.Act(ctx, evening, position, action, berlin(2, 21)); err != nil {
+		if err := r.service.Act(ctx, eveningset.ItemID{Evening: evening, Position: position}, action, berlin(2, 21)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -433,7 +433,7 @@ func TestDoneArchivesTheBookmarkAndSkipLeavesIt(t *testing.T) {
 		t.Errorf("minutes waiting = %d, and %d after the last", before, after)
 	}
 	r.want(berlin(3, 20), "a") // a Skipped one comes back another evening
-	if err := r.service.Act(ctx, evening, 3, eveningset.Done, berlin(2, 21)); !errors.Is(err, eveningset.ErrNoItem) {
+	if err := r.service.Act(ctx, eveningset.ItemID{Evening: evening, Position: 3}, eveningset.Done, berlin(2, 21)); !errors.Is(err, eveningset.ErrNoItem) {
 		t.Errorf("no such item = %v", err)
 	}
 }
@@ -445,7 +445,7 @@ func TestDoneWithKarakeepDownIsKeptAndArchivedLater(t *testing.T) {
 	evening := r.tonight(berlin(2, 20)).Evening
 	r.karakeep.SetDown(true)
 	for position := 1; position <= 2; position++ {
-		if err := r.service.Act(ctx, evening, position, eveningset.Done, berlin(2, 21)); err != nil {
+		if err := r.service.Act(ctx, eveningset.ItemID{Evening: evening, Position: position}, eveningset.Done, berlin(2, 21)); err != nil {
 			t.Fatalf("Done with Karakeep down = %v", err)
 		}
 	}
@@ -471,7 +471,7 @@ func TestALateDoneCountsForItsOwnEveningAndTonight(t *testing.T) {
 	r.save("a", 1)
 	first := r.tonight(berlin(2, 20)).Evening
 	r.want(berlin(3, 20), "a")
-	if err := r.service.Act(ctx, first, 1, eveningset.Done, berlin(3, 21)); err != nil {
+	if err := r.service.Act(ctx, eveningset.ItemID{Evening: first, Position: 1}, eveningset.Done, berlin(3, 21)); err != nil {
 		t.Fatal(err)
 	}
 	if waiting := r.tonight(berlin(3, 21)).Set.Waiting(); len(waiting) != 0 {
@@ -486,7 +486,7 @@ func TestCopiesAreReadForWhatStillWaits(t *testing.T) {
 	r.save("done", 3)
 	r.save("gone", 4)
 	tonight := r.tonight(berlin(2, 20))
-	if err := r.service.Act(ctx, tonight.Evening, 2, eveningset.Done, berlin(2, 21)); err != nil {
+	if err := r.service.Act(ctx, eveningset.ItemID{Evening: tonight.Evening, Position: 2}, eveningset.Done, berlin(2, 21)); err != nil {
 		t.Fatal(err)
 	}
 	r.karakeep.Remove("gone")
@@ -551,8 +551,8 @@ func TestDiscoveriesFillFreePlacesAfterTheBookmarks(t *testing.T) {
 				t.Errorf("%d saved: Discovery = %+v", saved, item)
 			}
 		}
-		if want > 0 && len(d.wanted.Bookmarks) != bookmarks {
-			t.Errorf("%d saved: it was told of %d Bookmarks", saved, len(d.wanted.Bookmarks))
+		if want > 0 && len(d.wanted.Saved) != saved {
+			t.Errorf("%d saved: it was told of %d", saved, len(d.wanted.Saved))
 		}
 	}
 

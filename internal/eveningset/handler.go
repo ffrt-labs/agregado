@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/felipeafreitas/agregado/internal/evidence"
+	"github.com/felipeafreitas/agregado/internal/privateapi"
 )
 
 // Handler lets n8n ask about the notification on the private API, behind the
@@ -27,18 +28,10 @@ func NewHandler(secret string, notifier *Notifier, now func() time.Time) *Handle
 	return &Handler{secret: secret, notifier: notifier, now: now}
 }
 
-func (h *Handler) authorized(w http.ResponseWriter, r *http.Request) bool {
-	if h.secret == "" || r.Header.Get("X-Enrichment-Secret") != h.secret {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return false
-	}
-	return true
-}
-
 // Claim answers with the Notification: whether to send one now. It is a POST
 // because a yes is given once an evening.
 func (h *Handler) Claim(w http.ResponseWriter, r *http.Request) {
-	if !h.authorized(w, r) {
+	if !privateapi.Allowed(w, r, h.secret) {
 		return
 	}
 	notification, err := h.notifier.Claim(r.Context(), h.now())
@@ -57,7 +50,7 @@ func (h *Handler) Claim(w http.ResponseWriter, r *http.Request) {
 
 // Sent records that the evening's notification went out. It can be repeated.
 func (h *Handler) Sent(w http.ResponseWriter, r *http.Request) {
-	if !h.authorized(w, r) {
+	if !privateapi.Allowed(w, r, h.secret) {
 		return
 	}
 	evening, err := time.Parse(time.DateOnly, chi.URLParam(r, "evening"))

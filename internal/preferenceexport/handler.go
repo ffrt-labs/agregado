@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/felipeafreitas/agregado/internal/evidence"
+	"github.com/felipeafreitas/agregado/internal/privateapi"
 )
 
 // Signal is one Article's or one Story's complete usable Reader evidence. It
@@ -70,8 +71,7 @@ func NewHandler(secret string, store Store) *Handler {
 }
 
 func (h *Handler) Handle(w http.ResponseWriter, r *http.Request) {
-	if h.secret == "" || r.Header.Get("X-Enrichment-Secret") != h.secret {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	if !privateapi.Allowed(w, r, h.secret) {
 		return
 	}
 	signals, err := h.store.Signals(r.Context())

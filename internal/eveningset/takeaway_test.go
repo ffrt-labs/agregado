@@ -21,23 +21,23 @@ func TestATakeawayIsOneLineOfTheReadersWords(t *testing.T) {
 	}
 	for text, want := range map[string]error{" \n ": eveningset.ErrTakeaway, strings.Repeat("é", eveningset.MaxTakeaway+1): eveningset.ErrTakeaway,
 		strings.Repeat("é", eveningset.MaxTakeaway): nil, " Reef early,\r\nbefore the\x00 wind ": nil} {
-		if err := r.service.Takeaway(ctx, tonight.Evening, 1, text, on(3)); !errors.Is(err, want) {
+		if err := r.service.Takeaway(ctx, eveningset.ItemID{Evening: tonight.Evening, Position: 1}, text, on(3)); !errors.Is(err, want) {
 			t.Errorf("%.10q = %v", text, err)
 		}
 	}
-	if err := r.service.Takeaway(ctx, tonight.Evening, 1, " Reef early,\r\nbefore the\x00 wind ", on(3)); err != nil {
+	if err := r.service.Takeaway(ctx, eveningset.ItemID{Evening: tonight.Evening, Position: 1}, " Reef early,\r\nbefore the\x00 wind ", on(3)); err != nil {
 		t.Fatal(err)
 	}
-	item, err := r.service.Item(ctx, tonight.Evening, 1)
+	item, err := r.service.Item(ctx, eveningset.ItemID{Evening: tonight.Evening, Position: 1})
 	if err != nil || item.Takeaway != "Reef early, before the wind" {
 		t.Errorf("item = %+v, %v", item, err)
 	}
 	for _, position := range []int{0, 3} {
-		if _, err := r.service.Item(ctx, tonight.Evening, position); !errors.Is(err, eveningset.ErrNoItem) {
+		if _, err := r.service.Item(ctx, eveningset.ItemID{Evening: tonight.Evening, Position: position}); !errors.Is(err, eveningset.ErrNoItem) {
 			t.Errorf("item %d = %v", position, err)
 		}
 	}
-	if err := r.service.Takeaway(ctx, tonight.Evening, 2, "x", on(3)); !errors.Is(err, eveningset.ErrNoItem) {
+	if err := r.service.Takeaway(ctx, eveningset.ItemID{Evening: tonight.Evening, Position: 2}, "x", on(3)); !errors.Is(err, eveningset.ErrNoItem) {
 		t.Errorf("on one that matches no Goal = %v", err)
 	}
 }
@@ -63,7 +63,7 @@ func TestTheTrialCountsItsWeeksFromTheLaunch(t *testing.T) {
 	evening := func(day int) time.Time { return time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC) }
 	// Written on the 7th, sent on the 9th: it counts for its own evening.
 	for range 2 {
-		if err := r.service.Takeaway(ctx, evening(7), 1, "Use it", on(9)); err != nil {
+		if err := r.service.Takeaway(ctx, eveningset.ItemID{Evening: evening(7), Position: 1}, "Use it", on(9)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -24,8 +23,8 @@ const (
 	maxPages = 20
 )
 
-// Library is Karakeep, as internal/karakeep.Client answers.
-type Library interface {
+// Bookmarker is Karakeep, as internal/karakeep.Client answers.
+type Bookmarker interface {
 	Unarchived(ctx context.Context, cursor string) (karakeep.Page, error)
 	Bookmark(ctx context.Context, id string) (karakeep.Bookmark, error)
 	Archive(ctx context.Context, id string) error
@@ -38,14 +37,12 @@ type Goals interface {
 
 // Wanted is what a set still has room for.
 type Wanted struct {
-	Evening, Now time.Time
 	// Free is how many Discoveries fit, 1 or 2.
 	Free  int
 	Goals goals.List
-	// Bookmarks are tonight's. Saved is the URL of every Bookmark in the
-	// Pile: an Article already saved is no Discovery.
-	Bookmarks []Item
-	Saved     []string
+	// Saved is the URL of every Bookmark in the Pile: an Article already
+	// saved is no Discovery.
+	Saved []string
 }
 
 // Discoveries finds Articles for the free places, best first. The set uses
@@ -58,7 +55,7 @@ type Discoveries interface {
 // Config is what a Service works with.
 type Config struct {
 	// Bookmarks is nil when Karakeep is not configured.
-	Bookmarks Library
+	Bookmarks Bookmarker
 	Store     Store
 	Goals     Goals
 	// Matcher may be nil: no Bookmark then matches a Goal.
@@ -210,7 +207,7 @@ func (s *Service) build(ctx context.Context, evening, now time.Time) (Set, error
 	if set.Items, err = s.pick(ctx, offer); err != nil {
 		return Set{}, err
 	}
-	wanted := Wanted{Evening: evening, Now: now, Free: min(MaxDiscoveries, MaxItems-len(set.Items)), Goals: list, Bookmarks: set.Items}
+	wanted := Wanted{Free: min(MaxDiscoveries, MaxItems-len(set.Items)), Goals: list}
 	for _, b := range pile {
 		if b.URL != "" {
 			wanted.Saved = append(wanted.Saved, b.URL)
@@ -347,8 +344,8 @@ func (s *Service) Shown(ctx context.Context, set Set, now time.Time) error {
 // Act records what the reader did with an item of any evening's set, or is
 // ErrNoItem. Done succeeds with Karakeep down: the Bookmark is then archived
 // with a later Done, or before the next set is built.
-func (s *Service) Act(ctx context.Context, evening time.Time, position int, action Action, now time.Time) error {
-	if err := s.Store.Act(ctx, evening, position, action, now); err != nil {
+func (s *Service) Act(ctx context.Context, id ItemID, action Action, now time.Time) error {
+	if err := s.Store.Act(ctx, id, action, now); err != nil {
 		return err
 	}
 	if action == Done && s.Bookmarks != nil {
@@ -419,16 +416,4 @@ func webURL(raw string) string {
 		return ""
 	}
 	return u.String()
-}
-
-var (
-	// markerLine is a line n8n writes into a note to know its own work
-	// (n8n/src/savedlinks.js). A link saved twice has several.
-	markerLine = regexp.MustCompile(`(?m)^[ \t]*todoist(?:-subtasks)?:\S*[ \t\r]*$`)
-	blankLines = regexp.MustCompile(`\n\s*\n`)
-)
-
-// why is what the reader wrote when saving: the note without n8n's markers.
-func why(note string) string {
-	return strings.TrimSpace(blankLines.ReplaceAllString(markerLine.ReplaceAllString(note, ""), "\n\n"))
 }

@@ -33,7 +33,23 @@ type Server struct {
 // main sets it only when DEV_SAFE is on and every model route is fake.
 func (s *Server) SetDevSafe(on bool) { s.devSafe = on }
 
-func NewServer(db *storage.DB, articleIndexHandler *articleindex.Handler, digestArtifactHandler *digestartifact.Handler, preferenceExportHandler *preferenceexport.Handler, articleIndexOpenHandler *preferenceexport.OpenHandler, preferencesHandler *preferences.Handler, goalsHandler *goals.Handler, eveningHandler *eveningset.Handler, scores telemetry.ScoreSink, web func(chi.Router)) *Server {
+// Handlers are what the server answers with. A nil one has no routes, but for
+// Opens: /r then records the Opens of the legacy articles only.
+type Handlers struct {
+	ArticleIndex     *articleindex.Handler
+	DigestArtifact   *digestartifact.Handler
+	PreferenceExport *preferenceexport.Handler
+	Opens            *preferenceexport.OpenHandler
+	Preferences      *preferences.Handler
+	Goals            *goals.Handler
+	Evening          *eveningset.Handler
+	// Scores takes the Votes, for telemetry.
+	Scores telemetry.ScoreSink
+	// Web adds the PWA's routes.
+	Web func(chi.Router)
+}
+
+func NewServer(db *storage.DB, h Handlers) *Server {
 	r := chi.NewRouter()
 	r.Use(
 		middleware.RequestID,
@@ -48,7 +64,7 @@ func NewServer(db *storage.DB, articleIndexHandler *articleindex.Handler, digest
 	articleRepo := storage.NewArticleRepo(db)
 	explicitFeedbackRepo := storage.NewExplicitFeedbackRepo(db)
 	articlesHandler := NewArticleHandler(articleRepo)
-	explicitFeedbackHandler := NewExplicitFeedbackHandler(explicitFeedbackRepo, explicitFeedbackRepo, scores)
+	explicitFeedbackHandler := NewExplicitFeedbackHandler(explicitFeedbackRepo, explicitFeedbackRepo, h.Scores)
 
 	s := &Server{
 		db:         db,
@@ -57,33 +73,33 @@ func NewServer(db *storage.DB, articleIndexHandler *articleindex.Handler, digest
 
 	r.Get("/health", s.healthHandler)
 	r.Get("/health/db", s.dbHealthHandler)
-	if articleIndexHandler != nil {
-		r.Post("/api/private/articles/enrich", articleIndexHandler.Handle)
+	if h.ArticleIndex != nil {
+		r.Post("/api/private/articles/enrich", h.ArticleIndex.Handle)
 	}
-	if digestArtifactHandler != nil {
-		r.Post("/api/private/digests", digestArtifactHandler.Handle)
-		r.Post("/api/private/digests/{date}", digestArtifactHandler.Handle)
+	if h.DigestArtifact != nil {
+		r.Post("/api/private/digests", h.DigestArtifact.Handle)
+		r.Post("/api/private/digests/{date}", h.DigestArtifact.Handle)
 	}
-	if preferenceExportHandler != nil {
-		r.Get("/api/private/preferences/signals", preferenceExportHandler.Handle)
+	if h.PreferenceExport != nil {
+		r.Get("/api/private/preferences/signals", h.PreferenceExport.Handle)
 	}
-	if preferencesHandler != nil {
-		r.Get("/api/private/preferences", preferencesHandler.Get)
-		r.Put("/api/private/preferences", preferencesHandler.Put)
-		r.Post("/api/private/preferences/regenerate", preferencesHandler.Regenerate)
-	}
-
-	if goalsHandler != nil {
-		r.Get("/api/private/goals", goalsHandler.Get)
+	if h.Preferences != nil {
+		r.Get("/api/private/preferences", h.Preferences.Get)
+		r.Put("/api/private/preferences", h.Preferences.Put)
+		r.Post("/api/private/preferences/regenerate", h.Preferences.Regenerate)
 	}
 
-	if eveningHandler != nil {
-		r.Post("/api/private/evening/notification", eveningHandler.Claim)
-		r.Post("/api/private/evening/notification/{evening}/sent", eveningHandler.Sent)
+	if h.Goals != nil {
+		r.Get("/api/private/goals", h.Goals.Get)
 	}
 
-	if articleIndexOpenHandler != nil {
-		r.Get("/r/{id}", articleIndexOpenHandler.HandleOr(articlesHandler.Open))
+	if h.Evening != nil {
+		r.Post("/api/private/evening/notification", h.Evening.Claim)
+		r.Post("/api/private/evening/notification/{evening}/sent", h.Evening.Sent)
+	}
+
+	if h.Opens != nil {
+		r.Get("/r/{id}", h.Opens.HandleOr(articlesHandler.Open))
 	} else {
 		r.Get("/r/{id}", articlesHandler.Open)
 	}
@@ -91,8 +107,8 @@ func NewServer(db *storage.DB, articleIndexHandler *articleindex.Handler, digest
 
 	// The PWA (#252): Edition, Article pages, Settings, manifest and service
 	// worker. Tailnet-only like /r and /f (ADR-0008).
-	if web != nil {
-		web(r)
+	if h.Web != nil {
+		h.Web(r)
 	}
 
 	return s

@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/felipeafreitas/agregado/internal/evidence"
+	"github.com/felipeafreitas/agregado/internal/privateapi"
 )
 
 // maxRequestBytes leaves room above MaxBytes so an oversized profile gets a
@@ -24,17 +25,9 @@ func NewHandler(secret string, service *Service) *Handler {
 	return &Handler{secret: secret, service: service}
 }
 
-func (h *Handler) authorized(w http.ResponseWriter, r *http.Request) bool {
-	if h.secret == "" || r.Header.Get("X-Enrichment-Secret") != h.secret {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return false
-	}
-	return true
-}
-
 // Get returns the accepted profile as Markdown.
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	if !h.authorized(w, r) {
+	if !privateapi.Allowed(w, r, h.secret) {
 		return
 	}
 	text, err := h.service.Current(r.Context())
@@ -54,7 +47,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 // Put stores the request body, Markdown, as the accepted profile. The PWA's
 // editor is the usual way in (ADR-0015); this stays for scripted imports.
 func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
-	if !h.authorized(w, r) {
+	if !privateapi.Allowed(w, r, h.secret) {
 		return
 	}
 	defer r.Body.Close()
@@ -80,7 +73,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 // Regenerate rewrites the accepted profile from Reader evidence and returns
 // it with the profile it replaced, so n8n's nightly run can report a change.
 func (h *Handler) Regenerate(w http.ResponseWriter, r *http.Request) {
-	if !h.authorized(w, r) {
+	if !privateapi.Allowed(w, r, h.secret) {
 		return
 	}
 	ctx := evidence.WithOp(r.Context(), evidence.PreferencesRegenerate)

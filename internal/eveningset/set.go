@@ -31,10 +31,17 @@ const (
 	Discovery Kind = "discovery"
 )
 
+// ItemID names an item for good, as a set never changes: an action made
+// offline and sent the next day still counts for its own evening.
+type ItemID struct {
+	Evening time.Time
+	// Position is the item's place in that evening's set, from 1.
+	Position int
+}
+
 // Item is one thing to read, as it was when the set was built.
 type Item struct {
-	// Position is its place in the set, from 1, and with the evening its
-	// identity: a set never changes.
+	// Position is its place in the set (ItemID).
 	Position int
 	Kind     Kind
 	// Ref is the Bookmark's ID in Karakeep, or the Discovery's Article ID.
@@ -140,10 +147,10 @@ type Store interface {
 	// Act records an action, or is ErrNoItem. Done also finishes the same
 	// thing in a later set, where it was offered before a Done made offline
 	// arrived.
-	Act(ctx context.Context, evening time.Time, position int, action Action, at time.Time) error
+	Act(ctx context.Context, id ItemID, action Action, at time.Time) error
 	// Takeaway keeps the reader's line on a Bookmark that matched a Goal, in
 	// place of one already there, or is ErrNoItem.
-	Takeaway(ctx context.Context, evening time.Time, position int, text string, at time.Time) error
+	Takeaway(ctx context.Context, id ItemID, text string, at time.Time) error
 	// Record is what the trial counts.
 	Record(ctx context.Context) (Record, error)
 	// ToArchive are the Bookmarks Done but not archived in Karakeep yet.

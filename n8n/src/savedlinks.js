@@ -150,11 +150,15 @@ async function saveLinks({ http, env }) {
 				? await karakeep("GET", `/bookmarks/${known.bookmarkId}`)
 				: await karakeep("POST", "/bookmarks", { body: { type: "link", url: link.url, note, source: "api", ...(link.title ? { title: link.title } : {}) } });
 			if (!bookmark || !bookmark.id) throw expected("Karakeep answered without a bookmark");
-			// Already bookmarked, now or in a race with the check: keep its note.
+			// Already bookmarked, now or in a race with the check: saved again. Its
+			// note is kept, and one already read is un-archived so that it comes
+			// back in the Evening Set. Agregado tells a new save by the new marker
+			// (internal/eveningset/rules.go).
 			if (!hasMarker(bookmark.note, task)) {
-				await karakeep("PATCH", `/bookmarks/${bookmark.id}`, { body: { note: [bookmark.note, note].filter(Boolean).join("\n\n") } });
+				await karakeep("PATCH", `/bookmarks/${bookmark.id}`, { body: { note: [bookmark.note, note].filter(Boolean).join("\n\n"), archived: false } });
 				bookmark = await karakeep("GET", `/bookmarks/${bookmark.id}`);
 				if (!hasMarker(bookmark && bookmark.note, task)) throw expected("Karakeep did not keep the note");
+				if (bookmark.archived) throw expected("Karakeep did not un-archive the bookmark");
 			}
 
 			// Only now is the save confirmed, so only now does the task change.

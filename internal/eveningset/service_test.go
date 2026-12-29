@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -39,11 +40,13 @@ func (g *goalList) set(titles ...string) {
 
 // matcher says a Bookmark fits the Goal whose title is a word of its own.
 type matcher struct {
-	mu     sync.Mutex
-	asked  []string
-	reads  []string
-	err    error
-	before func(context.Context)
+	mu    sync.Mutex
+	asked []string
+	reads []string
+	err   error
+	// failing are titles it always fails on.
+	failing []string
+	before  func(context.Context)
 }
 
 func (m *matcher) MatchGoal(ctx context.Context, title, extract string, active goals.List) (int64, error) {
@@ -56,12 +59,22 @@ func (m *matcher) MatchGoal(ctx context.Context, title, extract string, active g
 	if err := cmp.Or(m.err, ctx.Err()); err != nil {
 		return 0, err
 	}
+	if slices.Contains(m.failing, title) {
+		return 0, errors.New("no usable answer")
+	}
 	for _, g := range active {
 		if slices.Contains(strings.Fields(title), g.Title) {
 			return g.ID, nil
 		}
 	}
 	return 0, nil
+}
+
+// calls are the titles asked about so far, in order.
+func (m *matcher) calls() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.asked)
 }
 
 type rig struct {
@@ -95,6 +108,20 @@ func (r *rig) save(id string, hour int, change ...func(*karakeepfake.Bookmark)) 
 		c(&b)
 	}
 	r.karakeep.Add(b)
+}
+
+// poll is one of n8n's, with its calls answered.
+func (r *rig) poll(now time.Time) {
+	r.service.MatchMore(ctx, now)
+	r.service.Wait(ctx)
+}
+
+// match polls at that moment until nothing more is asked.
+func (r *rig) match(now time.Time) {
+	for asked := -1; asked != len(r.matcher.calls()); {
+		asked = len(r.matcher.calls())
+		r.poll(now)
+	}
 }
 
 func (r *rig) tonight(now time.Time) eveningset.Tonight {
@@ -132,6 +159,7 @@ func TestASetIsTheNewestFiveWithThoseMatchingAGoalFirst(t *testing.T) {
 	for i, title := range []string{"old sailing", "one", "two", "three", "chess", "four", "five"} {
 		r.save(title, i+1)
 	}
+	r.match(berlin(2, 12))
 	tonight := r.tonight(berlin(2, 20))
 	if tonight.Status != eveningset.Ready {
 		t.Fatalf("status = %v", tonight.Status)
@@ -187,18 +215,42 @@ func TestASetIsBuiltFromFiveInTheAfternoon(t *testing.T) {
 }
 
 func TestASetOpensEarlierWhenTheNotificationIsEarlier(t *testing.T) {
-	asked := eveningset.TimeOfDay{Hour: 15}
-	r := newRig(t, func(c *eveningset.Config) {
-		c.Opens = func(context.Context) (eveningset.TimeOfDay, error) { return asked, nil }
-	})
+	r := newNotifyRig(t, "")
 	r.save("a", 1)
+	r.saveSetting(berlin(2, 9), "15:00", true)
 	if got := r.tonight(berlin(2, 14)); got.Status != eveningset.TooEarly || !got.Opens.Equal(berlin(2, 15)) {
 		t.Fatalf("at 14:00 = %+v", got)
 	}
 	r.want(berlin(2, 15), "a")
 	// Moving it later does not hide a set that exists.
-	asked = eveningset.TimeOfDay{Hour: 21}
+	r.saveSetting(berlin(2, 15), "21:00", true)
 	r.want(berlin(2, 16), "a")
+}
+
+// Nothing is sent, so there is nothing to be in time for.
+func TestANotificationThatIsOffOpensNothingEarlier(t *testing.T) {
+	five := func(r *notifyRig, day int) {
+		t.Helper()
+		if got := r.tonight(berlin(day, 16)); got.Status != eveningset.TooEarly || !got.Opens.Equal(berlin(day, 17)) {
+			t.Errorf("at 16:00 = %+v", got)
+		}
+	}
+	byHand := newNotifyRig(t, "")
+	byHand.saveSetting(berlin(2, 9), "15:00", false)
+	five(byHand, 2)
+
+	ignored := newNotifyRig(t, "")
+	ignored.save("a", 1)
+	ignored.saveSetting(berlin(1, 9), "15:00", true)
+	for d := 1; d <= eveningset.MaxIgnored; d++ {
+		if !ignored.claim(berlin(d, 15)).Due {
+			t.Fatalf("evening %d: not due", d)
+		}
+		if err := ignored.notifier.Sent(ctx, day0(d), berlin(d, 15)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	five(ignored, eveningset.MaxIgnored+1)
 }
 
 func TestWithKarakeepDownNothingIsStoredAndALaterOpeningTriesAgain(t *testing.T) {
@@ -215,6 +267,63 @@ func TestWithKarakeepDownNothingIsStoredAndALaterOpeningTriesAgain(t *testing.T)
 	if at, _ := r.store.Launch(ctx, berlin(9, 9)); !at.Equal(berlin(2, 19)) {
 		t.Errorf("launched at %v", at)
 	}
+}
+
+func TestABookmarkThatCannotBeReadGivesItsPlaceToTheNext(t *testing.T) {
+	r := newRig(t)
+	r.goals.set("sailing")
+	for i := range 7 {
+		r.save(fmt.Sprint("b", i), i+1)
+	}
+	r.old("sailing one", -100)
+	r.old("sailing two", -99)
+	r.match(berlin(2, 12))
+	r.karakeep.SetBroken("b6", "b4", "b3", "sailing two")
+	r.want(berlin(2, 20), "sailing one", "b5", "b2", "b1", "b0")
+	r.karakeep.SetBroken()
+	r.want(berlin(3, 20), "sailing two", "b6", "b5", "b4", "b3")
+}
+
+func TestOnlyKarakeepItselfBeingDownStopsTheSet(t *testing.T) {
+	r := newRig(t)
+	r.save("a", 1)
+	r.save("b", 2)
+	r.karakeep.SetBroken("a", "b") // two bad pages are no outage
+	if got := r.tonight(berlin(2, 18)); got.Status != eveningset.Empty {
+		t.Errorf("two that cannot be read = %+v", got)
+	}
+	r.save("c", 3)
+	r.karakeep.SetBroken("a", "b", "c")
+	if _, err := r.service.Tonight(ctx, berlin(2, 18)); !errors.Is(err, eveningset.ErrUnavailable) {
+		t.Errorf("none of several can be read = %v", err)
+	}
+	r.save("d", 0)
+	r.want(berlin(2, 19), "d")
+
+	for name, status := range map[string]int{"the key is refused": http.StatusUnauthorized, "nobody listens": 0} {
+		pages := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		if status == 0 {
+			pages.Close()
+		} else {
+			t.Cleanup(pages.Close)
+		}
+		r := newRig(t)
+		r.save("a", 1)
+		r.service.Bookmarks = halfDown{r.service.Bookmarks, karakeep.New(pages.URL, "key", 0)}
+		if _, err := r.service.Tonight(ctx, berlin(2, 18)); !errors.Is(err, eveningset.ErrUnavailable) {
+			t.Errorf("%s = %v", name, err)
+		}
+	}
+}
+
+// halfDown lists from one Karakeep and reads from another.
+type halfDown struct {
+	eveningset.Bookmarker
+	pages eveningset.Bookmarker
+}
+
+func (h halfDown) Bookmark(ctx context.Context, id string) (karakeep.Bookmark, error) {
+	return h.pages.Bookmark(ctx, id)
 }
 
 func TestLaunchIsTheFirstTryThatReachedKarakeepEvenWithNothingToOffer(t *testing.T) {
@@ -324,59 +433,6 @@ func TestMatchingReadsTheDescriptionOrElseTheCopy(t *testing.T) {
 	}
 }
 
-func TestMatchingKeepsToItsShareOfTheDaysAllowance(t *testing.T) {
-	r := newRig(t)
-	r.goals.set("last")
-	for i := range eveningset.MaxMatchCallsPerDay + 10 {
-		r.save(fmt.Sprint("b", i), i+2)
-	}
-	r.save("last", 1) // the oldest, so asked about last
-	if got := r.refs(berlin(20, 20)); len(got) != 5 || slices.Contains(got, "last") {
-		t.Errorf("the first evening = %v", got)
-	}
-	if len(r.matcher.asked) != eveningset.MaxMatchCallsPerDay {
-		t.Errorf("asked %d times, want %d", len(r.matcher.asked), eveningset.MaxMatchCallsPerDay)
-	}
-	// The next day it goes on where it stopped.
-	if got := r.refs(berlin(21, 20)); got[0] != "last" {
-		t.Errorf("the second evening = %v", got)
-	}
-}
-
-func TestAModelThatFailsLeavesBookmarksUnmatchedUntilAnotherDay(t *testing.T) {
-	r := newRig(t)
-	r.goals.set("sailing")
-	for i := range 20 {
-		r.save(fmt.Sprint("b", i), i+2)
-	}
-	r.save("sailing", 1)
-	r.matcher.err = errors.New("out of quota")
-	r.want(berlin(2, 20), "b19", "b18", "b17", "b16", "b15")
-	if n := len(r.matcher.asked); n > 8 {
-		t.Errorf("a failing model was asked %d times", n)
-	}
-	r.matcher.err = nil
-	if got := r.refs(berlin(3, 20)); got[0] != "sailing" {
-		t.Errorf("the next evening = %v", got)
-	}
-}
-
-func TestASlowModelDoesNotHoldUpTheSet(t *testing.T) {
-	r := newRig(t, func(c *eveningset.Config) { c.MatchBudget = 30 * time.Millisecond })
-	r.goals.set("a")
-	r.matcher.before = func(ctx context.Context) { <-ctx.Done() }
-	r.save("a", 1)
-	r.save("b", 2)
-	start := time.Now()
-	r.want(berlin(2, 20), "b", "a")
-	if took := time.Since(start); took > 2*time.Second {
-		t.Errorf("the set took %v", took)
-	}
-	if matches, _ := r.store.Matches(ctx, r.goals.Version()); len(matches) != 0 {
-		t.Errorf("a call that was cut off was stored: %v", matches)
-	}
-}
-
 func TestTwoOpeningsAtOnceBuildOneSet(t *testing.T) {
 	r := newRig(t)
 	r.goals.set("x")
@@ -388,8 +444,8 @@ func TestTwoOpeningsAtOnceBuildOneSet(t *testing.T) {
 		wg.Go(func() { r.tonight(berlin(2, 20)) })
 	}
 	wg.Wait()
-	if len(r.matcher.asked) != 6 {
-		t.Errorf("asked %d times, want 6", len(r.matcher.asked))
+	if len(r.matcher.asked) != eveningset.MaxItems {
+		t.Errorf("asked %d times, want each once", len(r.matcher.asked))
 	}
 }
 
@@ -494,8 +550,14 @@ func TestCopiesAreReadForWhatStillWaits(t *testing.T) {
 	if err != nil || len(copies) != 1 || copies[3].HTML != "<p>Text</p>" {
 		t.Errorf("Copies = %+v, %v", copies, err)
 	}
+	r.save("more", 5)
+	r.karakeep.SetBroken("evil")
+	copies, err = r.service.Copies(ctx, eveningset.Set{Items: []eveningset.Item{{Position: 1, Kind: eveningset.Bookmark, Ref: "more"}, {Position: 2, Kind: eveningset.Bookmark, Ref: "evil"}}})
+	if err != nil || copies[1].HTML == "" || !copies[2].Failed || copies[2].HTML != "" {
+		t.Errorf("one that cannot be read = %+v, %v", copies, err)
+	}
 	r.karakeep.SetDown(true)
-	if copies, err := r.service.Copies(ctx, tonight.Set); !errors.Is(err, eveningset.ErrUnavailable) || len(copies) != 0 {
+	if copies, err := r.service.Copies(ctx, tonight.Set); !errors.Is(err, eveningset.ErrUnavailable) || copies[1].HTML != "" {
 		t.Errorf("Copies with Karakeep down = %+v, %v", copies, err)
 	}
 }

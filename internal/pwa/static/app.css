@@ -183,6 +183,7 @@ li.read .claim { color: var(--meta); }
 article.page .masthead { padding-top: 1.5rem; }
 article.page > .claim { margin-top: 1.25rem; font-size: 1.125rem; line-height: 1.6; }
 article.page > .claim + .claim { margin-top: .75rem; }
+article.page > .origin { margin-top: 1rem; }
 .cta { margin-top: 1.75rem; }
 
 /* The Write-up: the longest read in Agregado, so the most generous. */
@@ -297,6 +298,18 @@ table.trial :is(th, td) + :is(th, td) { text-align: right; padding-right: 0; pad
 .bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: 1rem; padding: .75rem 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: .9375rem; }
 .bulk label { display: inline-flex; align-items: center; gap: .5rem; }
 .bulk .check { min-height: 2.75rem; }
+/* The week's evenings under their count: a letter each, filled when opened. */
+.nights { display: flex; justify-content: flex-end; gap: .125rem; margin-top: .25rem; font: 600 .6875rem/1.25rem var(--sans); color: var(--meta); }
+.nights span { width: 1.25rem; text-align: center; border: 1px solid var(--hair); }
+.nights .on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.nights .ahead { border-color: transparent; opacity: .6; }
+ul.takeaways { list-style: none; margin: 0; padding: 0; }
+ul.takeaways li { padding: .75rem 0; border-bottom: 1px solid var(--hair); overflow-wrap: anywhere; }
+ul.takeaways p { margin: 0; line-height: 1.45; }
+ul.takeaways p + p { margin-top: .25rem; }
+ul.takeaways .about { font-size: .9375rem; }
+ul.takeaways a { text-decoration: underline; text-underline-offset: .15em; }
+
 table.form th.pick, table.form td.pick { width: 2.25rem; padding-right: .25rem; }
 table.form td.type { text-align: right; }
 table.form td.type select { width: 9rem; }

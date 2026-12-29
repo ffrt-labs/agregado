@@ -30,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -48,6 +49,10 @@ var (
 	// ErrUnavailable: Karakeep gave no usable answer: down, too slow, broken,
 	// or refusing the key. Trying again later may work. The cause is wrapped.
 	ErrUnavailable = errors.New("karakeep is unavailable")
+	// ErrDown comes with ErrUnavailable when no other call would do better:
+	// nobody answers at the address, or the key is refused. Without it, the
+	// fault may be one Bookmark's.
+	ErrDown = errors.New("karakeep is down or refuses the key")
 	// ErrNotFound: Karakeep answered that it has no Bookmark with this ID.
 	ErrNotFound = errors.New("karakeep has no such bookmark")
 )
@@ -212,6 +217,9 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader) (*
 		request.Header.Set("Content-Type", "application/json")
 	}
 	response, err := c.http.Do(request)
+	if timeout := net.Error(nil); err != nil && !(errors.As(err, &timeout) && timeout.Timeout()) && ctx.Err() == nil {
+		return nil, fmt.Errorf("%w: %w: %s %s: %w", ErrUnavailable, ErrDown, method, path, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s %s: %w", ErrUnavailable, method, path, err)
 	}
@@ -220,5 +228,9 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader) (*
 
 func statusError(operation string, response *http.Response) error {
 	detail, _ := io.ReadAll(io.LimitReader(response.Body, 512))
-	return evidence.FromStatus(fmt.Errorf("%w: %s returned %s: %s", ErrUnavailable, operation, response.Status, strings.TrimSpace(string(detail))), response.StatusCode)
+	kind := ErrUnavailable
+	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
+		kind = fmt.Errorf("%w: %w", ErrUnavailable, ErrDown)
+	}
+	return evidence.FromStatus(fmt.Errorf("%w: %s returned %s: %s", kind, operation, response.Status, strings.TrimSpace(string(detail))), response.StatusCode)
 }

@@ -64,11 +64,15 @@ type NotificationSettingsStore interface {
 	SetEveningNotification(ctx context.Context, s NotificationSettings) error
 }
 
-// OpensWith is a Config.Opens: the set opens in time for the notification.
-func OpensWith(settings NotificationSettingsStore) func(context.Context) (TimeOfDay, error) {
-	return func(ctx context.Context) (TimeOfDay, error) {
-		s, err := settings.EveningNotification(ctx)
-		return s.At, err
+// OpensWith is a Config.Opens: the set opens in time for the notification, if
+// there is one.
+func OpensWith(settings NotificationSettingsStore, store NotificationStore) func(context.Context, time.Time) (TimeOfDay, error) {
+	return func(ctx context.Context, now time.Time) (TimeOfDay, error) {
+		s, err := notificationStatus(ctx, settings, store, now)
+		if err != nil || !s.On {
+			return OpensAt, err
+		}
+		return s.At, nil
 	}
 }
 
@@ -102,9 +106,13 @@ func NewNotifier(service *Service, store NotificationStore, settings Notificatio
 	return &Notifier{service: service, store: store, settings: settings, baseURL: baseURL}
 }
 
-// Notification is the answer to n8n. Only Due is there when it is false.
+// Notification is the answer to n8n. When Due is false, only Reason can be
+// there too.
 type Notification struct {
 	Due bool `json:"due"`
+	// Reason is why it cannot be told yet: Karakeep is down. n8n asks again
+	// anyway.
+	Reason string `json:"reason,omitempty"`
 	// Evening is its date, "2026-12-29", for Sent.
 	Evening string `json:"evening,omitempty"`
 	Title   string `json:"title,omitempty"`
@@ -128,6 +136,9 @@ func (n *Notifier) Claim(ctx context.Context, now time.Time) (Notification, erro
 		return Notification{}, nil
 	}
 	tonight, err := n.service.Tonight(ctx, now)
+	if errors.Is(err, ErrUnavailable) {
+		return Notification{Reason: ErrUnavailable.Error()}, nil
+	}
 	if err != nil || len(tonight.Set.Waiting()) == 0 {
 		return Notification{}, err
 	}
@@ -148,13 +159,12 @@ func (n *Notifier) Claim(ctx context.Context, now time.Time) (Notification, erro
 	return Notification{Due: true, Evening: evening.Format(time.DateOnly), Title: "Evening Set", Text: text, Link: link}, nil
 }
 
-// waitingText says how many articles wait and how long they take, and no
-// titles: it is shown on a locked phone.
+// waitingText says how many things wait and how long they take, and no titles: it is shown on a locked phone.
 func waitingText(set Set) string {
 	waiting, minutes := set.Waiting(), set.MinutesWaiting()
-	text := fmt.Sprintf("%d articles are waiting", len(waiting))
+	text := fmt.Sprintf("%d things to read are waiting", len(waiting))
 	if len(waiting) == 1 {
-		text = "1 article is waiting"
+		text = "1 thing to read is waiting"
 	}
 	if minutes == 0 {
 		return text + "."
@@ -166,7 +176,7 @@ func waitingText(set Set) string {
 	if minutes == 1 {
 		unit = "minute"
 	}
-	return fmt.Sprintf("%s, %s %d %s to read.", text, about, minutes, unit)
+	return fmt.Sprintf("%s, %s %d %s.", text, about, minutes, unit)
 }
 
 // link is the page's address, or "" when the PWA's public one is not set: it
@@ -199,11 +209,15 @@ type NotificationStatus struct {
 // itself off since. That is worked out, never stored: something done offline
 // on the last evening can still arrive and show it was not ignored.
 func (n *Notifier) Status(ctx context.Context, now time.Time) (NotificationStatus, error) {
-	s, err := n.settings.EveningNotification(ctx)
+	return notificationStatus(ctx, n.settings, n.store, now)
+}
+
+func notificationStatus(ctx context.Context, settings NotificationSettingsStore, store NotificationStore, now time.Time) (NotificationStatus, error) {
+	s, err := settings.EveningNotification(ctx)
 	if err != nil || !s.On {
 		return NotificationStatus{At: s.At}, err
 	}
-	ignored, err := n.store.IgnoredInARow(ctx, s.Since, Evening(now))
+	ignored, err := store.IgnoredInARow(ctx, s.Since, Evening(now))
 	off := ignored >= MaxIgnored
 	return NotificationStatus{At: s.At, On: !off, Ignored: off}, err
 }

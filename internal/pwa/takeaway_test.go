@@ -129,8 +129,10 @@ func TestSettingsShowTheTrialsNumbers(t *testing.T) {
 	inSource(t, panel(), "starts with the first Evening Set")
 	f.serve(get("/evening"))
 	f.serve(post("/evening/2026-12-29/1/takeaway", url.Values{"text": {"Sow early"}}))
-	f.now = f.now.Add(7 * 24 * time.Hour)
-	inSource(t, panel(), "Dec 29 to Jan 4", "<td>1</td>", "<td>1</td>", "Jan 5 to Jan 11", "so far", "<td>0</td>", "<td>0</td>", "1 Takeaway in all")
+	f.now = f.now.Add(8 * 24 * time.Hour)
+	inSource(t, panel(), "Dec 29 to Jan 4", "<td>1 ", `aria-label="Opened Tue 29"`, `<span class="on">T</span><span>W</span>`, "<td>1</td>",
+		"Jan 5 to Jan 11", "so far", "<td>0 ", `aria-label="None opened"`, `<span>T</span><span>W</span><span class="ahead">T</span>`, "<td>0</td>", "1 Takeaway in all",
+		"Sow early", "Dec 29", "Plant a &lt;garden&gt;", `<a href="https://www.garden.example/tomatoes?a=1&amp;b=2" target="_blank" rel="noopener noreferrer">Tomatoes &amp; &lt;peat&gt;</a>`)
 
 	inSource(t, panel(), "Discoveries", "Fits a Goal", "<td>0</td>", "<td>0</td>", "A surprise", "<td>0</td>", "<td>0</td>")
 

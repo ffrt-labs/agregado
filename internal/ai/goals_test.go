@@ -45,6 +45,19 @@ func TestMatchGoalRejectsAnAnswerThatNamesNoGoalGiven(t *testing.T) {
 	}
 }
 
+// The model says in its answer what the saved page is about, which is nobody's
+// business but the reader's: it must not reach a log through the error.
+func TestMatchGoalsErrorsRepeatNothingOfTheAnswerOrTheBookmark(t *testing.T) {
+	for _, answer := range []string{"private words", `{"about":"private words","goal":9}`, `{"about":"private words","goal":"private words"}`, `{"about":"private words"`} {
+		run := newRun(t, nil)
+		run.stub.answer = answer
+		_, err := run.provider.MatchGoal(context.Background(), "private title", "private extract", activeGoals)
+		if err == nil || strings.Contains(err.Error(), "private") || strings.Contains(err.Error(), "9") {
+			t.Errorf("%s: %v", answer, err)
+		}
+	}
+}
+
 func TestGoalMatchIsRoutedAndSeededLikeTheOtherOperations(t *testing.T) {
 	if _, ok := DefaultTemplate(OpGoalMatch); !ok {
 		t.Fatal("goal_match has no prompt template, so it cannot be seeded in Langfuse")

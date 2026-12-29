@@ -72,14 +72,14 @@ func TestTheTrialCountsItsWeeksFromTheLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []eveningset.Week{
-		{From: evening(1), To: evening(7), Opened: 3, Takeaways: 1},
-		{From: evening(8), To: evening(14), Opened: 1},
-		{From: evening(15), To: evening(21), Opened: 1},
+		{From: evening(1), To: evening(7), Evenings: [7]bool{0: true, 1: true, 6: true}, Takeaways: 1},
+		{From: evening(8), To: evening(14), Evenings: [7]bool{0: true}},
+		{From: evening(15), To: evening(21), Evenings: [7]bool{6: true}},
 	}
-	if !slices.Equal(trial.Weeks, want) || trial.Takeaways() != 1 {
+	if !slices.Equal(trial.Weeks, want) || trial.Weeks[0].Opened() != 3 || len(trial.Takeaways) != 1 {
 		t.Errorf("trial = %+v", trial)
 	}
-	if trial, _ = r.service.Trial(ctx, on(22)); len(trial.Weeks) != 4 || trial.Weeks[3].Opened != 0 {
+	if trial, _ = r.service.Trial(ctx, on(22)); len(trial.Weeks) != 4 || trial.Weeks[3].Opened() != 0 {
 		t.Errorf("a week with nothing in it = %+v", trial.Weeks)
 	}
 }

@@ -146,15 +146,17 @@ type Store interface {
 	Opened(ctx context.Context, evening, at time.Time) error
 	// Act records an action, or is ErrNoItem. Done also finishes the same
 	// thing in a later set, where it was offered before a Done made offline
-	// arrived.
+	// arrived; not from the set on that first had it as saved again (Saw).
 	Act(ctx context.Context, id ItemID, action Action, at time.Time) error
 	// Takeaway keeps the reader's line on a Bookmark that matched a Goal, in
 	// place of one already there, or is ErrNoItem.
 	Takeaway(ctx context.Context, id ItemID, text string, at time.Time) error
 	// Record is what the trial counts.
 	Record(ctx context.Context) (Record, error)
-	// ToArchive are the Bookmarks Done but not archived in Karakeep yet.
-	ToArchive(ctx context.Context) ([]string, error)
+	// ToArchive are the Bookmarks Done but not archived in Karakeep yet, and
+	// when the latest set each is Done in was built: what was saved again
+	// after that is not Done.
+	ToArchive(ctx context.Context) (map[string]time.Time, error)
 	Archived(ctx context.Context, bookmarkID string, at time.Time) error
 	// Saw records the Bookmarks a build saw at that moment, each with its
 	// markers. Only the first time each was seen is kept.
@@ -166,14 +168,53 @@ type Store interface {
 	// DiscoveryTrial tells how the two kinds of Discovery did.
 	DiscoveryTrial(ctx context.Context) (DiscoveryTrial, error)
 
-	// Matches are the stored answers for one version of the Goals: the Goal's
-	// ID per Bookmark, 0 for none. A Bookmark not asked about is absent.
-	Matches(ctx context.Context, goalsVersion string) (map[string]int64, error)
-	SaveMatch(ctx context.Context, goalsVersion, bookmarkID string, goalID int64) error
-	// TakeMatchCall takes one of a UTC day's limit of matching calls, or says
-	// there is none left.
-	TakeMatchCall(ctx context.Context, day time.Time, limit int) (bool, error)
+	// Matches is what is known, for one version of the Goals, of the Goal
+	// each Bookmark matches. A Bookmark never asked about is absent.
+	Matches(ctx context.Context, goalsVersion string) (map[string]Match, error)
+	// MatchCalls is how many matching calls the UTC day of at has had.
+	MatchCalls(ctx context.Context, at time.Time) (int, error)
+	// ClaimMatch takes one of the day's calls, up to limit, to ask about a
+	// Bookmark at that moment. Nobody else can ask about it before until,
+	// however many try at once, unless RetryMatch says so.
+	ClaimMatch(ctx context.Context, goalsVersion, bookmarkID string, at, until time.Time, limit int) (Claim, error)
+	// SaveMatch keeps the answer: a Goal's ID, or 0 for none.
+	SaveMatch(ctx context.Context, goalsVersion, bookmarkID string, goalID int64, at time.Time) error
+	// RetryMatch keeps that there is no answer after so many failures of the
+	// Bookmark's own, and when it can be asked about again. An answer stays.
+	RetryMatch(ctx context.Context, goalsVersion, bookmarkID string, failures int, at, retryAt time.Time) error
 }
+
+// Match is what is known of the Goal a Bookmark matches.
+type Match struct {
+	// GoalID is the answer, 0 for no Goal. It says nothing before RetryAt is
+	// zero.
+	GoalID int64
+	// At is when it was answered, or else last asked about.
+	At time.Time
+	// RetryAt is when it can be asked about again, zero once answered.
+	RetryAt time.Time
+	// Failures is how often asking about it failed for a reason of its own.
+	Failures int
+}
+
+// Answered says whether GoalID is the model's answer.
+func (m Match) Answered() bool { return m.RetryAt.IsZero() }
+
+// Claim is what came of asking to ask.
+type Claim int
+
+const (
+	// Claimed: ask, a call is taken for it.
+	Claimed Claim = iota
+	// Taken: it is answered, being asked about, or waits to be retried.
+	Taken
+	// NoneLeft: the day has had limit calls.
+	NoneLeft
+)
+
+// MatchDay is the day the calls at that moment count for. Workers AI counts
+// its free allowance by UTC days.
+func MatchDay(at time.Time) time.Time { return at.UTC().Truncate(24 * time.Hour) }
 
 // DiscoveryTrial is which kind of Discovery gets opened: those that fit a
 // Goal, or the surprises.

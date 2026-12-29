@@ -31,6 +31,7 @@ type Server struct {
 	mu        sync.Mutex
 	bookmarks []Bookmark
 	down      bool
+	broken    []string
 }
 
 func New(bookmarks ...Bookmark) *Server {
@@ -74,6 +75,13 @@ func (s *Server) SetDown(down bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.down = down
+}
+
+// SetBroken makes reading each of these Bookmarks fail, and no other.
+func (s *Server) SetBroken(ids ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.broken = ids
 }
 
 // Archived says whether a Bookmark is archived.
@@ -133,6 +141,10 @@ func (s *Server) one(w http.ResponseWriter, r *http.Request) {
 	b := s.find(r.PathValue("id"))
 	if b == nil {
 		notFound(w)
+		return
+	}
+	if slices.Contains(s.broken, b.ID) {
+		http.Error(w, "broken", http.StatusInternalServerError)
 		return
 	}
 	answer(w, b.json(r.URL.Query().Get("includeContent") == "true"))

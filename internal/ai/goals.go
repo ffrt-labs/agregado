@@ -27,16 +27,17 @@ func (p *CloudflareProvider) MatchGoal(ctx context.Context, title, extract strin
 		return 0, err
 	}
 	// The model says what the article is about first because that makes it
-	// read it; the words are kept only in the trace.
+	// read it; the words are kept only in the trace. So an error, which is
+	// logged, says no more than that the answer was no use.
 	var answer struct {
 		Goal *int `json:"goal"`
 	}
 	if err := json.Unmarshal([]byte(extractJSON(result)), &answer); err != nil {
-		return 0, fmt.Errorf("%s: answer %q: %w", OpGoalMatch, result, err)
+		return 0, unusable(fmt.Errorf("%s: the answer is not the JSON asked for", OpGoalMatch))
 	}
 	switch {
 	case answer.Goal == nil || *answer.Goal < 0 || *answer.Goal > len(active):
-		return 0, fmt.Errorf("%s: answer %q names no Goal given", OpGoalMatch, result)
+		return 0, unusable(fmt.Errorf("%s: the answer names no Goal given", OpGoalMatch))
 	case *answer.Goal == 0:
 		return 0, nil
 	}

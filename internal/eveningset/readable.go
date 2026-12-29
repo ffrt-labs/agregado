@@ -18,6 +18,8 @@ type Copy struct {
 	HTML template.HTML
 	// Minutes is the reading time, at least 1.
 	Minutes int
+	// Failed: there may be one, but Karakeep could not give it just now.
+	Failed bool
 }
 
 // allowlist is what survives of someone else's page: tags that shape text,

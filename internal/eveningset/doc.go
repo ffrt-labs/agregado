@@ -9,13 +9,30 @@
 // is built the first time someone asks from 17:00 on (OpensAt), is stored, and
 // never changes: only what was done with its items does. When Karakeep is
 // down, or there is nothing to offer, nothing is stored and the next one to
-// ask tries again. An item's identity is its evening and position, so an
+// ask tries again. One Bookmark that can't be read is left out, and the next
+// takes its place; only several, or an address nobody answers at, are Karakeep
+// being down. An item's identity is its evening and position (ItemID), so an
 // action made offline and sent the next day still counts for its own evening.
 //
 // Bookmarks that match an active Goal come first, then the others, each newest
-// first, then Discoveries. The Goal comes from one cheap model call per
-// Bookmark and version of the Goals, stored (match.go), with a daily cap that
-// leaves Workers AI's free allowance to the Digest.
+// first, then Discoveries.
+//
+// # Matching
+//
+// Which Goal a Bookmark matches comes from one cheap model call per Bookmark
+// and version of the Goals, stored (match.go), with a daily cap that leaves
+// Workers AI's free allowance to the Digest. There can be hundreds of old
+// Bookmarks, so it is not done when the set is built: every poll of n8n's makes
+// a few calls, all day and in the background (MatchMore). Those that can be
+// offered anyway come first, then the Expired ones, which can't have the last few
+// calls of a day, each newest first. A build asks only about the few it could
+// offer that nobody asked about yet, and waits seconds.
+//
+// A call that was made is never cancelled, and its answer is kept however late.
+// The store hands out each question once (ClaimMatch), so polls, builds and two
+// processes can overlap. A Bookmark the model fails on waits longer each time; an
+// outage, which looks like several of those in a row, is held against none of
+// them and makes matching rest for an hour.
 //
 // # What is offered
 //
@@ -23,12 +40,14 @@
 // on ExpireSkips evenings (rules.go). Expired is recorded and lasts: a Goal that
 // is made active later and matches it offers it once more, one such Bookmark a
 // set, and it counts only when that set is opened. What was saved before the
-// launch starts Expired, except what n8n saved in the ExpireDays before it, which
-// starts as new at the launch. Karakeep is told none of this.
+// launch starts Expired, and any active Goal can bring it back in the same way,
+// those active at the launch included. What n8n saved in the ExpireDays before the
+// launch starts as new instead. Karakeep is told none of this.
 //
 // Saving a link again starts all of it over. Karakeep keeps no date for that, so
 // it is when a build first sees a new todoist:<id> marker in the note; n8n
-// un-archives the Bookmark when it adds one.
+// un-archives the Bookmark when it adds one. A Done made offline for an earlier
+// set and sent after that finishes that set's item and not the new save.
 //
 // A Bookmark's page is hostile input. Readable is the only way its HTML
 // reaches a page, and Karakeep's errors never leave this package, as they can
@@ -42,10 +61,11 @@
 // discovery.go; what "passed over" is, is PassedOverArticles. No model judges an
 // Article here: its Score, tag, Skipped and vector are those of its Enrichment,
 // and only the Goals are embedded. A Discovery has no copy, so the page links
-// to its original, and it is not always there: check Item.Kind before using Ref.
+// to its original and shows what the Article's stored Summary says (internal/pwa
+// reads it by Ref). It is not always there: check Item.Kind before using Ref.
 //
-// Once offered, an Article stays out of later Digests, on its own and as part
-// of a Story (storage.DigestArtifactRepo.Candidates).
+// Once offered, an Article on its own stays out of later Digests
+// (storage.DigestArtifactRepo.Candidates). A Story it is in keeps it.
 //
 // # What is recorded
 //
@@ -59,12 +79,14 @@
 //     back, and the reader's Takeaway.
 //   - bookmark_sightings, bookmark_expiries: what the rules need of a Bookmark
 //     over the evenings (Past).
+//   - bookmark_goal_matches, goal_match_calls: the answers, what waits to be asked
+//     again, and each day's calls.
 //
 // Finishing a Bookmark that matched a Goal asks for a Takeaway
 // (Item.AsksTakeaway). It can arrive days later, and before its Done, when both
-// were made offline; it counts for its own evening. Trial counts the evenings
-// opened and the Takeaways by week, and the Discoveries shown and opened of each
-// kind, for the Trial tab in Settings.
+// were made offline; it counts for its own evening. Trial has the evenings opened
+// and the Takeaways by week, the Takeaways themselves, and the Discoveries shown
+// and opened of each kind, for the Trial tab in Settings.
 //
 // Done is kept even with Karakeep down; ToArchive is what it has not heard yet.
 //
@@ -73,7 +95,10 @@
 // n8n asks every five minutes (Handler, n8n/README.md) and sends when told to
 // (Notifier). The answer is yes once an evening, within an hour of the time in
 // Settings, and only when something waits. The yes is stored before it is given,
-// so a send that fails is a missed evening, never a second message. n8n then
+// so a send that fails is a missed evening, never a second message. Karakeep being
+// down is a no with a reason, so that nobody is alerted, and a later poll within
+// the hour can still get the yes. While it is on, a time before OpensAt opens the
+// set that early. n8n then
 // confirms the send. MaxIgnored confirmed evenings in a row on which the set was
 // not used turn the notification off, which is worked out when asked
 // (Notifier.Status), not stored.

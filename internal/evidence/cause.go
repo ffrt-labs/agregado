@@ -41,6 +41,14 @@ func MarkDefault(err error, code Code, cause Cause) error {
 	return Mark(err, code, cause)
 }
 
+// Kind is what err is, in the words of the closed lists: its code, blank when
+// it has none, and its cause. It is for a log line that must not have err's
+// text, which can repeat what someone saved or a model answered.
+func Kind(err error) (code string, cause Cause) {
+	c, cause := classify(err)
+	return c.name, cause
+}
+
 // WithCause gives err a cause where only the place it comes from can tell.
 func WithCause(err error, cause Cause) error { return Mark(err, Code{}, cause) }
 

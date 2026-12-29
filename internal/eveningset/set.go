@@ -50,10 +50,14 @@ type Item struct {
 	Goal   string
 	// Minutes is the reading time of its readable copy, 0 when it has none.
 	Minutes int
+	// BroughtBack: it had Expired, and its Goal, a new one, brought it back.
+	BroughtBack bool
 
 	SkippedAt, DoneAt *time.Time
 	// OriginalOpenedAt is when its original was first opened from the set.
 	OriginalOpenedAt *time.Time
+	// Takeaway is what the reader will use from it, "" for none.
+	Takeaway string
 }
 
 // Acted says the item is finished with, for tonight at least.
@@ -135,11 +139,21 @@ type Store interface {
 	// thing in a later set, where it was offered before a Done made offline
 	// arrived.
 	Act(ctx context.Context, evening time.Time, position int, action Action, at time.Time) error
+	// Takeaway keeps the reader's line on a Bookmark that matched a Goal, in
+	// place of one already there, or is ErrNoItem.
+	Takeaway(ctx context.Context, evening time.Time, position int, text string, at time.Time) error
+	// Record is what the trial counts.
+	Record(ctx context.Context) (Record, error)
 	// ToArchive are the Bookmarks Done but not archived in Karakeep yet.
 	ToArchive(ctx context.Context) ([]string, error)
 	Archived(ctx context.Context, bookmarkID string, at time.Time) error
-	// Skips counts, per Bookmark, the evenings it was Skipped.
-	Skips(ctx context.Context) (map[string]int, error)
+	// Saw records the Bookmarks a build saw at that moment, each with its
+	// markers. Only the first time each was seen is kept.
+	Saw(ctx context.Context, markers map[string][]string, at time.Time) error
+	// Expire records that Bookmarks Expired at that moment.
+	Expire(ctx context.Context, bookmarkIDs []string, at time.Time) error
+	// Pasts is what is stored of each Bookmark, by its ID.
+	Pasts(ctx context.Context) (map[string]Past, error)
 
 	// Matches are the stored answers for one version of the Goals: the Goal's
 	// ID per Bookmark, 0 for none. A Bookmark not asked about is absent.

@@ -18,6 +18,8 @@ type Memory struct {
 	archived map[key]bool
 	matches  map[string]map[string]int64
 	calls    map[time.Time]int
+	seen     map[string]map[string]time.Time
+	expired  map[string]time.Time
 }
 
 type key struct {
@@ -102,6 +104,36 @@ func (m *Memory) Act(_ context.Context, evening time.Time, position int, action 
 	return nil
 }
 
+func (m *Memory) Takeaway(_ context.Context, evening time.Time, position int, text string, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	set := m.find(evening)
+	if set == nil || position < 1 || position > len(set.Items) || !set.Items[position-1].AsksTakeaway() {
+		return eveningset.ErrNoItem
+	}
+	set.Items[position-1].Takeaway = text
+	return nil
+}
+
+func (m *Memory) Record(context.Context) (eveningset.Record, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	record := eveningset.Record{Launch: m.launch}
+	for _, set := range m.sets {
+		if set.OpenedAt != nil {
+			record.Opened = append(record.Opened, set.Evening)
+		}
+		for _, item := range set.Items {
+			if item.Takeaway != "" {
+				record.Takeaways = append(record.Takeaways, set.Evening)
+			}
+		}
+	}
+	slices.SortFunc(record.Opened, time.Time.Compare)
+	slices.SortFunc(record.Takeaways, time.Time.Compare)
+	return record, nil
+}
+
 func (m *Memory) ToArchive(context.Context) ([]string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -139,18 +171,67 @@ func (m *Memory) done(f func(key, eveningset.Item)) {
 	}
 }
 
-func (m *Memory) Skips(context.Context) (map[string]int, error) {
+func (m *Memory) Saw(_ context.Context, markers map[string][]string, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	skips := map[string]int{}
-	for _, set := range m.sets {
-		for _, item := range set.Items {
-			if item.Kind == eveningset.Bookmark && item.SkippedAt != nil {
-				skips[item.Ref]++
+	if m.seen == nil {
+		m.seen = map[string]map[string]time.Time{}
+	}
+	for id, all := range markers {
+		if m.seen[id] == nil {
+			m.seen[id] = map[string]time.Time{}
+		}
+		for _, marker := range append([]string{""}, all...) {
+			if _, known := m.seen[id][marker]; !known {
+				m.seen[id][marker] = at
 			}
 		}
 	}
-	return skips, nil
+	return nil
+}
+
+func (m *Memory) Expire(_ context.Context, ids []string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.expired == nil {
+		m.expired = map[string]time.Time{}
+	}
+	for _, id := range ids {
+		m.expired[id] = at
+	}
+	return nil
+}
+
+func (m *Memory) Pasts(context.Context) (map[string]eveningset.Past, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	pasts := map[string]eveningset.Past{}
+	for id, seen := range m.seen {
+		past := pasts[id]
+		past.Seen = maps.Clone(seen)
+		pasts[id] = past
+	}
+	for id, at := range m.expired {
+		past := pasts[id]
+		past.ExpiredAt = &at
+		pasts[id] = past
+	}
+	for _, set := range m.sets {
+		for _, item := range set.Items {
+			if item.Kind != eveningset.Bookmark {
+				continue
+			}
+			past := pasts[item.Ref]
+			if item.SkippedAt != nil {
+				past.Skipped = append(past.Skipped, set.Evening)
+			}
+			if item.BroughtBack && set.OpenedAt != nil {
+				past.BroughtBackBy = append(past.BroughtBackBy, item.GoalID)
+			}
+			pasts[item.Ref] = past
+		}
+	}
+	return pasts, nil
 }
 
 func (m *Memory) Matches(_ context.Context, version string) (map[string]int64, error) {

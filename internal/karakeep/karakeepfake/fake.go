@@ -53,6 +53,15 @@ func (s *Server) Add(b Bookmark) {
 	s.bookmarks = append(s.bookmarks, b)
 }
 
+// Change edits one, as the owner or n8n can in Karakeep.
+func (s *Server) Change(id string, change func(*Bookmark)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if b := s.find(id); b != nil {
+		change(b)
+	}
+}
+
 // Remove deletes one, as the owner can in Karakeep.
 func (s *Server) Remove(id string) {
 	s.mu.Lock()

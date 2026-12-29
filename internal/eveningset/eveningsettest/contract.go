@@ -38,6 +38,12 @@ func StoreContract(t *testing.T, open func(*testing.T) eveningset.Store) {
 		}
 		return set
 	}
+	past := func(t *testing.T, s eveningset.Store, id string) eveningset.Past {
+		t.Helper()
+		pasts, err := s.Pasts(ctx)
+		must(t, err)
+		return pasts[id]
+	}
 	bookmarks := func(refs ...string) []eveningset.Item {
 		var items []eveningset.Item
 		for i, ref := range refs {
@@ -56,7 +62,7 @@ func StoreContract(t *testing.T, open func(*testing.T) eveningset.Store) {
 			t.Fatalf("before any: found %v, %v", found, err)
 		}
 		set := eveningset.Set{Evening: day(1), BuiltAt: hour(1, 18), Items: []eveningset.Item{
-			{Position: 1, Kind: eveningset.Bookmark, Ref: "b", Title: "T", URL: "https://example.com/", Why: "a\nb", GoalID: 7, Goal: "Learn", Minutes: 4},
+			{Position: 1, Kind: eveningset.Bookmark, Ref: "b", Title: "T", URL: "https://example.com/", Why: "a\nb", GoalID: 7, Goal: "Learn", Minutes: 4, BroughtBack: true},
 			{Position: 2, Kind: eveningset.Discovery, Ref: "b", Title: "U"},
 		}}
 		must(t, s.Save(ctx, set))
@@ -103,8 +109,8 @@ func StoreContract(t *testing.T, open func(*testing.T) eveningset.Store) {
 			if b := items[1]; b.DoneAt != nil || b.SkippedAt == nil || !b.SkippedAt.Equal(hour(1, 20)) || b.OriginalOpenedAt == nil || !b.OriginalOpenedAt.Equal(hour(1, 22)) {
 				t.Errorf("skipped twice, opened twice: %+v", b)
 			}
-			if skips, err := s.Skips(ctx); err != nil || !maps.Equal(skips, map[string]int{"b": 1}) {
-				t.Errorf("Skips = %v, %v", skips, err)
+			if a, b := past(t, s, "a"), past(t, s, "b"); len(a.Skipped) != 0 || !slices.Equal(b.Skipped, []time.Time{day(1)}) {
+				t.Errorf("%v: Skipped = %v and %v", order, a.Skipped, b.Skipped)
 			}
 		}
 	})
@@ -121,7 +127,7 @@ func StoreContract(t *testing.T, open func(*testing.T) eveningset.Store) {
 		}
 	})
 
-	t.Run("Skips count evenings, of Bookmarks only", func(t *testing.T) {
+	t.Run("a Bookmark's Skips are evenings, and a Discovery's are not its own", func(t *testing.T) {
 		s := open(t)
 		save(t, s, 1, "a", "b")
 		save(t, s, 2, "a")
@@ -129,8 +135,54 @@ func StoreContract(t *testing.T, open func(*testing.T) eveningset.Store) {
 		for d := 1; d <= 3; d++ {
 			must(t, s.Act(ctx, day(d), 1, eveningset.Skip, hour(d, 20)))
 		}
-		if skips, err := s.Skips(ctx); err != nil || !maps.Equal(skips, map[string]int{"a": 2}) {
-			t.Errorf("Skips = %v, %v", skips, err)
+		if got := past(t, s, "a").Skipped; !slices.Equal(got, []time.Time{day(1), day(2)}) {
+			t.Errorf("Skipped = %v", got)
+		}
+	})
+
+	t.Run("a Bookmark and each marker keep when they were first seen", func(t *testing.T) {
+		s := open(t)
+		must(t, s.Saw(ctx, nil, hour(1, 18)))
+		must(t, s.Saw(ctx, map[string][]string{"a": {"1"}, "b": nil}, hour(1, 19)))
+		must(t, s.Saw(ctx, map[string][]string{"a": {"1", "2", "2"}, "b": {"1"}}, hour(2, 19)))
+		must(t, s.Saw(ctx, map[string][]string{"a": {"2"}}, hour(3, 19)))
+		for id, want := range map[string]map[string]time.Time{
+			"a": {"": hour(1, 19), "1": hour(1, 19), "2": hour(2, 19)},
+			"b": {"": hour(1, 19), "1": hour(2, 19)},
+			"c": nil,
+		} {
+			if got := past(t, s, id).Seen; !maps.EqualFunc(got, want, time.Time.Equal) {
+				t.Errorf("%s was seen %v, want %v", id, got, want)
+			}
+		}
+	})
+
+	t.Run("a Bookmark keeps when it last Expired", func(t *testing.T) {
+		s := open(t)
+		must(t, s.Expire(ctx, nil, hour(1, 19)))
+		must(t, s.Expire(ctx, []string{"a", "b"}, hour(1, 19)))
+		must(t, s.Expire(ctx, []string{"a"}, hour(2, 19)))
+		for id, want := range map[string]time.Time{"a": hour(2, 19), "b": hour(1, 19)} {
+			if got := past(t, s, id).ExpiredAt; got == nil || !got.Equal(want) {
+				t.Errorf("%s Expired at %v, want %v", id, got, want)
+			}
+		}
+		if got := past(t, s, "c").ExpiredAt; got != nil {
+			t.Errorf("c Expired at %v", got)
+		}
+	})
+
+	t.Run("a Goal brought a Bookmark back once the set was opened", func(t *testing.T) {
+		s := open(t)
+		for d := 1; d <= 2; d++ {
+			items := bookmarks("a", "b")
+			items[0].GoalID, items[0].Goal, items[0].BroughtBack = int64(d), "G", true
+			items[1].GoalID, items[1].Goal = 9, "H"
+			must(t, s.Save(ctx, eveningset.Set{Evening: day(d), BuiltAt: hour(d, 18), Items: items}))
+		}
+		must(t, s.Opened(ctx, day(2), hour(2, 20)))
+		if a, b := past(t, s, "a").BroughtBackBy, past(t, s, "b").BroughtBackBy; !slices.Equal(a, []int64{2}) || len(b) != 0 {
+			t.Errorf("brought back by %v and %v", a, b)
 		}
 	})
 
@@ -160,6 +212,52 @@ func StoreContract(t *testing.T, open func(*testing.T) eveningset.Store) {
 		must(t, s.Act(ctx, day(2), 2, eveningset.Done, hour(4, 9)))
 		if ids, _ := s.ToArchive(ctx); len(ids) != 0 {
 			t.Errorf("a repeated Done asks to archive %v again", ids)
+		}
+	})
+
+	t.Run("a Takeaway is kept with its item, and one sent twice is one", func(t *testing.T) {
+		s := open(t)
+		items := append(bookmarks("a", "b"), eveningset.Item{Position: 3, Kind: eveningset.Discovery, Ref: "x", Title: "x", GoalID: 1, Goal: "G"})
+		items[0].GoalID, items[0].Goal = 1, "G"
+		must(t, s.Save(ctx, eveningset.Set{Evening: day(1), BuiltAt: hour(1, 18), Items: items}))
+		// Before its Done too: offline they can arrive in either order.
+		must(t, s.Takeaway(ctx, day(1), 1, "Use it", hour(1, 20)))
+		must(t, s.Act(ctx, day(1), 1, eveningset.Done, hour(1, 20)))
+		must(t, s.Takeaway(ctx, day(1), 1, "Use it", hour(3, 20)))
+		if got := stored(t, s, day(1)).Items[0]; got.Takeaway != "Use it" || got.DoneAt == nil {
+			t.Errorf("item = %+v", got)
+		}
+		must(t, s.Takeaway(ctx, day(1), 1, "Use it more", hour(3, 21)))
+		if got := stored(t, s, day(1)).Items[0].Takeaway; got != "Use it more" {
+			t.Errorf("corrected = %q", got)
+		}
+		// Only a Bookmark that matches a Goal has one.
+		for _, position := range []int{0, 2, 3, 4} {
+			if err := s.Takeaway(ctx, day(1), position, "x", hour(1, 20)); !errors.Is(err, eveningset.ErrNoItem) {
+				t.Errorf("on item %d = %v", position, err)
+			}
+		}
+		r, err := s.Record(ctx)
+		if must(t, err); !slices.EqualFunc(r.Takeaways, []time.Time{day(1)}, time.Time.Equal) {
+			t.Errorf("Takeaways on %v", r.Takeaways)
+		}
+	})
+
+	t.Run("the record has the launch and the evenings opened, and asking launches nothing", func(t *testing.T) {
+		s := open(t)
+		if r, err := s.Record(ctx); err != nil || !r.Launch.IsZero() || len(r.Opened) != 0 || len(r.Takeaways) != 0 {
+			t.Errorf("before any = %+v, %v", r, err)
+		}
+		_, err := s.Launch(ctx, hour(1, 18))
+		must(t, err)
+		for d := 1; d <= 3; d++ {
+			save(t, s, d, "a")
+		}
+		must(t, s.Opened(ctx, day(3), hour(3, 20)))
+		must(t, s.Opened(ctx, day(1), hour(1, 20)))
+		r, err := s.Record(ctx)
+		if must(t, err); !r.Launch.Equal(hour(1, 18)) || !slices.EqualFunc(r.Opened, []time.Time{day(1), day(3)}, time.Time.Equal) {
+			t.Errorf("record = %+v", r)
 		}
 	})
 

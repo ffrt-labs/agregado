@@ -50,7 +50,7 @@ func eveningFixture(t *testing.T) (*fixture, *karakeepfake.Server, *eveningsette
 		karakeepfake.Bookmark{ID: "bk_1", URL: "https://www.garden.example/tomatoes?a=1&b=2", Title: "Tomatoes & <peat>", Note: "For the <balcony>\n\ntodoist:9",
 			HTML:      `<h1>Sowing</h1><p onclick="x()">Sow <em>early</em>.</p><script>alert(1)</script><img src="https://track.example/p.gif">` + strings.Repeat("<p>one two three four five six seven eight nine ten</p>", 60),
 			CreatedAt: time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)},
-		karakeepfake.Bookmark{ID: "bk_2", URL: "https://film.example/watch", Title: "A film", CreatedAt: time.Date(2026, 12, 28, 8, 0, 0, 0, time.UTC)},
+		karakeepfake.Bookmark{ID: "bk_2", URL: "https://film.example/watch", Title: "A film", Note: "todoist:10", CreatedAt: time.Date(2026, 12, 28, 8, 0, 0, 0, time.UTC)},
 	)
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
@@ -131,9 +131,9 @@ func TestAnActionMadeOfflineCountsForItsOwnEvening(t *testing.T) {
 			t.Fatalf("replay = %d", w.Code)
 		}
 	}
-	skips, _ := store.Skips(context.Background())
-	if skips["bk_2"] != 1 {
-		t.Errorf("skips = %v", skips)
+	pasts, _ := store.Pasts(context.Background())
+	if len(pasts["bk_2"].Skipped) != 1 {
+		t.Errorf("past = %+v", pasts["bk_2"])
 	}
 }
 

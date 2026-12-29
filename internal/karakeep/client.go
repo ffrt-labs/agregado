@@ -40,7 +40,8 @@ func New(address, apiKey string, timeout time.Duration) *Client {
 }
 
 type checkURLResponse struct {
-	Bookmark *bookmark `json:"bookmark"`
+	// BookmarkID is null for a URL Karakeep does not have.
+	BookmarkID string `json:"bookmarkId"`
 }
 
 type bookmark struct {
@@ -108,31 +109,36 @@ func (c *Client) Lookup(ctx context.Context, link string) (ownership.BookmarkImp
 }
 
 func (c *Client) find(ctx context.Context, link string) (*bookmark, error) {
-	path := "/api/v1/bookmarks/check-url?url=" + url.QueryEscape(link)
-	response, err := c.do(ctx, http.MethodGet, path, nil)
-	if err != nil {
+	// "Not bookmarked" is a 200 with a null id, never a 404. Any other answer
+	// is an error and must not be read as "not there", which would silently
+	// duplicate every Bookmark on a rerun.
+	var checked checkURLResponse
+	if err := c.get(ctx, "check-url", "/api/v1/bookmarks/check-url?url="+url.QueryEscape(link), &checked); err != nil {
 		return nil, err
 	}
+	if checked.BookmarkID == "" {
+		return nil, nil
+	}
+	var found bookmark
+	if err := c.get(ctx, "get bookmark", "/api/v1/bookmarks/"+url.PathEscape(checked.BookmarkID), &found); err != nil {
+		return nil, err
+	}
+	return &found, nil
+}
+
+func (c *Client) get(ctx context.Context, operation, path string, out any) error {
+	response, err := c.do(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return err
+	}
 	defer response.Body.Close()
-
-	// Karakeep answers "not bookmarked" with 404 on this endpoint; anything
-	// else non-2xx is a real error and must not be read as "not there", which
-	// would silently duplicate every Bookmark on a rerun.
-	if response.StatusCode == http.StatusNotFound {
-		return nil, nil
-	}
 	if response.StatusCode != http.StatusOK {
-		return nil, statusError("check-url", response)
+		return statusError(operation, response)
 	}
-
-	var decoded checkURLResponse
-	if err := json.NewDecoder(response.Body).Decode(&decoded); err != nil {
-		return nil, fmt.Errorf("karakeep: decode check-url: %w", err)
+	if err := json.NewDecoder(response.Body).Decode(out); err != nil {
+		return fmt.Errorf("karakeep: decode %s: %w", operation, err)
 	}
-	if decoded.Bookmark == nil || decoded.Bookmark.ID == "" {
-		return nil, nil
-	}
-	return decoded.Bookmark, nil
+	return nil
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {

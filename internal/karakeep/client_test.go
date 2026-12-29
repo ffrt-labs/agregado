@@ -31,14 +31,18 @@ func (s *stub) server(t *testing.T) *Client {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/users/me":
 			json.NewEncoder(w).Encode(map[string]any{"id": "u_1"})
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/bookmarks/check-url"):
-			title, ok := s.known[r.URL.Query().Get("url")]
-			if !ok {
-				w.WriteHeader(http.StatusNotFound)
-				return
+			// The real answer (#227): an id, or null for a URL it does not have.
+			var id any
+			if _, ok := s.known[r.URL.Query().Get("url")]; ok {
+				id = "bk_1"
 			}
-			json.NewEncoder(w).Encode(map[string]any{
-				"bookmark": map[string]any{"id": "bk_1", "title": title},
-			})
+			json.NewEncoder(w).Encode(map[string]any{"bookmarkId": id})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/bookmarks/bk_1":
+			for link, title := range s.known {
+				json.NewEncoder(w).Encode(map[string]any{
+					"id": "bk_1", "title": title, "content": map[string]any{"type": "link", "url": link},
+				})
+			}
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/bookmarks":
 			s.posts++
 			var body map[string]string
@@ -128,6 +132,17 @@ func TestLookupReportsAnAbsentBookmark(t *testing.T) {
 	}
 	if present {
 		t.Error("present = true for a URL Karakeep does not have")
+	}
+}
+
+// check-url answers 200 with null for an unknown URL, so a 404 means the
+// address is wrong. Read as "absent", it would save the whole Pile again.
+func TestAMissingCheckEndpointIsNotReadAsAbsent(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	defer server.Close()
+
+	if _, _, err := New(server.URL, "k", 0).Lookup(context.Background(), "https://example.com/a"); err == nil {
+		t.Error("want an error when check-url is not there")
 	}
 }
 

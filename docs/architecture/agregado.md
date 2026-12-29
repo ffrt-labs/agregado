@@ -144,7 +144,8 @@ flowchart TB
 | Component | Owns | Must not own |
 |---|---|---|
 | HTTP boundary | Small private orchestration API and tailnet-only Digest actions | Source CRUD, public administration, accounts |
-| PWA (`internal/pwa`) | Edition and Article pages over stored Digests, Coming Up, Opens and Votes from the page, Source types, Goals, the PREFERENCES.md editor with versions and restore, manifest and service worker (ADR-0013, ADR-0015) | Subscribing or removing Sources (Miniflux, the Newsletters app), any model call at page view |
+| PWA (`internal/pwa`) | Edition and Article pages over stored Digests, Coming Up, the Evening Set (ADR-0019), Opens and Votes from the page, Source types, Goals, the PREFERENCES.md editor with versions and restore, manifest and service worker (ADR-0013, ADR-0015) | Subscribing or removing Sources (Miniflux, the Newsletters app), any model call at page view. The exceptions: Search embeds its query, and the visit that builds an evening's set embeds the active Goals and matches up to five Bookmarks to them, waiting ten seconds at most for each |
+| Evening Set (`internal/eveningset`) | Each evening's set and what was done with it, Takeaways, Expiry, which Goal each Bookmark matches (a few model calls with each of n8n's polls, 40 a day at most), whether the evening's notification is due (ADR-0019) | The Bookmarks and their copies, which Karakeep owns; scheduling or sending the notification |
 | Source types (`internal/sources`) | Each Source's type (Outlet, Voice, Roundup, Listings) keyed by Miniflux feed id; untyped is a Voice | The Source list itself, which Miniflux owns |
 | Enrichment pipeline | Fetching, readable extraction, summary, tags, Score, failure classification | Persistent Article bodies, Source subscriptions |
 | Article Index | Canonical identity, optional Miniflux provenance, Enrichment, status, first Open, current vote | Article content, duplicate preference events |
@@ -278,11 +279,11 @@ uses current compact evidence, not an unbounded raw click log.
 | Enrichment | Article Index pipeline only (legacy topic weights removed, #241) | One content-free Article Index pipeline | Done |
 | Failure recovery | Failed canonical URL cannot be retried | Explicit retry transition; n8n owns schedule | New implementation slice |
 | Digest | Artifact builder; n8n schedules and sends (internal cron and SMTP removed, #239) | Artifact builder only | Done |
-| Candidate window | Since previous persisted Digest, by `enriched_at`, 72h fallback lookback, less what an Evening Set offered as a Discovery (#315) | Since previous successful Digest | Done |
+| Candidate window | Since previous persisted Digest, by `enriched_at`, 72h fallback lookback, less the Articles an Evening Set offered as a Discovery, which stay in their Stories (#315) | Since previous successful Digest | Done |
 | Preference profile | Stored in Postgres, edited in the PWA, nightly regeneration scheduled by n8n (ADR-0015, #252) | Same | One-time Doc import and n8n re-import are operator steps |
 | Reader/admin UI | Legacy UI removed (#238); PWA reading surface added (#252) | Tailnet-only PWA (ADR-0013) | Live install and offline check |
 | Source identity | `article_index.source_id` = Miniflux feed id, sent by n8n from #252; earlier rows have none | Same | No backfill of older rows |
-| Bookmarks | Bookmark UI removed (#238); Agregado has a client that reads and archives them in Karakeep (#309) | Stored in Karakeep, read for the Evening Set (ADR-0019) | Evening Set page (#311) |
+| Bookmarks | Bookmark UI removed (#238); Agregado reads them from Karakeep for the Evening Set and archives those read (#309, #311) | Same (ADR-0019) | A three-week trial |
 | Ingress | Agregado is tailnet-only behind the homelab-edge Caddy; the tunnel carries only the Resend webhook to n8n, from a connector outside this repo | Agregado tailnet-only; Cloudflare keeps only the Bridge route to n8n | Done (ADR-0008 amendments) |
 | Model selection | One configured model | Task-tiered routing; stronger daily frontier call | Deferred bake-off #86 |
 

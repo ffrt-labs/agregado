@@ -99,15 +99,18 @@ n8n asks every few minutes whether to send the Evening Set's one notification
   "due": true,
   "evening": "2026-12-29",
   "title": "Evening Set",
-  "text": "3 articles are waiting, about 14 minutes to read.\nhttps://agregado.example/evening",
+  "text": "3 things to read are waiting, about 14 minutes.\nhttps://agregado.example/evening",
   "link": "https://agregado.example/evening"
 }
 ```
 
 It is a `POST` because it says yes **once an evening at most**: whoever is told yes
 must send it, and asking again answers no. `link`, and the line in `text`, are absent
-when `PUBLIC_BASE_URL` is unset. It answers `503` when Karakeep does not answer, which
-uses nothing up.
+when `PUBLIC_BASE_URL` is unset. When Karakeep does not answer it is
+`{"due": false, "reason": "the saved links cannot be reached"}`, which uses nothing up.
+
+Every call, whatever the answer, also has up to three Bookmarks matched to the active
+Goals in the background, 40 a UTC day at most (`internal/eveningset`, `MatchMore`).
 
 `POST /api/private/evening/notification/{evening}/sent` records that it went out
 (`204`, safe to repeat; `404` when that evening was never due). Without it, the evening

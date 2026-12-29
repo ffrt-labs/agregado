@@ -62,6 +62,13 @@ function reports(page: Page) {
   return seen;
 }
 
+// What the reports say. The browser tells the test of a request apart from
+// sending it, so the app's log line can be here first: wait for all of them.
+async function bodies(sent: Request[], apps: Apps) {
+  await expect.poll(() => sent.length).toBeGreaterThanOrEqual(apps.records.length);
+  return sent.map((r) => r.postDataJSON());
+}
+
 // Serves app.js with code added at its end.
 async function withAppJS(page: Page, added: string) {
   await page.route("**/static/app.js", async (route) => {
@@ -78,7 +85,7 @@ test("a report holds the type, the script and the function, and no more", async 
     setTimeout(() => mark("My reading list"));`);
   await page.goto(apps.pwa + "/editions?private=1");
   await expect.poll(() => apps.records).toEqual([{ code: "web.type_error", cause: "own", file: appJS, func: "mark" }]);
-  expect(sent.map((r) => r.postDataJSON())).toEqual([{ type: "TypeError", file: "/static/app.js", func: "mark" }]);
+  expect(await bodies(sent, apps)).toEqual([{ type: "TypeError", file: "/static/app.js", func: "mark" }]);
   const headers = await sent[0].allHeaders();
   expect(headers).not.toHaveProperty("referer");
   expect(JSON.stringify(headers)).not.toContain("private");
@@ -139,7 +146,7 @@ test("inline scripts, other origins and messages that look like frames give no p
   }, apps.newsletters);
   await expect.poll(() => apps.records.length).toBe(4);
   expect(apps.records).toEqual(Array(4).fill({ code: "web.error", cause: "unknown" }));
-  expect(sent.map((r) => r.postDataJSON())).toEqual(Array(4).fill({ type: "Error", file: "", func: "" }));
+  expect(await bodies(sent, apps)).toEqual(Array(4).fill({ type: "Error", file: "", func: "" }));
 });
 
 // Only Chromium is installed for these tests, so the traces are written out.

@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "app": "agregado",
+  "codes": {
+    "ai.call_failed": "A model provider could not be reached or refused the call",
+    "ai.rate_limited": "The model provider refused because of a rate limit or a used-up quota",
+    "ai.unusable_answer": "A model answered with something the app could not use",
+    "app.panic": "The app crashed",
+    "app.start_failed": "The app could not start, or could not listen on its port",
+    "article.enrich_failed": "An Article could not be enriched",
+    "article.fetch_failed": "An Article's content could not be fetched or read",
+    "article.open_failed": "Following a link to an Article failed",
+    "database.unavailable": "The database could not be reached or refused to serve",
+    "digest.build_failed": "The daily Digest could not be built",
+    "digest.weekend_failed": "The Digest went out without its weekend block, which could not be read",
+    "feedback.export_failed": "The reader's votes and Opens could not be read for export",
+    "feedback.vote_failed": "A vote from an email link could not be stored",
+    "newsletters.change_failed": "A Newsletter Source could not be added, changed or removed",
+    "newsletters.load_failed": "A page of the Newsletters app could not read what it shows",
+    "page.render_failed": "A page's template failed",
+    "preferences.load_failed": "The preference profile could not be read",
+    "preferences.regenerate_failed": "The nightly rewrite of the preference profile failed",
+    "preferences.save_failed": "The preference profile could not be stored",
+    "pwa.load_failed": "A page of the reading app could not read what it shows",
+    "pwa.save_failed": "The reading app could not store a vote or a setting"
+  },
+  "ops": {
+    "article.enrich": "Enrich an Article, or read a Roundup or Listings issue",
+    "digest.build": "Build the daily Digest",
+    "preferences.regenerate": "Rewrite the preference profile from votes and Opens"
+  },
+  "fields": ["v", "id", "kind", "app", "version", "install", "surface", "code", "cause", "op", "file", "func"]
+}

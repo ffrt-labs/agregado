@@ -13,7 +13,7 @@ import (
 )
 
 func TestEveningSetRepoKeepsTheContract(t *testing.T) {
-	eveningsettest.StoreContract(t, func(t *testing.T) eveningset.Store { return NewEveningSetRepo(migratedDB(t)) })
+	eveningsettest.StoreContract(t, func(t *testing.T) eveningsettest.Store { return NewEveningSetRepo(migratedDB(t)) })
 }
 
 // The page and the notification check can build at the same moment.

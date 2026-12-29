@@ -12,13 +12,16 @@ import (
 )
 
 // EveningSetRepo keeps the Evening Sets, what was done with them, which
-// Goal each Bookmark matches (000037), and what decides which can be offered
-// (000038).
+// Goal each Bookmark matches (000037), what decides which can be offered
+// (000038), and the notification (000039).
 type EveningSetRepo struct{ db *DB }
 
 func NewEveningSetRepo(db *DB) *EveningSetRepo { return &EveningSetRepo{db: db} }
 
-var _ eveningset.Store = (*EveningSetRepo)(nil)
+var (
+	_ eveningset.Store             = (*EveningSetRepo)(nil)
+	_ eveningset.NotificationStore = (*EveningSetRepo)(nil)
+)
 
 func (r *EveningSetRepo) Launch(ctx context.Context, at time.Time) (time.Time, error) {
 	var launched time.Time
@@ -241,6 +244,36 @@ func (r *EveningSetRepo) TakeMatchCall(ctx context.Context, day time.Time, limit
 		INSERT INTO goal_match_calls AS c (day, calls) SELECT $1::date, 1 WHERE $2::int > 0
 		ON CONFLICT (day) DO UPDATE SET calls = c.calls + 1 WHERE c.calls < $2::int`, day, limit)
 	return err == nil && tag.RowsAffected() == 1, err
+}
+
+func (r *EveningSetRepo) ClaimNotification(ctx context.Context, evening, at time.Time) (bool, error) {
+	tag, err := r.db.pool.Exec(ctx, `
+		UPDATE evening_sets SET notification_claimed_at = $2 WHERE evening = $1 AND notification_claimed_at IS NULL`, evening, at)
+	return err == nil && tag.RowsAffected() == 1, err
+}
+
+func (r *EveningSetRepo) NotificationSent(ctx context.Context, evening, at time.Time) error {
+	tag, err := r.db.pool.Exec(ctx, `
+		UPDATE evening_sets SET notified_at = COALESCE(notified_at, $2)
+		WHERE evening = $1 AND notification_claimed_at IS NOT NULL`, evening, at)
+	if err == nil && tag.RowsAffected() == 0 {
+		return eveningset.ErrNotClaimed
+	}
+	return err
+}
+
+func (r *EveningSetRepo) IgnoredInARow(ctx context.Context, since, before time.Time) (int, error) {
+	var n int
+	err := r.db.pool.QueryRow(ctx, `
+		WITH notified AS (
+			SELECT s.evening, s.opened_at IS NOT NULL OR EXISTS (
+				SELECT 1 FROM evening_set_items i WHERE i.evening = s.evening
+				AND COALESCE(i.done_at, i.skipped_at, i.original_opened_at) IS NOT NULL) AS used
+			FROM evening_sets s WHERE s.notified_at >= $1 AND s.evening < $2
+		)
+		SELECT COUNT(*) FROM notified
+		WHERE evening > COALESCE((SELECT MAX(evening) FROM notified WHERE used), '-infinity')`, since, before).Scan(&n)
+	return n, err
 }
 
 // collectMap reads rows of a text key and a value.

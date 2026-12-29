@@ -55,11 +55,12 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET /api/private/preferences/signals` | n8n | `X-Enrichment-Secret` |
 | `GET`/`PUT /api/private/preferences`, `POST /api/private/preferences/regenerate` | n8n | `X-Enrichment-Secret` |
 | `GET /api/private/goals` | none yet | `X-Enrichment-Secret` |
+| `POST /api/private/evening/notification`, `POST /api/private/evening/notification/{evening}/sent` | n8n, every 5 minutes | `X-Enrichment-Secret`; the first says yes once an evening at most, the second records that it went out |
 | `GET /` | PWA | the current Edition (the newest Digest) |
 | `GET /editions`, `GET /e/{date}` | PWA | past Editions by date, each rendered from its stored selection like today's |
 | `GET /search?q=` | PWA | search past Editions' Stories and Articles (never Bookmarks); records no Open |
 | `GET /coming-up` | PWA | the Happenings still ahead, live: by day, then runs still going, then date unclear; each links to its own page and records no Open |
-| `GET /evening` | PWA | tonight's Evening Set, one item at a time (ADR-0019), Bookmarks first and then at most two Discoveries: built on the first visit from 17:00 Berlin, then frozen until 04:00; reads offline after one visit; records no Open |
+| `GET /evening` | PWA | tonight's Evening Set, one item at a time (ADR-0019), Bookmarks first and then at most two Discoveries: built on the first visit from 17:00 Berlin, or from the notification's time if that is earlier, then frozen until 04:00; reads offline after one visit; records no Open |
 | `POST /evening/{date}/{position}/{done\|skip\|open}` | PWA | what was done with an item of that evening's set; safe to repeat, and kept in the browser to send later when offline. Done archives the Bookmark in Karakeep |
 | `GET`/`POST /evening/{date}/{position}/takeaway` | PWA | the Takeaway of a finished Bookmark that matched a Goal: the question on its own page, for a reader without script, and the answer; safe to repeat and kept offline like the actions |
 | `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
@@ -67,7 +68,7 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET /e/{date}/s/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the Edition's page |
 | `GET /stories/{id}`, `POST /stories/{id}/vote` | older Digests' links, PWA | Story page with its newest Write-up: records the Story's first Open; its one Vote |
 | `GET /stories/{id}/vote/{up\|down}` | older Digests' links | records or replaces the Story's Vote, then shows the page |
-| `GET /settings`, `POST /settings/...` | PWA | Source types, minimum Coverage for a Story, Headlines, the weekend block's day, Story page sections, Goals, the Evening Set trial's numbers, PREFERENCES.md editor, versions and restore |
+| `GET /settings`, `POST /settings/...` | PWA | Source types, minimum Coverage for a Story, Headlines, the weekend block's day, Story page sections, Goals, the evening notification, the Evening Set trial's numbers, PREFERENCES.md editor, versions and restore |
 | `GET /manifest.webmanifest`, `GET /sw.js`, `GET /static/*` | PWA | none |
 | `GET /r/{id}` | older Digests' links | records the first Open, then redirects |
 | `GET /f/{id}/{up\|down}` | older Digests' links | records or replaces the explicit vote |

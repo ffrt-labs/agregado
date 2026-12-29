@@ -10,7 +10,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/eveningset"
 )
 
-// Memory is an eveningset.Store in memory. The zero value is empty.
+// Memory is a Store in memory. The zero value is empty.
 type Memory struct {
 	mu       sync.Mutex
 	launch   time.Time
@@ -18,16 +18,20 @@ type Memory struct {
 	archived map[key]bool
 	matches  map[string]map[string]int64
 	calls    map[time.Time]int
+	notified map[time.Time]notification
 	seen     map[string]map[string]time.Time
 	expired  map[string]time.Time
 }
+
+// notification is one evening's, claimed. sent is zero until confirmed.
+type notification struct{ sent time.Time }
 
 type key struct {
 	evening  time.Time
 	position int
 }
 
-var _ eveningset.Store = (*Memory)(nil)
+var _ Store = (*Memory)(nil)
 
 func (m *Memory) Launch(_ context.Context, at time.Time) (time.Time, error) {
 	m.mu.Lock()
@@ -286,4 +290,49 @@ func (m *Memory) TakeMatchCall(_ context.Context, day time.Time, limit int) (boo
 	}
 	m.calls[day]++
 	return true, nil
+}
+
+func (m *Memory) ClaimNotification(_ context.Context, evening, _ time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, taken := m.notified[evening]; taken || m.find(evening) == nil {
+		return false, nil
+	}
+	if m.notified == nil {
+		m.notified = map[time.Time]notification{}
+	}
+	m.notified[evening] = notification{}
+	return true, nil
+}
+
+func (m *Memory) NotificationSent(_ context.Context, evening, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n, claimed := m.notified[evening]
+	if !claimed {
+		return eveningset.ErrNotClaimed
+	}
+	if n.sent.IsZero() {
+		n.sent = at
+		m.notified[evening] = n
+	}
+	return nil
+}
+
+func (m *Memory) IgnoredInARow(_ context.Context, since, before time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	evenings := slices.SortedFunc(maps.Keys(m.notified), time.Time.Compare)
+	ignored := 0
+	for _, evening := range evenings {
+		n, set := m.notified[evening], m.find(evening)
+		if n.sent.IsZero() || n.sent.Before(since) || !evening.Before(before) {
+			continue
+		}
+		ignored++
+		if set.OpenedAt != nil || slices.ContainsFunc(set.Items, func(i eveningset.Item) bool { return i.Acted() || i.OriginalOpenedAt != nil }) {
+			ignored = 0
+		}
+	}
+	return ignored, nil
 }

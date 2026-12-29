@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/eveningset"
 	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/preferences"
 	"github.com/felipeafreitas/agregado/internal/sources"
@@ -37,6 +38,7 @@ var settingsTabs = []struct{ Name, Title string }{
 	{"sources", "Sources"},
 	{"preferences", "Preferences"},
 	{"goals", "Goals"},
+	{"evening", "Evening"},
 	{"stories", "Stories"},
 	{"headlines", "Headlines"},
 	{"weekend", "Weekend"},
@@ -87,8 +89,13 @@ type settingsView struct {
 	// WriteUpSections are the Story page sections, shown ones first in order.
 	WriteUpSections []sectionRow
 	Goals           goalsView
-	Trial           trialView
+	// Evening is the Evening Set's notification.
+	Evening eveningset.NotificationStatus
+	Trial   trialView
 }
+
+// EveningOff is how many ignored evenings turn it off.
+func (settingsView) EveningOff() int { return eveningset.MaxIgnored }
 
 var notices = map[string]string{
 	"type":      "Source types saved.",
@@ -99,6 +106,7 @@ var notices = map[string]string{
 	"stories":   "Story settings saved.",
 	"headlines": "Headlines settings saved.",
 	"weekend":   "Weekend block settings saved.",
+	"evening":   "Evening notification saved.",
 	"writeups":  "Story page settings saved.",
 
 	"goal":         "Goals saved. They apply from the next Evening Set.",
@@ -149,6 +157,10 @@ func (a *App) settingsView(r *http.Request, edit string) (settingsView, error) {
 		return view, err
 	}
 	if view.Trial, err = a.trialView(ctx); err != nil {
+		return view, err
+	}
+
+	if view.Evening, err = a.Notification.Status(ctx, a.Now()); err != nil {
 		return view, err
 	}
 
@@ -308,6 +320,26 @@ func (a *App) restoreProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/settings?tab=preferences&done=restored", http.StatusSeeOther)
+}
+
+// EveningNotification is the Evening Set's one notification
+// (eveningset.Notifier).
+type EveningNotification interface {
+	Status(ctx context.Context, now time.Time) (eveningset.NotificationStatus, error)
+	Save(ctx context.Context, at eveningset.TimeOfDay, on bool, now time.Time) error
+}
+
+func (a *App) saveEveningNotification(w http.ResponseWriter, r *http.Request) {
+	at, err := eveningset.ParseNotifyAt(r.PostFormValue("at"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := a.Notification.Save(r.Context(), at, r.PostFormValue("on") == "1", a.Now()); err != nil {
+		a.fail(w, r, evidence.PWASaveFailed, "save the evening notification", err)
+		return
+	}
+	http.Redirect(w, r, "/settings?tab=evening&done=evening", http.StatusSeeOther)
 }
 
 // weekendDay is the stored setting, or the default when it cannot be read.

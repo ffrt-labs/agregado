@@ -116,6 +116,8 @@ type Deps struct {
 	Goals Goals
 	// Evening is the Evening Set; nil says it is not set up.
 	Evening Evening
+	// Notification is the Evening Set's, which Settings edits.
+	Notification EveningNotification
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -191,6 +193,7 @@ func (a *App) Register(r chi.Router) {
 		r.Post("/settings/goals/{id}/activate", a.activateGoal)
 		r.Post("/settings/goals/{id}/park", a.parkGoal)
 		r.Post("/settings/goals/{id}/remove", a.removeGoal)
+		r.Post("/settings/evening", a.saveEveningNotification)
 		r.Post("/settings/preferences", a.saveProfile)
 		r.Post("/settings/preferences/versions/{id}/restore", a.restoreProfile)
 	})

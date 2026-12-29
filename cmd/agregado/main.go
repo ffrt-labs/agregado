@@ -196,7 +196,8 @@ func main() {
 	searchService := search.NewService(searchRepo, queryEmbedder, search.Config{})
 	// The Evening Set (#311, ADR-0019). Without Karakeep the page says it is
 	// not set up.
-	evening := eveningset.Config{Store: storage.NewEveningSetRepo(db), Goals: goalRepo, Matcher: provider}
+	eveningRepo, settingsRepo := storage.NewEveningSetRepo(db), storage.NewSettingsRepo(db)
+	evening := eveningset.Config{Store: eveningRepo, Goals: goalRepo, Matcher: provider, Opens: eveningset.OpensWith(settingsRepo)}
 	if cfg.Karakeep.Address != "" && cfg.Karakeep.APIKey != "" {
 		evening.Bookmarks = karakeep.New(cfg.Karakeep.Address, cfg.Karakeep.APIKey, cfg.Karakeep.Timeout)
 	}
@@ -212,6 +213,9 @@ func main() {
 		// The offline stack is looked at and tested at any hour.
 		evening.Opens = func(context.Context) (eveningset.TimeOfDay, error) { return eveningset.Rollover, nil }
 	}
+	eveningService := eveningset.New(evening)
+	// Its one notification (#313), which n8n asks about and sends.
+	eveningNotifier := eveningset.NewNotifier(eveningService, eveningRepo, settingsRepo, cfg.Digest.BaseURL)
 	web := pwa.New(pwa.Deps{
 		Editions:    storage.NewDigestArtifactRepo(db),
 		Articles:    articleIndexRepo,
@@ -231,11 +235,13 @@ func main() {
 		Search:        searchService,
 		Happenings:    happeningRepo,
 		Goals:         goalRepo,
-		Evening:       eveningset.New(evening),
+		Evening:       eveningService,
+		Notification:  eveningNotifier,
 	})
 	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil, "semantic_search", queryEmbedder != nil, "evening_set", evening.Bookmarks != nil)
 
-	server := api.NewServer(db, articleIndexHandler, digestArtifactHandler, preferenceExportHandler, articleIndexOpenHandler, preferencesHandler, goals.NewHandler(cfg.Enrichment.Secret, goalRepo), scores, web.Register)
+	server := api.NewServer(db, articleIndexHandler, digestArtifactHandler, preferenceExportHandler, articleIndexOpenHandler, preferencesHandler, goals.NewHandler(cfg.Enrichment.Secret, goalRepo),
+		eveningset.NewHandler(cfg.Enrichment.Secret, eveningNotifier, nil), scores, web.Register)
 	// The seed posts only to a server whose /health says dev_safe (#262).
 	if cfg.DevSafe && !devSafe {
 		slog.Warn("DEV_SAFE is set but a model route is not fake:; /health will not report dev_safe", "component", "main")

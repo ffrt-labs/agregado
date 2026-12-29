@@ -1,15 +1,16 @@
 # Bridge and Agregado n8n workflows
 
-Five workflows live here, all in this repo per
+Six workflows live here, all in this repo per
 `docs/architecture/ecosystem.md`'s "n8n workflow source model": the Bridge
 (ADR-0007), which receives Resend's `email.received` webhook and writes the
 Worker's D1/R2 stores; Article enrichment (#144), which reacts to Miniflux's
 `new_entries` webhook and calls Agregado's enrichment API; and Daily digest
 (#145), which on a schedule fetches Agregado's persisted Digest artifact and
 sends it as email; and Preferences sync (#191, ADR-0015), which every night
-has Agregado regenerate PREFERENCES.md from the reader's votes and Opens; and
+has Agregado regenerate PREFERENCES.md from the reader's votes and Opens;
 Saved links (#308, ADR-0019), which every hour saves the links in the Todoist
-Inbox to Karakeep. Bridge spec:
+Inbox to Karakeep; and Evening notification (#313, ADR-0019), which asks
+Agregado whether the Evening Set's notification is due and sends it. Bridge spec:
 [`docs/newsletter-ingestion-resend-n8n-plan.md`](../docs/newsletter-ingestion-resend-n8n-plan.md).
 
 - `src/` — all three workflows' logic as plain CommonJS modules (Svix/Miniflux
@@ -32,6 +33,11 @@ Inbox to Karakeep. Bridge spec:
 - `workflows/preferences-sync.json` — the committed export (#191), built by
   `scripts/build-preferences-sync.js` from `src/preferences.js`; same manual
   sync.
+
+- `workflows/evening-notification.json` — the committed export (#313), built by
+  `scripts/build-evening-notification.js` from `src/eveningnotification.js`;
+  same manual sync. It is committed inactive: activate it after import, or no
+  notification is sent.
 
 ## Newsletter ingest: flow
 
@@ -186,6 +192,38 @@ completes it. It calls neither Agregado nor a model.
 - **Failures** leave the task open for the next hour. Each is alerted once, then
   daily while it lasts, by task link and status only: never the task's text.
 
+## Evening notification: flow (#313, ADR-0019)
+
+```
+Schedule (*/5 * * * *) → Ask and send → Anything to report? → [ends here when not]
+  → Notify failure (BRIDGE_ALERT_URL) → Fail execution
+```
+
+`Ask and send` runs `src/eveningnotification.js`:
+
+1. `POST /api/private/evening/notification`. Agregado answers `{"due":false}`,
+   or yes with the evening, title, text and link. It decides everything: the
+   time (Settings, 21:00 Europe/Berlin unless changed, following summer time),
+   whether something is waiting, and whether the notification is on. Before the
+   notification is due, asking builds no Evening Set.
+2. On a yes, it posts the text to `BRIDGE_ALERT_URL` as plain text. `Title` and
+   `Click` headers are extras that ntfy understands; the link is in the text too.
+3. `POST /api/private/evening/notification/{evening}/sent` tells Agregado that it
+   went out.
+
+- **At most one message an evening.** Agregado says yes once and stores it first.
+  A send that fails is not repeated, because the channel may have taken the
+  message and lost the answer: that evening goes without, and the execution fails
+  so that it shows in n8n. Do not turn on retries for the node, and do not re-run
+  a failed execution to resend: Agregado says no.
+- **Only confirmed sends count** towards turning itself off after 7 ignored
+  evenings, so a broken channel does not turn the notification off. The
+  confirmation is safe to repeat and is tried three times.
+- **A failed poll** (Agregado or Karakeep down) is alerted when it is the third in
+  a row, then once a day while it lasts, by status only. Agregado still says yes
+  up to an hour after the set time, so a short outage only delays the message.
+- Successful executions are not saved (there are 288 a day); failed ones are.
+
 ## Configuration (n8n)
 
 Environment on the n8n container, newsletter ingest:
@@ -278,6 +316,12 @@ Environment on the n8n container, saved links (#308) — shares
 | `KARAKEEP_ADDRESS` | Karakeep's origin, e.g. `http://karakeep:3000` |
 | `KARAKEEP_API_KEY` | Karakeep API key |
 
+Environment on the n8n container, evening notification (#313): it uses only
+`AGREGADO_BASE_URL`, `ENRICHMENT_SECRET` and `BRIDGE_ALERT_URL`, shared with the
+workflows above, and needs no credential. The link in the message is Agregado's
+own `PUBLIC_BASE_URL`; when that is unset the message has no link. The phone
+opens it only while it is on the tailnet.
+
 The Daily digest sets its own timezone, `Europe/Berlin`, in its settings, so the
 cron fires at 08:00 the reader's time. Without it, n8n reads the cron in
 `GENERIC_TIMEZONE` (`America/Chicago` on the homelab), which sent the Digest
@@ -362,6 +406,10 @@ always the same UTC date.
 Todoist and Karakeep servers: saving, completing, leaving tasks alone, and one
 alert for a failure that lasted three runs. It has not yet run against the real
 services.
+
+**`evening-notification.json`** has only its unit tests, which run the bundled
+Code node with a fake HTTP helper. It has not run in a real n8n, and neither the
+message nor the tap on it has been tried on the phone.
 
 Unit tests cover everything with logic, including `src/sigv4.js` against an
 independently-computed (via `openssl`, not this module) signature,

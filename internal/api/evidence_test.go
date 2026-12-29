@@ -81,7 +81,7 @@ func TestTheDatabaseHealthCheckShowsNoErrorText(t *testing.T) {
 
 func TestAPanicInARouteIsARecordAndA500(t *testing.T) {
 	log := evidencetest.Capture(t)
-	s := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, func(r chi.Router) {
+	s := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, func(r chi.Router) {
 		r.Get("/", func(http.ResponseWriter, *http.Request) { panic("broken") })
 	})
 	w := httptest.NewRecorder()
@@ -106,7 +106,7 @@ func TestStartReturnsWhenThePortIsTaken(t *testing.T) {
 	_, port, _ := net.SplitHostPort(taken.Addr().String())
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil).Start(ctx, port); !errors.Is(err, ErrNotServing) || ctx.Err() != nil {
+	if err := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil).Start(ctx, port); !errors.Is(err, ErrNotServing) || ctx.Err() != nil {
 		t.Errorf("Start = %v", err)
 	}
 }
@@ -114,7 +114,7 @@ func TestStartReturnsWhenThePortIsTaken(t *testing.T) {
 func TestStartEndsCleanlyWithItsContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(50*time.Millisecond, cancel)
-	if err := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil).Start(ctx, "0"); err != nil {
+	if err := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil).Start(ctx, "0"); err != nil {
 		t.Errorf("Start = %v", err)
 	}
 }

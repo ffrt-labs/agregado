@@ -10,6 +10,7 @@ import (
 
 	"github.com/felipeafreitas/agregado/internal/articleindex"
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/eveningset"
 	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/goals"
 	"github.com/felipeafreitas/agregado/internal/logging"
@@ -32,7 +33,7 @@ type Server struct {
 // main sets it only when DEV_SAFE is on and every model route is fake.
 func (s *Server) SetDevSafe(on bool) { s.devSafe = on }
 
-func NewServer(db *storage.DB, articleIndexHandler *articleindex.Handler, digestArtifactHandler *digestartifact.Handler, preferenceExportHandler *preferenceexport.Handler, articleIndexOpenHandler *preferenceexport.OpenHandler, preferencesHandler *preferences.Handler, goalsHandler *goals.Handler, scores telemetry.ScoreSink, web func(chi.Router)) *Server {
+func NewServer(db *storage.DB, articleIndexHandler *articleindex.Handler, digestArtifactHandler *digestartifact.Handler, preferenceExportHandler *preferenceexport.Handler, articleIndexOpenHandler *preferenceexport.OpenHandler, preferencesHandler *preferences.Handler, goalsHandler *goals.Handler, eveningHandler *eveningset.Handler, scores telemetry.ScoreSink, web func(chi.Router)) *Server {
 	r := chi.NewRouter()
 	r.Use(
 		middleware.RequestID,
@@ -74,6 +75,11 @@ func NewServer(db *storage.DB, articleIndexHandler *articleindex.Handler, digest
 
 	if goalsHandler != nil {
 		r.Get("/api/private/goals", goalsHandler.Get)
+	}
+
+	if eveningHandler != nil {
+		r.Post("/api/private/evening/notification", eveningHandler.Claim)
+		r.Post("/api/private/evening/notification/{evening}/sent", eveningHandler.Sent)
 	}
 
 	if articleIndexOpenHandler != nil {

@@ -247,7 +247,7 @@ footer.foot { max-width: var(--column); margin: 0 auto; padding: 0 var(--gutter)
 footer.foot form { padding-top: 1.5rem; border-top: 1px solid var(--hair); }
 footer.foot label { display: block; font: 600 .8125rem/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); margin-bottom: .5rem; }
 body:has(form.find) footer.foot { display: none; }
-input[type=search], input[type=number], input[type=text], select, textarea {
+input[type=search], input[type=number], input[type=time], input[type=text], select, textarea {
   font: inherit; font-size: 1.0625rem; color: var(--ink); background: var(--paper);
   border: 1px solid var(--field); border-radius: 3px; padding: 0 .75rem; min-height: 2.75rem;
 }
@@ -261,6 +261,7 @@ input::placeholder, textarea::placeholder { color: var(--meta); }
 .notice { padding: .75rem 1rem; margin: 1.25rem 0 0; border: 1px solid var(--ink); border-radius: 3px; color: var(--ink); font-size: .9375rem; }
 .notice.bad { border-width: 2px; }
 h2.label + .dek { margin-top: .375rem; }
+.dek.note { margin-top: .75rem; }
 table.form { border-collapse: collapse; width: 100%; margin-top: .75rem; font-size: .9375rem; }
 table.form th { text-align: left; font: 600 .75rem/1.4 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--meta); padding: .5rem .5rem .5rem 0; border-bottom: 1px solid var(--ink); }
 table.form td { padding: .625rem .5rem .625rem 0; border-bottom: 1px solid var(--hair); vertical-align: middle; color: var(--ink); }

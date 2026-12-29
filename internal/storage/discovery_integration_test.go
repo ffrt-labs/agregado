@@ -345,7 +345,7 @@ func TestReadingADiscoveryIsNotAnOpen(t *testing.T) {
 		return s
 	}
 	before := len(signals())
-	if err := NewEveningSetRepo(x.db).Act(ctx, day(14), 1, eveningset.OpenOriginal, day(14)); err != nil {
+	if err := NewEveningSetRepo(x.db).Act(ctx, eveningset.ItemID{Evening: day(14), Position: 1}, eveningset.OpenOriginal, day(14)); err != nil {
 		t.Fatal(err)
 	}
 	if after := len(signals()); after != before {

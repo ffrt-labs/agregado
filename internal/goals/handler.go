@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/felipeafreitas/agregado/internal/evidence"
+	"github.com/felipeafreitas/agregado/internal/privateapi"
 )
 
 // Reader reads every Goal.
@@ -26,8 +27,7 @@ func NewHandler(secret string, goals Reader) *Handler {
 
 // Get answers with every Goal, active and Parked, and the active ones' version.
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	if h.secret == "" || r.Header.Get("X-Enrichment-Secret") != h.secret {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	if !privateapi.Allowed(w, r, h.secret) {
 		return
 	}
 	list, err := h.goals.Goals(r.Context())

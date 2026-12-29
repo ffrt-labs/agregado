@@ -144,8 +144,8 @@ func TestItIsSilentWhenThereIsNothingToSay(t *testing.T) {
 			r.save("a", 1)
 			r.save("b", 2)
 			set := r.tonight(due.Add(-time.Hour)).Set
-			_ = r.service.Act(ctx, set.Evening, 1, eveningset.Done, due)
-			_ = r.service.Act(ctx, set.Evening, 2, eveningset.Skip, due)
+			_ = r.service.Act(ctx, eveningset.ItemID{Evening: set.Evening, Position: 1}, eveningset.Done, due)
+			_ = r.service.Act(ctx, eveningset.ItemID{Evening: set.Evening, Position: 2}, eveningset.Skip, due)
 		},
 		"turned off": func(r *notifyRig) {
 			r.save("a", 1)
@@ -224,7 +224,7 @@ func TestWhatIsAlreadyReadIsNotCounted(t *testing.T) {
 	r.save("b", 2)
 	due := utc(t, "2026-12-29T20:00Z")
 	set := r.tonight(due.Add(-time.Hour)).Set
-	_ = r.service.Act(ctx, set.Evening, 1, eveningset.Done, due)
+	_ = r.service.Act(ctx, eveningset.ItemID{Evening: set.Evening, Position: 1}, eveningset.Done, due)
 	if n := r.claim(due); !strings.HasPrefix(n.Text, "1 article is waiting") {
 		t.Errorf("text = %q", n.Text)
 	}
@@ -316,7 +316,7 @@ func TestOnlyEveningsInARowThatWereNotifiedCount(t *testing.T) {
 		for d := 1; d <= 7; d++ {
 			r.evening(d)
 		}
-		if err := r.service.Act(ctx, day0(7), 1, eveningset.OpenOriginal, berlin(8, 12)); err != nil {
+		if err := r.service.Act(ctx, eveningset.ItemID{Evening: day0(7), Position: 1}, eveningset.OpenOriginal, berlin(8, 12)); err != nil {
 			t.Fatal(err)
 		}
 		if !r.evening(8) {

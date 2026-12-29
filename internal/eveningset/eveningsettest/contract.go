@@ -102,12 +102,12 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 			s := open(t)
 			save(t, s, 1, "a", "b")
 			for i, action := range order {
-				must(t, s.Act(ctx, day(1), 1, action, hour(1, 19+i)))
+				must(t, s.Act(ctx, eveningset.ItemID{Evening: day(1), Position: 1}, action, hour(1, 19+i)))
 			}
-			must(t, s.Act(ctx, day(1), 2, eveningset.Skip, hour(1, 20)))
-			must(t, s.Act(ctx, day(1), 2, eveningset.Skip, hour(1, 21)))
-			must(t, s.Act(ctx, day(1), 2, eveningset.OpenOriginal, hour(1, 22)))
-			must(t, s.Act(ctx, day(1), 2, eveningset.OpenOriginal, hour(1, 23)))
+			must(t, s.Act(ctx, eveningset.ItemID{Evening: day(1), Position: 2}, eveningset.Skip, hour(1, 20)))
+			must(t, s.Act(ctx, eveningset.ItemID{Evening: day(1), Position: 2}, eveningset.Skip, hour(1, 21)))
+			must(t, s.Act(ctx, eveningset.ItemID{Evening: day(1), Position: 2}, eveningset.OpenOriginal, hour(1, 22)))
+			must(t, s.Act(ctx, eveningset.ItemID{Evening: day(1), Position: 2}, eveningset.OpenOriginal, hour(1, 23)))
 			items := stored(t, s, day(1)).Items
 			if items[0].DoneAt == nil || items[0].SkippedAt != nil {
 				t.Errorf("%v: %+v", order, items[0])
@@ -126,7 +126,7 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 		save(t, s, 1, "a")
 		for _, c := range []struct{ d, position int }{{1, 2}, {1, 0}, {2, 1}} {
 			for _, action := range []eveningset.Action{eveningset.Done, eveningset.Skip, eveningset.OpenOriginal} {
-				if err := s.Act(ctx, day(c.d), c.position, action, hour(1, 20)); !errors.Is(err, eveningset.ErrNoItem) {
+				if err := s.Act(ctx, eveningset.ItemID{Evening: day(c.d), Position: c.position}, action, hour(1, 20)); !errors.Is(err, eveningset.ErrNoItem) {
 					t.Errorf("%s on %+v = %v", action, c, err)
 				}
 			}
@@ -139,7 +139,7 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 		save(t, s, 2, "a")
 		must(t, s.Save(ctx, eveningset.Set{Evening: day(3), BuiltAt: hour(3, 18), Items: []eveningset.Item{{Position: 1, Kind: eveningset.Discovery, Ref: "a", Title: "x"}}}))
 		for d := 1; d <= 3; d++ {
-			must(t, s.Act(ctx, day(d), 1, eveningset.Skip, hour(d, 20)))
+			must(t, s.Act(ctx, eveningset.ItemID{Evening: day(d), Position: 1}, eveningset.Skip, hour(d, 20)))
 		}
 		if got := past(t, s, "a").Skipped; !slices.Equal(got, []time.Time{day(1), day(2)}) {
 			t.Errorf("Skipped = %v", got)
@@ -197,7 +197,7 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 		save(t, s, 1, "a")
 		save(t, s, 2, "b", "a")
 		save(t, s, 3, "a")
-		must(t, s.Act(ctx, day(2), 2, eveningset.Done, hour(3, 20)))
+		must(t, s.Act(ctx, eveningset.ItemID{Evening: day(2), Position: 2}, eveningset.Done, hour(3, 20)))
 		if stored(t, s, day(1)).Items[0].Acted() {
 			t.Error("an earlier set changed")
 		}
@@ -215,7 +215,7 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 			t.Errorf("ToArchive after = %v, %v", ids, err)
 		}
 		// Saved again since: Done in an old set, repeated, archives nothing.
-		must(t, s.Act(ctx, day(2), 2, eveningset.Done, hour(4, 9)))
+		must(t, s.Act(ctx, eveningset.ItemID{Evening: day(2), Position: 2}, eveningset.Done, hour(4, 9)))
 		if ids, _ := s.ToArchive(ctx); len(ids) != 0 {
 			t.Errorf("a repeated Done asks to archive %v again", ids)
 		}
@@ -227,19 +227,19 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 		items[0].GoalID, items[0].Goal = 1, "G"
 		must(t, s.Save(ctx, eveningset.Set{Evening: day(1), BuiltAt: hour(1, 18), Items: items}))
 		// Before its Done too: offline they can arrive in either order.
-		must(t, s.Takeaway(ctx, day(1), 1, "Use it", hour(1, 20)))
-		must(t, s.Act(ctx, day(1), 1, eveningset.Done, hour(1, 20)))
-		must(t, s.Takeaway(ctx, day(1), 1, "Use it", hour(3, 20)))
+		must(t, s.Takeaway(ctx, eveningset.ItemID{Evening: day(1), Position: 1}, "Use it", hour(1, 20)))
+		must(t, s.Act(ctx, eveningset.ItemID{Evening: day(1), Position: 1}, eveningset.Done, hour(1, 20)))
+		must(t, s.Takeaway(ctx, eveningset.ItemID{Evening: day(1), Position: 1}, "Use it", hour(3, 20)))
 		if got := stored(t, s, day(1)).Items[0]; got.Takeaway != "Use it" || got.DoneAt == nil {
 			t.Errorf("item = %+v", got)
 		}
-		must(t, s.Takeaway(ctx, day(1), 1, "Use it more", hour(3, 21)))
+		must(t, s.Takeaway(ctx, eveningset.ItemID{Evening: day(1), Position: 1}, "Use it more", hour(3, 21)))
 		if got := stored(t, s, day(1)).Items[0].Takeaway; got != "Use it more" {
 			t.Errorf("corrected = %q", got)
 		}
 		// Only a Bookmark that matches a Goal has one.
 		for _, position := range []int{0, 2, 3, 4} {
-			if err := s.Takeaway(ctx, day(1), position, "x", hour(1, 20)); !errors.Is(err, eveningset.ErrNoItem) {
+			if err := s.Takeaway(ctx, eveningset.ItemID{Evening: day(1), Position: position}, "x", hour(1, 20)); !errors.Is(err, eveningset.ErrNoItem) {
 				t.Errorf("on item %d = %v", position, err)
 			}
 		}
@@ -270,7 +270,7 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 	t.Run("a Discovery that is Done is not archived", func(t *testing.T) {
 		s := open(t)
 		must(t, s.Save(ctx, eveningset.Set{Evening: day(1), BuiltAt: hour(1, 18), Items: []eveningset.Item{{Position: 1, Kind: eveningset.Discovery, Ref: "x", Title: "x"}}}))
-		must(t, s.Act(ctx, day(1), 1, eveningset.Done, hour(1, 20)))
+		must(t, s.Act(ctx, eveningset.ItemID{Evening: day(1), Position: 1}, eveningset.Done, hour(1, 20)))
 		if ids, err := s.ToArchive(ctx); err != nil || len(ids) != 0 {
 			t.Errorf("ToArchive = %v, %v", ids, err)
 		}
@@ -299,9 +299,9 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 			}
 		}
 		for _, o := range []struct{ d, position int }{{1, 1}, {1, 3}, {2, 1}, {2, 2}, {2, 2}} {
-			must(t, s.Act(ctx, day(o.d), o.position, eveningset.OpenOriginal, hour(o.d, 21)))
+			must(t, s.Act(ctx, eveningset.ItemID{Evening: day(o.d), Position: o.position}, eveningset.OpenOriginal, hour(o.d, 21)))
 		}
-		must(t, s.Act(ctx, day(3), 1, eveningset.Done, hour(3, 21))) // finished with, but never opened
+		must(t, s.Act(ctx, eveningset.ItemID{Evening: day(3), Position: 1}, eveningset.Done, hour(3, 21))) // finished with, but never opened
 		want := eveningset.DiscoveryTrial{Fitting: eveningset.Tally{Shown: 2, Opened: 1}, Surprise: eveningset.Tally{Shown: 3, Opened: 2}}
 		if got, err := s.DiscoveryTrial(ctx); err != nil || got != want {
 			t.Errorf("DiscoveryTrial = %+v, %v; want %+v", got, err, want)
@@ -419,7 +419,7 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 		want(time.Time{}, 7, 3)
 		for i, action := range []eveningset.Action{eveningset.OpenOriginal, eveningset.Skip, eveningset.Done} {
 			d := []int{3, 5, 6}[i]
-			must(t, s.Act(ctx, day(d), 1, action, hour(d, 22)))
+			must(t, s.Act(ctx, eveningset.ItemID{Evening: day(d), Position: 1}, action, hour(d, 22)))
 			want(time.Time{}, 7, []int{2, 1, 0}[i])
 		}
 	})

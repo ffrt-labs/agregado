@@ -237,10 +237,10 @@ type brokenEvening struct{ Evening }
 func (brokenEvening) Tonight(context.Context, time.Time) (eveningset.Tonight, error) {
 	return eveningset.Tonight{}, errors.New("no table")
 }
-func (brokenEvening) Takeaway(context.Context, time.Time, int, string, time.Time) error {
+func (brokenEvening) Takeaway(context.Context, eveningset.ItemID, string, time.Time) error {
 	return errors.New("no table")
 }
-func (brokenEvening) Act(context.Context, time.Time, int, eveningset.Action, time.Time) error {
+func (brokenEvening) Act(context.Context, eveningset.ItemID, eveningset.Action, time.Time) error {
 	return errors.New("no table")
 }
 

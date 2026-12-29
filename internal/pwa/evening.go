@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -22,9 +21,9 @@ type Evening interface {
 	Tonight(ctx context.Context, now time.Time) (eveningset.Tonight, error)
 	Copies(ctx context.Context, set eveningset.Set) (map[int]eveningset.Copy, error)
 	Shown(ctx context.Context, set eveningset.Set, now time.Time) error
-	Act(ctx context.Context, evening time.Time, position int, action eveningset.Action, now time.Time) error
-	Item(ctx context.Context, evening time.Time, position int) (eveningset.Item, error)
-	Takeaway(ctx context.Context, evening time.Time, position int, text string, now time.Time) error
+	Act(ctx context.Context, id eveningset.ItemID, action eveningset.Action, now time.Time) error
+	Item(ctx context.Context, id eveningset.ItemID) (eveningset.Item, error)
+	Takeaway(ctx context.Context, id eveningset.ItemID, text string, now time.Time) error
 	Trial(ctx context.Context, now time.Time) (eveningset.Trial, error)
 }
 
@@ -93,15 +92,12 @@ func (a *App) showEvening(w http.ResponseWriter, r *http.Request) {
 }
 
 func newEveningView(tonight eveningset.Tonight, copies map[int]eveningset.Copy, down bool) eveningView {
-	key := tonight.Evening.Format(time.DateOnly)
-	view := eveningView{Status: tonight.Status, Down: down, Date: tonight.Evening.Format("Monday, January 2"), Key: key, Opens: tonight.Opens.Format("15:04")}
+	view := eveningView{Status: tonight.Status, Down: down, Date: tonight.Evening.Format("Monday, January 2"), Key: tonight.Evening.Format(time.DateOnly), Opens: tonight.Opens.Format("15:04")}
 	for i, item := range tonight.Set.Waiting() {
-		shown := eveningItem{
-			Item: item, Copy: copies[item.Position], Of: len(tonight.Set.Items), Shown: i == 0,
-			Action: "/evening/" + key + "/" + strconv.Itoa(item.Position) + "/",
-		}
+		id := eveningset.ItemID{Evening: tonight.Evening, Position: item.Position}
+		shown := eveningItem{Item: item, Copy: copies[item.Position], Of: len(tonight.Set.Items), Shown: i == 0, Action: itemPath(id)}
 		if item.AsksTakeaway() {
-			shown.Takeaway = &takeawayView{Item: item, Hidden: true, Action: takeawayPath(tonight.Evening, item.Position)}
+			shown.Takeaway = &takeawayView{Item: item, Hidden: true, Action: takeawayPath(id)}
 		}
 		view.Items = append(view.Items, shown)
 	}
@@ -112,7 +108,7 @@ func newEveningView(tonight eveningset.Tonight, copies map[int]eveningset.Copy, 
 // names the evening, so an action made offline and sent the next day counts
 // for its own; each is safe to send twice.
 func (a *App) actOnEvening(w http.ResponseWriter, r *http.Request) {
-	evening, position, ok := a.itemOf(w, r)
+	id, ok := a.itemOf(w, r)
 	if !ok {
 		return
 	}
@@ -121,7 +117,7 @@ func (a *App) actOnEvening(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w)
 		return
 	}
-	err := a.Evening.Act(r.Context(), evening, position, action, a.Now())
+	err := a.Evening.Act(r.Context(), id, action, a.Now())
 	switch {
 	case errors.Is(err, eveningset.ErrNoItem):
 		a.notFound(w)
@@ -133,8 +129,8 @@ func (a *App) actOnEvening(w http.ResponseWriter, r *http.Request) {
 		next := "/evening"
 		if action == eveningset.Done {
 			// It is Done whether or not the question can be asked.
-			if item, err := a.Evening.Item(r.Context(), evening, position); err == nil && item.AsksTakeaway() && item.Takeaway == "" {
-				next = takeawayPath(evening, position)
+			if item, err := a.Evening.Item(r.Context(), id); err == nil && item.AsksTakeaway() && item.Takeaway == "" {
+				next = takeawayPath(id)
 			}
 		}
 		http.Redirect(w, r, next, http.StatusSeeOther)

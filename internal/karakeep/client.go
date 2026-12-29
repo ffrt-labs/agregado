@@ -14,19 +14,13 @@
 // Everything in a Bookmark but its ID and date comes from other people's web
 // pages. This package passes it on as it is, so the caller must:
 //
-//   - Never turn UntrustedHTML into template.HTML unsanitised. Keep an
-//     allowlist of reading tags (p, headings, lists, blockquote, pre, code,
-//     em, strong, a, br, hr) and no attributes but href. That drops scripts,
-//     event handlers, styles, forms, frames, SVG, and images, which would tell
-//     their host when the page is read and do not work offline.
-//   - Allow http and https only in the URL and in every href. Relative links
-//     resolve against URL. Give links rel="noopener noreferrer".
+//   - Never turn UntrustedHTML into template.HTML unsanitised.
+//     eveningset.Readable is the repo's sanitiser: an allowlist of reading tags
+//     with no attribute but a link's href, so no script, style, form, frame or
+//     image gets through.
+//   - Allow http and https only in the URL, and give links to it
+//     rel="noopener noreferrer".
 //   - Leave Title, Description, Note and URL to html/template's escaping.
-//
-// The repo has no HTML sanitiser in Go: toReadableContent in
-// n8n/src/sanitize.js runs in n8n only, and go-readability extracts, it does
-// not sanitise. Converting to Markdown is no substitute if the Markdown is
-// rendered back to HTML.
 package karakeep
 
 import (

@@ -15,7 +15,7 @@ type Memory struct {
 	mu       sync.Mutex
 	launch   time.Time
 	sets     []eveningset.Set
-	archived map[key]bool
+	archived map[eveningset.ItemID]bool
 	matches  map[string]map[string]int64
 	calls    map[time.Time]int
 	notified map[time.Time]notification
@@ -25,11 +25,6 @@ type Memory struct {
 
 // notification is one evening's, claimed. sent is zero until confirmed.
 type notification struct{ sent time.Time }
-
-type key struct {
-	evening  time.Time
-	position int
-}
 
 var _ Store = (*Memory)(nil)
 
@@ -82,14 +77,14 @@ func (m *Memory) Opened(_ context.Context, evening, at time.Time) error {
 	return nil
 }
 
-func (m *Memory) Act(_ context.Context, evening time.Time, position int, action eveningset.Action, at time.Time) error {
+func (m *Memory) Act(_ context.Context, id eveningset.ItemID, action eveningset.Action, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	set := m.find(evening)
-	if set == nil || position < 1 || position > len(set.Items) {
+	set := m.find(id.Evening)
+	if set == nil || id.Position < 1 || id.Position > len(set.Items) {
 		return eveningset.ErrNoItem
 	}
-	item := &set.Items[position-1]
+	item := &set.Items[id.Position-1]
 	switch {
 	case action == eveningset.OpenOriginal && item.OriginalOpenedAt == nil:
 		item.OriginalOpenedAt = &at
@@ -99,7 +94,7 @@ func (m *Memory) Act(_ context.Context, evening time.Time, position int, action 
 		for i := range m.sets {
 			for j := range m.sets[i].Items {
 				same := &m.sets[i].Items[j]
-				if same.Kind == item.Kind && same.Ref == item.Ref && !m.sets[i].Evening.Before(evening) && same.DoneAt == nil {
+				if same.Kind == item.Kind && same.Ref == item.Ref && !m.sets[i].Evening.Before(id.Evening) && same.DoneAt == nil {
 					same.DoneAt, same.SkippedAt = &at, nil
 				}
 			}
@@ -108,14 +103,14 @@ func (m *Memory) Act(_ context.Context, evening time.Time, position int, action 
 	return nil
 }
 
-func (m *Memory) Takeaway(_ context.Context, evening time.Time, position int, text string, _ time.Time) error {
+func (m *Memory) Takeaway(_ context.Context, id eveningset.ItemID, text string, _ time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	set := m.find(evening)
-	if set == nil || position < 1 || position > len(set.Items) || !set.Items[position-1].AsksTakeaway() {
+	set := m.find(id.Evening)
+	if set == nil || id.Position < 1 || id.Position > len(set.Items) || !set.Items[id.Position-1].AsksTakeaway() {
 		return eveningset.ErrNoItem
 	}
-	set.Items[position-1].Takeaway = text
+	set.Items[id.Position-1].Takeaway = text
 	return nil
 }
 
@@ -142,7 +137,7 @@ func (m *Memory) ToArchive(context.Context) ([]string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	ids := map[string]bool{}
-	m.done(func(k key, item eveningset.Item) {
+	m.done(func(k eveningset.ItemID, item eveningset.Item) {
 		if !m.archived[k] {
 			ids[item.Ref] = true
 		}
@@ -154,9 +149,9 @@ func (m *Memory) Archived(_ context.Context, id string, _ time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.archived == nil {
-		m.archived = map[key]bool{}
+		m.archived = map[eveningset.ItemID]bool{}
 	}
-	m.done(func(k key, item eveningset.Item) {
+	m.done(func(k eveningset.ItemID, item eveningset.Item) {
 		if item.Ref == id {
 			m.archived[k] = true
 		}
@@ -165,11 +160,11 @@ func (m *Memory) Archived(_ context.Context, id string, _ time.Time) error {
 }
 
 // done calls f on every Bookmark that is Done.
-func (m *Memory) done(f func(key, eveningset.Item)) {
+func (m *Memory) done(f func(eveningset.ItemID, eveningset.Item)) {
 	for _, set := range m.sets {
 		for _, item := range set.Items {
 			if item.Kind == eveningset.Bookmark && item.DoneAt != nil {
-				f(key{set.Evening, item.Position}, item)
+				f(eveningset.ItemID{Evening: set.Evening, Position: item.Position}, item)
 			}
 		}
 	}

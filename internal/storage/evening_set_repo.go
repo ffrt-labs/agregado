@@ -81,7 +81,7 @@ func (r *EveningSetRepo) Opened(ctx context.Context, evening, at time.Time) erro
 	return err
 }
 
-func (r *EveningSetRepo) Act(ctx context.Context, evening time.Time, position int, action eveningset.Action, at time.Time) error {
+func (r *EveningSetRepo) Act(ctx context.Context, id eveningset.ItemID, action eveningset.Action, at time.Time) error {
 	// Each keeps the first time, so a repeat changes nothing but still finds
 	// the item.
 	var sql string
@@ -99,7 +99,7 @@ func (r *EveningSetRepo) Act(ctx context.Context, evening time.Time, position in
 	default:
 		return fmt.Errorf("no such action: %q", action)
 	}
-	tag, err := r.db.pool.Exec(ctx, sql, evening, position, at)
+	tag, err := r.db.pool.Exec(ctx, sql, id.Evening, id.Position, at)
 	if err == nil && tag.RowsAffected() == 0 {
 		return eveningset.ErrNoItem
 	}
@@ -123,10 +123,10 @@ func (r *EveningSetRepo) Archived(ctx context.Context, bookmarkID string, at tim
 	return err
 }
 
-func (r *EveningSetRepo) Takeaway(ctx context.Context, evening time.Time, position int, text string, at time.Time) error {
+func (r *EveningSetRepo) Takeaway(ctx context.Context, id eveningset.ItemID, text string, at time.Time) error {
 	tag, err := r.db.pool.Exec(ctx, `
 		UPDATE evening_set_items SET takeaway = $3, takeaway_at = COALESCE(takeaway_at, $4)
-		WHERE evening = $1 AND position = $2 AND kind = 'bookmark' AND goal_id <> 0`, evening, position, text, at)
+		WHERE evening = $1 AND position = $2 AND kind = 'bookmark' AND goal_id <> 0`, id.Evening, id.Position, text, at)
 	if err == nil && tag.RowsAffected() == 0 {
 		return eveningset.ErrNoItem
 	}

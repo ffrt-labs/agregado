@@ -3,6 +3,7 @@ package eveningset
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/felipeafreitas/agregado/internal/goals"
@@ -44,16 +45,28 @@ type candidate struct {
 	BroughtBack bool
 }
 
-// marker is the line n8n adds to a note with each save (n8n/src/savedlinks.js),
-// so a marker not seen before means the link was saved again.
-var marker = regexp.MustCompile(`(?m)^[ \t]*todoist:([\w-]+)[ \t\r]*$`)
+// markerLine is a line n8n writes into a note to know its own work
+// (n8n/src/savedlinks.js). Each save adds a todoist:<id>, so one not seen
+// before means the link was saved again.
+var (
+	markerLine = regexp.MustCompile(`(?m)^[ \t]*todoist(-subtasks)?:(\S*)[ \t\r]*$`)
+	blankLines = regexp.MustCompile(`\n\s*\n`)
+)
 
+// markers are the ids of a note's saves.
 func markers(note string) []string {
 	var ids []string
-	for _, m := range marker.FindAllStringSubmatch(note, -1) {
-		ids = append(ids, m[1])
+	for _, m := range markerLine.FindAllStringSubmatch(note, -1) {
+		if m[1] == "" && m[2] != "" {
+			ids = append(ids, m[2])
+		}
 	}
 	return ids
+}
+
+// why is what the reader wrote when saving: the note without n8n's lines.
+func why(note string) string {
+	return strings.TrimSpace(blankLines.ReplaceAllString(markerLine.ReplaceAllString(note, ""), "\n\n"))
 }
 
 // savedAgain is when b was last seen to have been saved again, zero if it was

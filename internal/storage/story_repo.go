@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -363,9 +362,7 @@ func (r *StoryRepo) Signals(ctx context.Context) ([]preferenceexport.Signal, err
 }
 
 // WindowStories are the Stories with a member enriched in [since, until),
-// each with all its members, for the Digest's pool. A member that was offered
-// as a Discovery in an Evening Set is left out (#315), and its Source with it;
-// the Story stays with the others.
+// each with all its members, for the Digest's For you pool.
 func (r *StoryRepo) WindowStories(ctx context.Context, since, until time.Time) ([]digestartifact.WindowStory, error) {
 	rows, err := r.db.pool.Query(ctx, `
 		SELECT DISTINCT sa.story_id
@@ -391,22 +388,9 @@ func (r *StoryRepo) WindowStories(ctx context.Context, since, until time.Time) (
 	if err != nil {
 		return nil, err
 	}
-	rows, err = r.db.pool.Query(ctx, `
-		SELECT a.id FROM story_articles sa JOIN article_index a ON a.id = sa.article_index_id
-		WHERE sa.story_id = ANY($1::uuid[]) AND `+offeredAsDiscovery(`a.id`, `COALESCE(a.links_to, a.canonical_url)`), ids)
-	if err != nil {
-		return nil, err
-	}
-	offered, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, err
-	}
 	out := make([]digestartifact.WindowStory, 0, len(ids))
 	for _, id := range ids {
-		left := slices.DeleteFunc(members[id], func(m stories.Member) bool { return slices.Contains(offered, m.ArticleID) })
-		if len(left) > 0 {
-			out = append(out, digestartifact.WindowStory{ID: id, Members: left})
-		}
+		out = append(out, digestartifact.WindowStory{ID: id, Members: members[id]})
 	}
 	return out, nil
 }

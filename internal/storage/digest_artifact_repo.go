@@ -20,7 +20,8 @@ func NewDigestArtifactRepo(db *DB) *DigestArtifactRepo { return &DigestArtifactR
 // previous persisted Digest ended, bounded by lookback. Both bounds are
 // computed by Postgres on the same clock that stamps enriched_at, so no Go
 // time ever has to agree with a TIMESTAMP column's time zone. What was offered
-// as a Discovery in an Evening Set is not offered again (#315).
+// as a Discovery in an Evening Set is no candidate alone (#315); a Story keeps
+// all its Articles (WindowStories).
 func (r *DigestArtifactRepo) Candidates(ctx context.Context, day time.Time, lookback time.Duration) (digestartifact.Pool, error) {
 	var pool digestartifact.Pool
 	err := r.db.pool.QueryRow(ctx, `

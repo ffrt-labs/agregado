@@ -133,6 +133,12 @@ func TestTheFakeServesEveryChatOperationOffline(t *testing.T) {
 		t.Errorf("happening_match on a walk and a fair = %v, %v; want no", same, err)
 	}
 
+	for article, want := range map[string]int64{"Sailing in winter": 11, "How to learn a language": 11, "Ten sheds": 0} {
+		if got, err := p.MatchGoal(ctx, article, "", activeGoals); err != nil || got != want {
+			t.Errorf("goal_match on %q = %d, %v; want %d", article, got, err, want)
+		}
+	}
+
 	in := writeups.Input{Articles: []writeups.InputArticle{
 		{Ref: "A1", ArticleID: "a1", Source: "DW", Title: title, Content: content},
 		{Ref: "A2", ArticleID: "a2", Source: "NYT", Title: "German parliament passes heating law", Content: content},

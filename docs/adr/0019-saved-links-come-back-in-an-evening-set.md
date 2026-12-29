@@ -1,6 +1,6 @@
 # ADR 0019: Saved links come back in an Evening Set, with Karakeep as hidden storage
 
-**Status:** Accepted (Evening Set grilling); not built yet
+**Status:** Accepted (Evening Set grilling); first part built in #311
 
 **Date:** 2026-12-29
 
@@ -32,6 +32,9 @@ rest. Terms are in `CONTEXT.md`.
   the readable copy, and is never opened. Agregado reads it through its API.
 - **Agregado owns the reading state:** Goals, skips, expiry and Takeaways, keyed
   by the Bookmark. It never changes or deletes the copy in Karakeep.
+  *Clarified 2026-12-29 (#311):* Done sets Karakeep's archived flag, which is the
+  Bookmark's own read state. The saved copy, its note and its tags are never
+  changed.
 - **Goals are edited in Settings.** Three are active at most. Others can be parked
   and swapped in at any time, without a deploy.
 - **Up to two Discoveries fill the set**, from Articles Agregado already has and no

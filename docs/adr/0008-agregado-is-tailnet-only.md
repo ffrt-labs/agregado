@@ -281,6 +281,8 @@ already gives.
 | Responsibility | Network boundary | Additional authorization |
 |---|---|---|
 | Edition, past Editions, search, Coming Up (`/coming-up`) | Tailnet | None |
+| Evening Set (`/evening`; the first visit in an evening builds and records it, added 2026-12-29) | Tailnet | None |
+| What was done with an item (`POST /evening/{date}/{position}/{action}`) | Tailnet | Same-origin check |
 | Article page, Story page (`/stories/{id}`, `/e/{date}/s/{id}`; each records the first Open) | Tailnet | Unguessable Article Index or Story ID |
 | Vote from an Article or Story page (`POST .../vote`) | Tailnet | Same-origin check |
 | Vote link from the Digest email (`GET /stories/{id}/vote/{vote}`, `GET /e/{date}/s/{id}/vote/{vote}`) | Tailnet | Unguessable Story ID, as the `/f` link |

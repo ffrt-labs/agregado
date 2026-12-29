@@ -1,0 +1,10 @@
+<style>body{display:none} .bar{position:fixed}</style>
+<script>document.title = "taken over"; document.body.innerHTML = "taken over"</script>
+<p onclick="document.title='taken over'" style="position:fixed;inset:0">This page brings a script, a style sheet, a tracking image, a form and a frame. None of them should reach you.</p>
+<img src="https://track.example/pixel.gif" onerror="document.title='taken over'">
+<iframe src="https://frame.example/"></iframe>
+<svg onload="document.title='taken over'"><script>document.title = "taken over"</script></svg>
+<form action="https://phish.example/"><p>Please sign in again.</p><input name="password" autofocus onfocus="document.title='taken over'"><button>Sign in</button></form>
+<p>A link that <a href="javascript:document.title='taken over'">runs a script</a>, and <a href="https://ok.example/page" onclick="document.title='taken over'">one that is fine</a>.</p>
+</main></body></html>
+<p>Text after the page claims to have ended.</p>

@@ -7,6 +7,7 @@ import (
 	"hash/fnv"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -53,6 +54,8 @@ func (fake) chat(_ context.Context, _ string, call Call, req ChatRequest) (strin
 		return fakeListings(v["published"], v["content"])
 	case OpHappeningMatch:
 		return fmt.Sprintf(`{"stored":"fake","new":"fake","same":%t}`, similar(field(v["stored"], "Title: "), field(v["new"], "Title: "))), usage{}, nil
+	case OpGoalMatch:
+		return fakeGoalMatch(v["goals"], v["title"]+" "+v["extract"]), usage{}, nil
 	case OpWriteUp:
 		return fakeWriteUp(v["articles"])
 	case OpSummarize:
@@ -148,6 +151,25 @@ func fakeStoryMatch(article, story string) bool {
 		}
 	}
 	return true
+}
+
+// fakeGoalWord is how long a word is that makes an article match a Goal.
+const fakeGoalWord = 5
+
+// fakeGoalMatch picks the first Goal whose title shares a long word with the
+// article.
+func fakeGoalMatch(goals, article string) string {
+	words := tokens(article)
+	for i, line := range strings.Split(goals, "\n") {
+		_, title, _ := strings.Cut(line, ". ")
+		title, _, _ = strings.Cut(title, " (")
+		for _, w := range tokens(title) {
+			if len(w) >= fakeGoalWord && slices.Contains(words, w) {
+				return fmt.Sprintf(`{"about":"fake","goal":%d}`, i+1)
+			}
+		}
+	}
+	return `{"about":"fake","goal":0}`
 }
 
 func yesOrNo(yes bool) string {

@@ -102,6 +102,7 @@ func showBrokenTemplate(a *App, w http.ResponseWriter) {
 func TestAScriptsErrorIsARecordOfItsSourceFile(t *testing.T) {
 	for _, c := range []struct{ path, function, file string }{
 		{"/static/app.js", "mark", "internal/pwa/static/app.js"},
+		{"/static/outbox.js", "flush", "internal/pwa/static/outbox.js"},
 		{"/sw.js", "cacheable", "internal/pwa/static/sw.js"},
 	} {
 		log := evidencetest.Capture(t)

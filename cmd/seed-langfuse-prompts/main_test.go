@@ -31,6 +31,7 @@ func TestSeedCreatesEveryTemplateOperationFromTheInCodeDefault(t *testing.T) {
 		"agregado/roundup_split":    {System: ai.DefaultPrompts[ai.OpRoundupSplit], User: "Issue: {{title}}\n\n{{content}}"},
 		"agregado/listings_extract": {System: ai.DefaultPrompts[ai.OpListingsExtract], User: "Issue: {{title}}\nPublished: {{published}}\n\n{{content}}"},
 		"agregado/happening_match":  {System: ai.DefaultPrompts[ai.OpHappeningMatch], User: "Stored:\n{{stored}}\n\nNew:\n{{new}}\n\nAre they the same thing to go to?"},
+		"agregado/goal_match":       {System: ai.DefaultPrompts[ai.OpGoalMatch], User: "Goals:\n{{goals}}\n\nArticle title: {{title}}\nArticle text: {{extract}}\n\nWhich goal does the article help with?"},
 		"agregado/story_match": {System: ai.DefaultPrompts[ai.OpStoryMatch],
 			User: "The Story's articles so far:\n\n{{story_articles}}\n\nNew article (published {{article_published}}):\n{{article_title}}\n{{article_summary}}\n\nDoes the new article belong to the Story?"},
 		"agregado/write_up": {System: ai.DefaultPrompts[ai.OpWriteUp], User: "Articles:\n\n{{articles}}\n\nImages:\n{{images}}\n\nPrevious Write-up:\n{{previous}}"},

@@ -272,7 +272,7 @@ func decodeCompletion(r io.Reader) (string, usage, error) {
 	}
 
 	if !result.Success {
-		return "", usage{}, fmt.Errorf("cloudflare AI error: %v", result.Errors)
+		return "", usage{}, callFailed(fmt.Errorf("cloudflare AI error: %v", result.Errors), http.StatusOK)
 	}
 
 	used := usage{Prompt: result.Result.Usage.Prompt, Completion: result.Result.Usage.Completion}
@@ -385,7 +385,7 @@ func decodeSelection(result string) ([]string, error) {
 		ArticleIDs []string `json:"article_ids"`
 	}
 	if err := json.Unmarshal([]byte(extractJSON(result)), &response); err != nil {
-		return nil, fmt.Errorf("decode digest selection: %w", err)
+		return nil, unusable(fmt.Errorf("decode digest selection: %w", err))
 	}
 	return response.ArticleIDs, nil
 }
@@ -470,7 +470,8 @@ func (p *CloudflareProvider) ScoreWithPreferences(ctx context.Context, title, co
 	if err != nil {
 		return PreferenceScore{}, err
 	}
-	return parsePreferenceScore(result)
+	score, err := parsePreferenceScore(result)
+	return score, unusable(err)
 }
 
 // parsePreferenceScore reads {"score":n,"skipped":bool}. The prompt lives in

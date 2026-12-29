@@ -116,7 +116,7 @@ func (s *Service) extractListings(ctx context.Context, issue Record, request Req
 
 	out, unclear := checkEntries(issue.ID, found.Entries, period, markdown, content)
 	if len(out) == 0 {
-		return fail(fmt.Errorf("listings extract found no entries"))
+		return fail(unusable("listings extract found no entries"))
 	}
 	s.resolveLinks(ctx, out)
 	for i := range out {

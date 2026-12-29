@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/felipeafreitas/agregado/internal/evidence"
 )
 
 // Prompt is a versioned chat prompt: a system and a user message template
@@ -147,11 +149,12 @@ func (p *CloudflareProvider) completeTemplate(ctx context.Context, operation str
 	}
 	prompt, ok := DefaultTemplate(operation)
 	if !ok {
-		return "", fmt.Errorf("ai: %s has no prompt template", operation)
+		return "", evidence.WithCause(fmt.Errorf("ai: %s has no prompt template", operation), evidence.Own)
 	}
 	system, user, err := prompt.Compile(vars)
 	if err != nil {
-		return "", err // a bug: the in-code default and its caller disagree
+		// A bug: the in-code default and its caller disagree.
+		return "", evidence.WithCause(err, evidence.Own)
 	}
 	return p.call(ctx, operation, system, user, opts, &compiledPrompt{prompt, vars})
 }

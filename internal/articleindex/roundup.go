@@ -90,7 +90,7 @@ func (s *Service) split(ctx context.Context, issue Record, request Request) (Rec
 	}
 	items := usableItems(found, markdown, content)
 	if len(items) == 0 {
-		return fail(fmt.Errorf("roundup split found no items"))
+		return fail(unusable("roundup split found no items"))
 	}
 
 	enriched := 0

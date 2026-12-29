@@ -59,7 +59,7 @@ func (p *CloudflareProvider) ExtractListings(ctx context.Context, title, content
 	}
 	var out Listings
 	if err := json.Unmarshal([]byte(extractJSON(result)), &out); err != nil {
-		return Listings{}, fmt.Errorf("decode listings extract: %w", err)
+		return Listings{}, unusable(fmt.Errorf("decode listings extract: %w", err))
 	}
 	return out, nil
 }

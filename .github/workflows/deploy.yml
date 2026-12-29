@@ -43,7 +43,9 @@ env:
   # internal/config (agregado#269).
   LOG_LEVEL: ${{ vars.LOG_LEVEL }}
   LOG_FORMAT: ${{ vars.LOG_FORMAT }}
-  INSTALL_ID: ${{ vars.INSTALL_ID }}
+  # A secret although it opens nothing: GitHub prints variables in this public
+  # log, and the Evidence format keeps the install private.
+  INSTALL_ID: ${{ secrets.INSTALL_ID }}
 
   # n8n-to-Agregado article enrichment ingress (agregado#144).
   ENRICHMENT_SECRET: ${{ secrets.ENRICHMENT_SECRET }}
@@ -141,6 +143,9 @@ jobs:
         run: docker compose up -d db
 
       - name: Wait for DB
+        # A limit on the step makes the deploy fail, which alerts. The job's own
+        # limit would cancel it after 6 hours, which doesn't.
+        timeout-minutes: 5
         run: until docker inspect --format='{{.State.Health.Status}}'
           agregado-db | grep -q healthy; do sleep 1; done
 

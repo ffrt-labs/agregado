@@ -1,0 +1,48 @@
+name: Deploy alert
+
+# Sends the owner a Telegram message when a deploy fails.
+#
+# A workflow of its own on GitHub's runner, not a last step of deploy.yml: the
+# home server may be what failed, and this one never sees the production
+# secrets deploy.yml has. It uses no logs, so neither Agregado nor Grafana has
+# to be up.
+#
+# A deploy that was skipped (CI failed) or cancelled sends nothing. GitHub
+# cancels a waiting deploy when a newer one arrives, which isn't a problem.
+#
+# This repo is public, and so is this workflow's log.
+on:
+  workflow_run:
+    workflows: ['Deploy to local server']
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  telegram:
+    name: Tell the owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: contains(fromJSON('["failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion)
+    steps:
+      - name: Send a Telegram message
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        # The token is part of the URL, so curl reads both from stdin instead of
+        # its arguments. Telegram's answer names the chat, so it is dropped.
+        run: |
+          for name in TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The deploy failed and nobody was told: the secret $name is not set."
+              exit 1
+            fi
+          done
+          text="agregado: deploy failed
+          <a href=\"$RUN_URL\">Open the run on GitHub</a>"
+          printf 'url = "%s/bot%s/sendMessage"\ndata-urlencode = "chat_id=%s"\n' \
+            "${TELEGRAM_API:-https://api.telegram.org}" "$TELEGRAM_BOT_TOKEN" "$TELEGRAM_CHAT_ID" |
+            curl --config - --silent --show-error --fail --output /dev/null \
+              --max-time 20 --retry 5 \
+              --data-urlencode "text=$text" --data parse_mode=HTML --data disable_web_page_preview=true

@@ -4,8 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
+
+	"github.com/felipeafreitas/agregado/internal/evidence"
 )
 
 // maxRequestBytes leaves room above MaxBytes so an oversized profile gets a
@@ -42,7 +43,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.Error("read preference profile failed", "component", "preferences", "err", err)
+		evidence.Error(r.Context(), evidence.Failure{Code: evidence.PreferencesLoadFailed, Msg: "read preference profile failed", Err: err}, "component", "preferences")
 		http.Error(w, "read failed", http.StatusInternalServerError)
 		return
 	}
@@ -69,7 +70,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.Error("store preference profile failed", "component", "preferences", "err", err)
+		evidence.Error(r.Context(), evidence.Failure{Code: evidence.PreferencesSaveFailed, Msg: "store preference profile failed", Err: err}, "component", "preferences")
 		http.Error(w, "store failed", http.StatusInternalServerError)
 		return
 	}
@@ -82,16 +83,20 @@ func (h *Handler) Regenerate(w http.ResponseWriter, r *http.Request) {
 	if !h.authorized(w, r) {
 		return
 	}
-	result, err := h.service.Regenerate(r.Context())
+	ctx := evidence.WithOp(r.Context(), evidence.PreferencesRegenerate)
+	result, err := h.service.Regenerate(ctx)
 	if errors.Is(err, ErrNoProfile) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
 	if err != nil {
-		slog.Error("preference regeneration failed", "component", "preferences", "err", err)
-		http.Error(w, "regeneration failed: "+err.Error(), http.StatusBadGateway)
+		evidence.Error(ctx, evidence.Failure{Code: evidence.PreferencesRegenerateFailed, Msg: "preference regeneration failed", Err: err}, "component", "preferences")
+		http.Error(w, "regeneration failed", http.StatusBadGateway)
 		return
 	}
+	// Without new votes or Opens there was nothing to do, which counts.
+	evidence.Heartbeat(ctx, evidence.PreferencesRegenerate, "preferences regenerated", "component", "preferences",
+		"changed", result.Changed, "signals", result.Signals)
 	writeJSON(w, result)
 }
 

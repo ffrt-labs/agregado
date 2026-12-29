@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/happenings"
 )
 
@@ -44,7 +45,8 @@ func (s *Service) weekend(ctx context.Context, day time.Time) *WeekendBlock {
 		return nil
 	}
 	failed := func(what string, err error) *WeekendBlock {
-		slog.Error("digest: built without the weekend block", "component", "digestartifact", "date", day.Format(time.DateOnly), "failed", what, "err", err)
+		evidence.Error(ctx, evidence.Failure{Code: evidence.DigestWeekendFailed, Msg: "digest: built without the weekend block", Err: err},
+			"component", "digestartifact", "date", day.Format(time.DateOnly), "failed", what)
 		return nil
 	}
 	set, err := s.weekendSettings.WeekendDay(ctx)

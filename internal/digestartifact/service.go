@@ -319,8 +319,7 @@ func (s *Service) compute(ctx context.Context, span trace.Span, day time.Time) (
 		start := time.Now()
 		choices, err := s.frontier.Select(ctx, candidates.items)
 		if err != nil {
-			slog.Error("digest: frontier select failed", "component", "digestartifact", "date", dateStr, "elapsed", time.Since(start).String(), "err", err)
-			return Artifact{}, false, err
+			return Artifact{}, false, fmt.Errorf("frontier select, after %s: %w", time.Since(start).Round(time.Millisecond), err)
 		}
 		slog.Info("digest: frontier select returned", "component", "digestartifact", "date", dateStr, "elapsed", time.Since(start).String(), "choices", len(choices))
 		byID := make(map[string]Choice, len(choices))

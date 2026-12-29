@@ -22,7 +22,9 @@ const test = base.extend<{ apps: Apps }, { binary: string }>({
       await run("go", ["build", "-o", binary, "./e2e/webapps"]);
       await use(binary);
     },
-    { scope: "worker" },
+    // A worker's fixture has the first test's 30 seconds, and a build with
+    // nothing in Go's cache takes longer.
+    { scope: "worker", timeout: 300_000 },
   ],
   apps: async ({ binary }, use) => {
     const child = spawn(binary, { stdio: ["ignore", "pipe", "inherit"] });

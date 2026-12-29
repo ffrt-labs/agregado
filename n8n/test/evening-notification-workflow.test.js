@@ -7,7 +7,7 @@ const { workflow } = require("../scripts/build-evening-notification");
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const node = (name) => workflow.nodes.find((n) => n.name === name);
 const env = { AGREGADO_BASE_URL: "http://agregado:8080/", ENRICHMENT_SECRET: "es", BRIDGE_ALERT_URL: "https://channel.example/topic" };
-const yes = { due: true, evening: "2026-12-29", title: "Evening Set", text: "2 articles are waiting.\nhttps://agregado.example/evening", link: "https://agregado.example/evening" };
+const yes = { due: true, evening: "2026-12-29", title: "Evening Set", text: "2 things to read are waiting.\nhttps://agregado.example/evening", link: "https://agregado.example/evening" };
 
 // fake answers by what is asked: "ask", "send" or "sent". An answer that is a
 // function runs, so it can throw as n8n's helper does.
@@ -98,6 +98,12 @@ test("failed polls are alerted at the third in a row, then daily, and a good one
 	await alerts(1, up.http);
 	assert.deepEqual(await alerts(2), []); // a restart
 	assert.equal(down.count("send"), 0);
+});
+
+test("a no with a reason, such as Karakeep being down, is never alerted", async () => {
+	const state = {}, f = fake({ ask: { due: false, reason: "the saved links cannot be reached" } });
+	for (let i = 0; i < 12; i++) assert.deepEqual(await run(f.http, state), { sent: "", message: "" });
+	assert.equal(f.count("send"), 0);
 });
 
 test("an answer that is not Agregado's counts as a failed poll", async () => {

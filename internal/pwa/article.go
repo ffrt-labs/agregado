@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 	"github.com/felipeafreitas/agregado/internal/telemetry"
 )
@@ -38,7 +39,7 @@ func (a *App) article(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		a.fail(w, "load the Article", err)
+		a.fail(w, r, evidence.PWALoadFailed, "load the Article", err)
 		return
 	}
 	if !prefetch(r) {
@@ -91,7 +92,7 @@ func (a *App) vote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		a.fail(w, "record the Vote", err)
+		a.fail(w, r, evidence.PWASaveFailed, "record the Vote", err)
 		return
 	}
 	telemetry.EmitScore(r.Context(), a.Scores, telemetry.CategoricalScore(telemetry.ArticleIndexKey(id), telemetry.UserVoteScore, string(vote), firstVotedAt))
@@ -128,5 +129,6 @@ func fromThisOrigin(r *http.Request) bool {
 }
 
 func (a *App) notFound(w http.ResponseWriter) {
+	evidence.Helper()
 	a.render(w, http.StatusNotFound, "error.html", "Not found.")
 }

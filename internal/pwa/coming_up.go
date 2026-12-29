@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/happenings"
 )
 
@@ -39,7 +40,7 @@ type happeningRow struct {
 func (a *App) comingUp(w http.ResponseWriter, r *http.Request) {
 	stored, err := a.Happenings.Stored(r.Context())
 	if err != nil {
-		a.fail(w, "load Coming Up", err)
+		a.fail(w, r, evidence.PWALoadFailed, "load Coming Up", err)
 		return
 	}
 	now := a.Now()

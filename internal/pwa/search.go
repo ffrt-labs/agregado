@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/search"
 )
 
@@ -36,7 +37,7 @@ func (a *App) search(w http.ResponseWriter, r *http.Request) {
 	}
 	results, err := a.Search.Search(r.Context(), view.Query)
 	if err != nil {
-		a.fail(w, "search", err)
+		a.fail(w, r, evidence.PWALoadFailed, "search", err)
 		return
 	}
 	view.Searched, view.Semantic = true, results.Semantic

@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 	"github.com/felipeafreitas/agregado/internal/stories"
 	"github.com/felipeafreitas/agregado/internal/telemetry"
@@ -112,7 +113,7 @@ func (a *App) showStory(w http.ResponseWriter, r *http.Request, id string, write
 		return
 	}
 	if err != nil {
-		a.fail(w, "load the Story", err)
+		a.fail(w, r, evidence.PWALoadFailed, "load the Story", err)
 		return
 	}
 	if !prefetch(r) && r.URL.Query().Get("voted") == "" {
@@ -185,7 +186,7 @@ func (a *App) recordStoryVote(w http.ResponseWriter, r *http.Request, form, next
 		return
 	}
 	if err != nil {
-		a.fail(w, "record the Vote", err)
+		a.fail(w, r, evidence.PWASaveFailed, "record the Vote", err)
 		return
 	}
 	telemetry.EmitScore(r.Context(), a.Scores, telemetry.CategoricalScore(telemetry.StoryKey(id), telemetry.UserVoteScore, string(vote), firstVotedAt))
@@ -213,7 +214,7 @@ func (a *App) saveStorySettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.StorySettings.SetMinCoverage(r.Context(), n); err != nil {
-		a.fail(w, "save the Story settings", err)
+		a.fail(w, r, evidence.PWASaveFailed, "save the Story settings", err)
 		return
 	}
 	http.Redirect(w, r, "/settings?tab=stories&done=stories", http.StatusSeeOther)
@@ -248,7 +249,7 @@ func (a *App) saveHeadlineSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	rules := digestartifact.HeadlineRules{MinCoverage: minCoverage, Size: size, PerTag: perTag}
 	if err := a.StorySettings.SetHeadlineRules(r.Context(), rules); err != nil {
-		a.fail(w, "save the Headlines settings", err)
+		a.fail(w, r, evidence.PWASaveFailed, "save the Headlines settings", err)
 		return
 	}
 	http.Redirect(w, r, "/settings?tab=headlines&done=headlines", http.StatusSeeOther)

@@ -275,9 +275,15 @@ describes taste.
 _Avoid_: Interest, Topic, Priority, Focus
 
 **Evening Set**:
-Up to five Bookmarks from the Pile offered for one evening, one at a time, those matching a
-Goal first. It ends, and is shorter when little is waiting.
+Up to five things to read offered for one evening, one at a time: Bookmarks from the Pile,
+those matching a Goal first, and at most two Discoveries. It ends, and is shorter when
+little is waiting.
 _Avoid_: Queue, Feed, Reading list, Session
+
+**Discovery**:
+An Article in the Evening Set that you did not save and no Digest showed. One fits an active
+Goal; the other is a surprise, such as a Roundup's item outside your usual topics.
+_Avoid_: Suggestion, Recommendation, Near miss
 
 **Expire**:
 A Bookmark leaving the Pile unread: undecided for 30 days without matching a Goal, or skipped

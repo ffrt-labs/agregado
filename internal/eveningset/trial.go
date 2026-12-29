@@ -25,7 +25,11 @@ type Week struct {
 
 // Trial is each week since the launch, the first one first. The weeks count
 // from the evening of the launch, so all but the last are whole.
-type Trial struct{ Weeks []Week }
+type Trial struct {
+	Weeks []Week
+	// Discoveries is how the two kinds of them did.
+	Discoveries DiscoveryTrial
+}
 
 // Takeaways is how many were written in all.
 func (t Trial) Takeaways() int {
@@ -45,6 +49,9 @@ func (s *Service) Trial(ctx context.Context, now time.Time) (Trial, error) {
 	}
 	first := Evening(record.Launch)
 	var trial Trial
+	if trial.Discoveries, err = s.Store.DiscoveryTrial(ctx); err != nil {
+		return Trial{}, err
+	}
 	for from := first; !from.After(Evening(now)); from = from.AddDate(0, 0, 7) {
 		trial.Weeks = append(trial.Weeks, Week{From: from, To: from.AddDate(0, 0, 6)})
 	}

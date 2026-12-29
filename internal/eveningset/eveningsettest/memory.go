@@ -234,6 +234,28 @@ func (m *Memory) Pasts(context.Context) (map[string]eveningset.Past, error) {
 	return pasts, nil
 }
 
+func (m *Memory) DiscoveryTrial(context.Context) (eveningset.DiscoveryTrial, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var trial eveningset.DiscoveryTrial
+	for _, set := range m.sets {
+		for _, item := range set.Items {
+			if item.Kind != eveningset.Discovery || set.OpenedAt == nil {
+				continue
+			}
+			tally := &trial.Surprise
+			if item.GoalID != 0 {
+				tally = &trial.Fitting
+			}
+			tally.Shown++
+			if item.OriginalOpenedAt != nil {
+				tally.Opened++
+			}
+		}
+	}
+	return trial, nil
+}
+
 func (m *Memory) Matches(_ context.Context, version string) (map[string]int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -200,6 +200,13 @@ func main() {
 	if cfg.Karakeep.Address != "" && cfg.Karakeep.APIKey != "" {
 		evening.Bookmarks = karakeep.New(cfg.Karakeep.Address, cfg.Karakeep.APIKey, cfg.Karakeep.Timeout)
 	}
+	// Its Discoveries (#315) come from what the Digests passed over. A Goal is
+	// embedded on the Articles' route; without one, none fits a Goal.
+	discoveries := eveningset.Finder{Articles: storage.NewDiscoveryRepo(db)}
+	if router.Embeds() {
+		discoveries.Embedder = goalEmbedder{provider}
+	}
+	evening.Discoveries = discoveries
 	devSafe := cfg.DevSafe && router.Offline()
 	if devSafe {
 		// The offline stack is looked at and tested at any hour.

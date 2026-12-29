@@ -40,6 +40,9 @@ rest. Terms are in `CONTEXT.md`.
 - **Up to two Discoveries fill the set**, from Articles Agregado already has and no
   Digest showed. The owner saves fewer than 10 links a week (#307), too few to
   fill a set alone.
+  *Clarified 2026-12-29 (#315):* an Article offered as a Discovery is left out of
+  later Digests too. In a Story it is dropped with its Source, so that Story's
+  Coverage can be lower; no other Digest pick changes.
 - **Todoist is the only way in.** n8n moves links from the Todoist Inbox into
   Karakeep. This replaces the Telegram route planned in #87.
 - **One evening notification** opens the set. It is silent when nothing is

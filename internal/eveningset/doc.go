@@ -34,6 +34,19 @@
 // reaches a page, and Karakeep's errors never leave this package, as they can
 // name the private host.
 //
+// # Discoveries
+//
+// Finder fills the free places from the Articles the Digests passed over: at
+// most one that fits an active Goal (its GoalID says so) and one surprise, a
+// Roundup's item outside the usual topics. The rules are the constants in
+// discovery.go; what "passed over" is, is PassedOverArticles. No model judges an
+// Article here: its Score, tag, Skipped and vector are those of its Enrichment,
+// and only the Goals are embedded. A Discovery has no copy, so the page links
+// to its original, and it is not always there: check Item.Kind before using Ref.
+//
+// Once offered, an Article stays out of later Digests, on its own and as part
+// of a Story (storage.DigestArtifactRepo.Candidates).
+//
 // # What is recorded
 //
 //   - evening_set_launch: the first try that reached Karakeep.
@@ -48,7 +61,8 @@
 // Finishing a Bookmark that matched a Goal asks for a Takeaway
 // (Item.AsksTakeaway). It can arrive days later, and before its Done, when both
 // were made offline; it counts for its own evening. Trial counts the evenings
-// opened and the Takeaways by week for the Trial tab in Settings.
+// opened and the Takeaways by week, and the Discoveries shown and opened of each
+// kind, for the Trial tab in Settings.
 //
 // Done is kept even with Karakeep down; ToArchive is what it has not heard yet.
 //
@@ -59,12 +73,6 @@
 // before the notification is due, and it does not count as opening the set;
 // only Shown does. Config.Opens moves the opening earlier when the
 // notification is before 17:00.
-//
-// Discoveries (#315): Config.Discoveries. It is asked only when places are
-// free, and told tonight's Bookmarks and every saved URL. An item is not
-// always a Bookmark: check Item.Kind before using Ref. What was offered before
-// is in evening_set_items, kind 'discovery', by Article ID. A Discovery has no
-// copy, so the page links to its original.
 //
 // Store changes need both the SQL and eveningsettest.Memory;
 // eveningsettest.StoreContract is where to say how they behave.

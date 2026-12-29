@@ -49,7 +49,7 @@ type Wanted struct {
 }
 
 // Discoveries finds Articles for the free places, best first. The set uses
-// their Ref, Title, URL, Why, GoalID and Goal. Asking stores nothing: what was
+// their Ref, Title, URL, Why, GoalID, Goal and Source. Asking stores nothing: what was
 // offered is in evening_set_items. An error leaves the places free.
 type Discoveries interface {
 	Discover(ctx context.Context, wanted Wanted) ([]Item, error)
@@ -299,7 +299,7 @@ func (s *Service) discover(ctx context.Context, wanted Wanted) []Item {
 	}
 	var items []Item
 	for _, d := range found[:min(len(found), wanted.Free)] {
-		items = append(items, Item{Kind: Discovery, Ref: d.Ref, Title: d.Title, URL: webURL(d.URL), Why: d.Why, GoalID: d.GoalID, Goal: d.Goal})
+		items = append(items, Item{Kind: Discovery, Ref: d.Ref, Title: d.Title, URL: webURL(d.URL), Why: d.Why, GoalID: d.GoalID, Goal: d.Goal, Source: d.Source})
 	}
 	return items
 }

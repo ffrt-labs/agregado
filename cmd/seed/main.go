@@ -73,7 +73,7 @@ func run(newsletters, date string) error {
 	}
 
 	report, err := seed.Seeder{BaseURL: base, Secret: secret, HTTP: client,
-		Sources: storage.NewSourceTypeRepo(db), Today: today}.Run(ctx, set)
+		Sources: storage.NewSourceTypeRepo(db), Articles: storage.NewArticleIndexRepo(db), Goals: storage.NewGoalRepo(db), Today: today}.Run(ctx, set)
 	if err != nil {
 		return err
 	}

@@ -59,7 +59,7 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET /editions`, `GET /e/{date}` | PWA | past Editions by date, each rendered from its stored selection like today's |
 | `GET /search?q=` | PWA | search past Editions' Stories and Articles (never Bookmarks); records no Open |
 | `GET /coming-up` | PWA | the Happenings still ahead, live: by day, then runs still going, then date unclear; each links to its own page and records no Open |
-| `GET /evening` | PWA | tonight's Evening Set, one item at a time (ADR-0019): built on the first visit from 17:00 Berlin, then frozen until 04:00; reads offline after one visit; records no Open |
+| `GET /evening` | PWA | tonight's Evening Set, one item at a time (ADR-0019), Bookmarks first and then at most two Discoveries: built on the first visit from 17:00 Berlin, then frozen until 04:00; reads offline after one visit; records no Open |
 | `POST /evening/{date}/{position}/{done\|skip\|open}` | PWA | what was done with an item of that evening's set; safe to repeat, and kept in the browser to send later when offline. Done archives the Bookmark in Karakeep |
 | `GET`/`POST /evening/{date}/{position}/takeaway` | PWA | the Takeaway of a finished Bookmark that matched a Goal: the question on its own page, for a reader without script, and the answer; safe to repeat and kept offline like the actions |
 | `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
@@ -143,7 +143,10 @@ local Agregado, the way n8n does: the newsletter fixtures
 today's Edition is built by `POST /api/private/digests/{date}`. The Edition,
 Story, Search, past Editions and Coming Up pages then have content. Source types are
 written straight to `source_types`, since Settings can only type a Source
-Miniflux lists. A preference profile is stored only if there is none.
+Miniflux lists. A preference profile and one active Goal are stored only if
+there is none. The entries with `age_days` are backdated in `article_index`, so
+that the Edition passes them over: with the fake Karakeep's three Bookmarks they
+give `/evening` one Discovery of each kind.
 
 Run it on the fake provider, with the server started from the same `.env`:
 
@@ -277,7 +280,9 @@ and Editions do not use it.
 A Bookmark is matched to the active Goals with one short `goal_match` call,
 stored until the Goals change, at most 40 a UTC day (`MaxMatchCallsPerDay` in
 `internal/eveningset`): some 3% of Workers AI's free allowance. The usage is in
-the `ai: usage` log lines with `operation=goal_match`.
+the `ai: usage` log lines with `operation=goal_match`. Discoveries (#315) add no
+call per Article: building a set embeds each active Goal, a few hundredths of a
+neuron.
 
 ### Model providers (#253)
 

@@ -169,3 +169,10 @@ func (r *ArticleIndexRepo) Signals(ctx context.Context) ([]preferenceexport.Sign
 	}
 	return signals, rows.Err()
 }
+
+// Backdate makes an Article look enriched earlier, and a Roundup's issue with
+// all its items. Only the seed uses it (internal/seed).
+func (r *ArticleIndexRepo) Backdate(ctx context.Context, id string, by time.Duration) error {
+	_, err := r.db.pool.Exec(ctx, `UPDATE article_index SET enriched_at = enriched_at - make_interval(secs => $2) WHERE id = $1 OR parent_id = $1`, id, by.Seconds())
+	return err
+}

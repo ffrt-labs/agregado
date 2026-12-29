@@ -77,6 +77,18 @@
       "url": "https://berlinthisweek.example.net/p/issue-51",
       "title": "Berlin This Week: what's on",
       "content": "This week in Berlin.\n\n- [Organ music by candlelight](https://lindenkirche.example.org/orgel) | {+0} 19:30 | Lindenkirche | Friedenau | An hour of Bach and Buxtehude, played without electric light.\n- [Vintage print fair](https://druckmarkt.example.org/messe) | {+0}, {+1}, {+2} 11:00 | Alte Münze | Mitte | Sixty small presses sell posters, zines and etchings.\n- [Silent film with live piano](https://kino.example.org/stummfilm) | {+1} 20:00 | Zeughauskino | Mitte | Murnau's Sunrise, scored on the spot.\n- [Neighbourhood repair café](https://repair.example.org/kiez) | {+1}, {+3} 14:00 | Nachbarschaftshaus | Kreuzberg | Bring a lamp, a toaster or a torn coat.\n- [Ice rink on the square](https://eisbahn.example.org) | {+3} to {+40} | Bebelplatz | Mitte | Skates for hire, mulled wine beside it.\n- [Lantern garden](https://botanischer-garten.example.org/lichter) | {-20} to {+9} 17:00 | Botanischer Garten | Dahlem | A two-kilometre walk through lit glasshouses.\n- [Photographs of the Wall, 1961 to 1989](https://museum.example.org/mauer) | {-60} to {+120} | Museum für Fotografie | Charlottenburg | Two hundred prints, many shown for the first time.\n- [Flea market in the old tram depot](https://troedel.example.org) | an einem der nächsten Wochenenden | Tramdepot | Moabit | Furniture, records and a waffle stand."
+    },
+    {
+      "entry_id": 990012, "source_id": "9002", "author": "Felicity Cloake", "age_days": 4,
+      "url": "https://www.theguardian.com/food/2026/dec/11/how-to-bake-sourdough-on-weekends",
+      "title": "How to bake sourdough on weekends",
+      "content": "Bakers who bake sourdough only at weekends can keep the starter in the fridge. Feed it on Thursday night, mix on Friday, and bake on Saturday morning."
+    },
+    {
+      "entry_id": 990013, "source_id": "9005", "author": "Morning Brief", "age_days": 4,
+      "url": "https://morningbrief.example.net/p/issue-208",
+      "title": "Morning Brief #208",
+      "content": "Good morning. Two things today.\n\n- [The last typewriter repair shop in the city](https://crafts.example.com/typewriter-repair): One workshop still straightens type bars, and has a waiting list.\n- [The clockmaker who maps rivers by ear](https://rivers.example.com/by-ear): He finds the bed of a stream from the sound it makes."
     }
   ]
 }

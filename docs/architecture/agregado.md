@@ -278,7 +278,7 @@ uses current compact evidence, not an unbounded raw click log.
 | Enrichment | Article Index pipeline only (legacy topic weights removed, #241) | One content-free Article Index pipeline | Done |
 | Failure recovery | Failed canonical URL cannot be retried | Explicit retry transition; n8n owns schedule | New implementation slice |
 | Digest | Artifact builder; n8n schedules and sends (internal cron and SMTP removed, #239) | Artifact builder only | Done |
-| Candidate window | Since previous persisted Digest, by `enriched_at`, 72h fallback lookback | Since previous successful Digest | Done |
+| Candidate window | Since previous persisted Digest, by `enriched_at`, 72h fallback lookback, less what an Evening Set offered as a Discovery (#315) | Since previous successful Digest | Done |
 | Preference profile | Stored in Postgres, edited in the PWA, nightly regeneration scheduled by n8n (ADR-0015, #252) | Same | One-time Doc import and n8n re-import are operator steps |
 | Reader/admin UI | Legacy UI removed (#238); PWA reading surface added (#252) | Tailnet-only PWA (ADR-0013) | Live install and offline check |
 | Source identity | `article_index.source_id` = Miniflux feed id, sent by n8n from #252; earlier rows have none | Same | No backfill of older rows |

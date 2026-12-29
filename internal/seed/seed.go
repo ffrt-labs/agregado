@@ -1,8 +1,9 @@
 // Package seed fills a local database with realistic data through the real
 // ingress, the way n8n does (#271): Articles go to the private enrich
 // endpoint, feedback votes to the Digest's vote links, and the Edition is
-// built by the private Digest endpoint. Only Source types, which the Reader
-// owns in production, are written straight to the database.
+// built by the private Digest endpoint. Only what no private endpoint takes is
+// written straight to the database: Source types, a Goal, and the age of the
+// Articles the Edition should pass over.
 package seed
 
 import (
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/felipeafreitas/agregado/internal/articleindex"
+	"github.com/felipeafreitas/agregado/internal/goals"
 	"github.com/felipeafreitas/agregado/internal/happenings"
 	"github.com/felipeafreitas/agregado/internal/sources"
 )
@@ -30,12 +32,31 @@ type SourceTypes interface {
 	SetType(ctx context.Context, typed sources.Typed) error
 }
 
+// Articles makes a seeded Article, and a Roundup issue's items, look enriched
+// earlier (storage.ArticleIndexRepo). The endpoint stamps them with the present.
+type Articles interface {
+	Backdate(ctx context.Context, articleID string, by time.Duration) error
+}
+
+// Goals are the reader's Goals (storage.GoalRepo), which only Settings writes.
+type Goals interface {
+	Goals(ctx context.Context) (goals.List, error)
+	Add(ctx context.Context, text goals.Text, active bool) (goals.Goal, error)
+}
+
+// Goal is stored, active, when there is none: a Bookmark of cmd/fake-karakeep
+// and a Discovery fit it.
+var Goal = goals.Text{Title: "Bake sourdough", Why: "For the weekends"}
+
 // Seeder posts a Set to a local Agregado. CheckLocal must pass first.
 type Seeder struct {
 	BaseURL string // the local Agregado, e.g. http://localhost:8080
 	Secret  string // ENRICHMENT_SECRET
 	HTTP    *http.Client
 	Sources SourceTypes
+	// Articles and Goals are written straight to the database too.
+	Articles Articles
+	Goals    Goals
 	// Today is the Edition's date (UTC).
 	Today time.Time
 }
@@ -72,8 +93,8 @@ const Profile = `# PREFERENCES
 - Press releases rewritten as news
 `
 
-// Run seeds set in order: Source types, the profile (only when none is
-// stored), every Entry, the feedback votes, then today's Edition. Each step
+// Run seeds set in order: Source types, the profile and a Goal (only when none
+// is stored), every Entry, the feedback votes, then today's Edition. Each step
 // is idempotent on the server, so running it again duplicates nothing.
 func (s Seeder) Run(ctx context.Context, set Set) (Report, error) {
 	var report Report
@@ -89,10 +110,20 @@ func (s Seeder) Run(ctx context.Context, set Set) (Report, error) {
 		return report, err
 	}
 	report.ProfileStored = stored
+	existing, err := s.Goals.Goals(ctx)
+	if err != nil {
+		return report, fmt.Errorf("read the Goals: %w", err)
+	}
+	if len(existing) == 0 {
+		if _, err := s.Goals.Add(ctx, Goal, true); err != nil {
+			return report, fmt.Errorf("store a Goal: %w", err)
+		}
+	}
 
 	ids := make([]string, len(set.Entries))
 	for i, e := range set.Entries {
-		published := s.Today.Add(-time.Duration(i+1) * time.Hour)
+		age := time.Duration(e.AgeDays) * 24 * time.Hour
+		published := s.Today.Add(-time.Duration(i+1)*time.Hour - age)
 		var out struct {
 			ID      string `json:"id"`
 			Status  string `json:"status"`
@@ -107,6 +138,11 @@ func (s Seeder) Run(ctx context.Context, set Set) (Report, error) {
 		}
 		if out.Created {
 			report.Created++
+			if age > 0 {
+				if err := s.Articles.Backdate(ctx, out.ID, age); err != nil {
+					return report, fmt.Errorf("backdate %q: %w", e.Title, err)
+				}
+			}
 		} else {
 			report.Existing++
 		}

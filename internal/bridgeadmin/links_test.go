@@ -1,7 +1,9 @@
 package bridgeadmin
 
 import (
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -37,5 +39,25 @@ func TestExtractLinks_FallsBackToURLsInTheTextPart(t *testing.T) {
 func TestExtractLinks_NoBodyNoLinks(t *testing.T) {
 	if got := ExtractLinks("", ""); len(got) != 0 {
 		t.Errorf("links = %+v", got)
+	}
+}
+
+func TestExtractLinks_StopsAtSixtyLinks(t *testing.T) {
+	var html, text strings.Builder
+	for i := range 70 {
+		fmt.Fprintf(&html, `<a href="https://example.com/%d">link</a>`, i)
+		fmt.Fprintf(&text, "https://example.com/%d\n", i)
+	}
+	for name, got := range map[string][]Link{
+		"html": ExtractLinks(html.String(), ""),
+		"text": ExtractLinks("", text.String()),
+	} {
+		if len(got) != 60 {
+			t.Errorf("%s: got %d links, want 60", name, len(got))
+			continue
+		}
+		if got[0].URL != "https://example.com/0" || got[59].URL != "https://example.com/59" {
+			t.Errorf("%s: kept %s to %s, want the first 60", name, got[0].URL, got[59].URL)
+		}
 	}
 }

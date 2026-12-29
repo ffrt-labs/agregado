@@ -31,7 +31,7 @@ func ExtractLinks(html, text string) []Link {
 	add := func(raw, label string) {
 		raw = strings.TrimSpace(raw)
 		u, err := url.Parse(raw)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || seen[raw] || len(links) > maxLinks {
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || seen[raw] || len(links) >= maxLinks {
 			return
 		}
 		seen[raw] = true

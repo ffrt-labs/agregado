@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/evidence"
 )
 
 //go:embed templates/*.html
@@ -148,7 +149,7 @@ func tagSlug(tag string) string {
 func (a *App) edition(w http.ResponseWriter, r *http.Request) {
 	artifact, found, err := a.Editions.Latest(r.Context())
 	if err != nil {
-		a.fail(w, "load Edition", err)
+		a.fail(w, r, evidence.PWALoadFailed, "load Edition", err)
 		return
 	}
 	a.showEdition(w, r, artifact, found, true)
@@ -165,7 +166,7 @@ func (a *App) pastEdition(w http.ResponseWriter, r *http.Request) {
 	}
 	artifact, found, err := a.Editions.Find(r.Context(), day)
 	if err != nil {
-		a.fail(w, "load the Edition", err)
+		a.fail(w, r, evidence.PWALoadFailed, "load the Edition", err)
 		return
 	}
 	if !found {
@@ -209,7 +210,7 @@ func capitalise(s string) string {
 func (a *App) editions(w http.ResponseWriter, r *http.Request) {
 	list, err := a.Editions.List(r.Context())
 	if err != nil {
-		a.fail(w, "list the Editions", err)
+		a.fail(w, r, evidence.PWALoadFailed, "list the Editions", err)
 		return
 	}
 	a.render(w, http.StatusOK, "editions.html", editionsView{Months: byMonth(list)})
@@ -272,9 +273,11 @@ func (a *App) read(ctx context.Context, ids []string) map[string]bool {
 }
 
 func (a *App) render(w http.ResponseWriter, status int, name string, data any) {
+	evidence.Helper()
 	var buf bytes.Buffer
 	if err := templates.ExecuteTemplate(&buf, name, data); err != nil {
-		slog.Error("pwa: render failed", "component", "pwa", "template", name, "err", err)
+		evidence.Error(context.Background(), evidence.Failure{Code: evidence.PageRenderFailed, Cause: evidence.Own, Msg: "pwa: render failed", Err: err},
+			"component", "pwa", "template", name)
 		http.Error(w, "render failed", http.StatusInternalServerError)
 		return
 	}
@@ -287,7 +290,10 @@ func logWarn(what, id string, err error) {
 	slog.Warn("pwa: "+what+" failed", "component", "pwa", "article_id", id, "err", err)
 }
 
-func (a *App) fail(w http.ResponseWriter, what string, err error) {
-	slog.Error("pwa: "+what+" failed", "component", "pwa", "err", err)
+// fail records that the calling handler could not do what and answers with
+// the error page.
+func (a *App) fail(w http.ResponseWriter, r *http.Request, code evidence.Code, what string, err error) {
+	evidence.Helper()
+	evidence.Error(r.Context(), evidence.Failure{Code: code, Msg: "pwa: " + what + " failed", Err: err}, "component", "pwa")
 	a.render(w, http.StatusInternalServerError, "error.html", "Could not "+what+".")
 }

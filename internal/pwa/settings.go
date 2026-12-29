@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/preferences"
 	"github.com/felipeafreitas/agregado/internal/sources"
 )
@@ -100,7 +101,7 @@ var notices = map[string]string{
 func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 	view, err := a.settingsView(r, "")
 	if err != nil {
-		a.fail(w, "load Settings", err)
+		a.fail(w, r, evidence.PWALoadFailed, "load Settings", err)
 		return
 	}
 	view.Notice = notices[r.URL.Query().Get("done")]
@@ -189,12 +190,12 @@ func plural(n int, one, many string) string {
 // all take bulk_type instead. Rows left as they were are not written.
 func (a *App) setSourceTypes(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
 	list, _, err := a.sourceList(r)
 	if err != nil {
-		a.fail(w, "load the Sources", err)
+		a.fail(w, r, evidence.PWALoadFailed, "load the Sources", err)
 		return
 	}
 	want := map[string]sources.Type{}
@@ -230,7 +231,7 @@ func (a *App) setSourceTypes(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if err := a.Sources.SetType(r.Context(), sources.Typed{ID: s.ID, Type: typ, Title: s.Title}); err != nil {
-			a.fail(w, "save the Source type", err)
+			a.fail(w, r, evidence.PWASaveFailed, "save the Source type", err)
 			return
 		}
 		s.Type = typ
@@ -253,7 +254,7 @@ func (a *App) saveProfile(w http.ResponseWriter, r *http.Request) {
 	if errors.As(err, &invalid) {
 		view, verr := a.settingsView(r, text)
 		if verr != nil {
-			a.fail(w, "load Settings", verr)
+			a.fail(w, r, evidence.PWALoadFailed, "load Settings", verr)
 			return
 		}
 		view.ProfileError = invalid.Error()
@@ -265,7 +266,7 @@ func (a *App) saveProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		a.fail(w, "save PREFERENCES.md", err)
+		a.fail(w, r, evidence.PWASaveFailed, "save PREFERENCES.md", err)
 		return
 	}
 	done := "unchanged"
@@ -287,7 +288,7 @@ func (a *App) restoreProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		a.fail(w, "restore the version", err)
+		a.fail(w, r, evidence.PWASaveFailed, "restore the version", err)
 		return
 	}
 	http.Redirect(w, r, "/settings?tab=preferences&done=restored", http.StatusSeeOther)
@@ -314,7 +315,7 @@ func (a *App) saveWeekendSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.StorySettings.SetWeekendDay(r.Context(), time.Weekday(n)); err != nil {
-		a.fail(w, "save the weekend block settings", err)
+		a.fail(w, r, evidence.PWASaveFailed, "save the weekend block settings", err)
 		return
 	}
 	http.Redirect(w, r, "/settings?tab=weekend&done=weekend", http.StatusSeeOther)

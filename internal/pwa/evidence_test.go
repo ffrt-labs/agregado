@@ -1,0 +1,99 @@
+package pwa
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/evidence/evidencetest"
+	"github.com/felipeafreitas/agregado/internal/preferenceexport"
+)
+
+// broken fails every read and write it is asked for.
+type broken struct{ err error }
+
+func (b broken) Latest(context.Context) (digestartifact.Artifact, bool, error) {
+	return digestartifact.Artifact{}, false, b.err
+}
+func (b broken) Find(context.Context, time.Time) (digestartifact.Artifact, bool, error) {
+	return digestartifact.Artifact{}, false, b.err
+}
+func (b broken) List(context.Context) ([]EditionEntry, error) { return nil, b.err }
+func (b broken) SetCurrent(context.Context, string, string) (time.Time, error) {
+	return time.Time{}, b.err
+}
+
+func serveBroken(err error, r *http.Request) *httptest.ResponseRecorder {
+	router := chi.NewRouter()
+	New(Deps{Editions: broken{err}, Votes: broken{err}}).Register(router)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, r)
+	return w
+}
+
+// fail and render answer for every handler; the record names the handler.
+func TestAPageThatFailsIsARecordOfItsHandler(t *testing.T) {
+	vote := post("/articles/"+articleID+"/vote", url.Values{"vote": {"up"}})
+	for _, c := range []struct {
+		request              *http.Request
+		code, file, function string
+	}{
+		{get("/"), "pwa.load_failed", "internal/pwa/pages.go", "App.edition"},
+		{get("/editions"), "pwa.load_failed", "internal/pwa/pages.go", "App.editions"},
+		{get("/e/2026-12-09"), "pwa.load_failed", "internal/pwa/pages.go", "App.pastEdition"},
+		{vote, "pwa.save_failed", "internal/pwa/article.go", "App.vote"},
+	} {
+		t.Run(c.function, func(t *testing.T) {
+			log := evidencetest.Capture(t)
+			w := serveBroken(&pgconn.PgError{Code: "42P01", Message: "relation is gone"}, c.request)
+			if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "relation") {
+				t.Errorf("answer = %d %q", w.Code, w.Body)
+			}
+			if r := log.OneError(); r.Code != c.code || r.Cause != "own" || r.File != c.file || r.Func != c.function {
+				t.Errorf("record = %+v", r)
+			}
+		})
+	}
+}
+
+func TestAReaderWhoLeavesIsNoError(t *testing.T) {
+	log := evidencetest.Capture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	serveBroken(context.Canceled, get("/").WithContext(ctx))
+	if len(log.Records()) != 0 {
+		t.Errorf("log:\n%s", log)
+	}
+}
+
+func TestAVoteOnAnArticleThatIsGoneIsNotFound(t *testing.T) {
+	log := evidencetest.Capture(t)
+	w := serveBroken(preferenceexport.ErrNotFound, post("/articles/"+articleID+"/vote", url.Values{"vote": {"up"}}))
+	if w.Code != http.StatusNotFound || len(log.Records()) != 0 {
+		t.Errorf("answer = %d, log:\n%s", w.Code, log)
+	}
+}
+
+func TestATemplateThatFailsIsOurFaultAtItsHandler(t *testing.T) {
+	log := evidencetest.Capture(t)
+	w := httptest.NewRecorder()
+	showBrokenTemplate(New(Deps{}), w)
+	if w.Code != http.StatusInternalServerError {
+		t.Errorf("answer = %d", w.Code)
+	}
+	if r := log.OneError(); r.Code != "page.render_failed" || r.Cause != "own" || r.Func != "showBrokenTemplate" {
+		t.Errorf("record = %+v", r)
+	}
+}
+
+func showBrokenTemplate(a *App, w http.ResponseWriter) {
+	a.render(w, http.StatusOK, "no-such.html", nil)
+}

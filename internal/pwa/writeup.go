@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/stories"
 	"github.com/felipeafreitas/agregado/internal/writeups"
 )
@@ -91,7 +92,7 @@ func (a *App) editionStory(w http.ResponseWriter, r *http.Request) {
 	if a.WriteUps != nil {
 		saved, found, err := a.WriteUps.WriteUp(r.Context(), day, id)
 		if err != nil {
-			a.fail(w, "load the Write-up", err)
+			a.fail(w, r, evidence.PWALoadFailed, "load the Write-up", err)
 			return
 		}
 		if found {
@@ -311,7 +312,7 @@ func (a *App) saveWriteUpSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.Sections.SetWriteUpSections(r.Context(), sections); err != nil {
-		a.fail(w, "save the Write-up settings", err)
+		a.fail(w, r, evidence.PWASaveFailed, "save the Write-up settings", err)
 		return
 	}
 	http.Redirect(w, r, "/settings?tab=stories&done=writeups", http.StatusSeeOther)

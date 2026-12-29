@@ -141,6 +141,9 @@ jobs:
         run: docker compose up -d db
 
       - name: Wait for DB
+        # A limit on the step makes the deploy fail, which alerts. The job's own
+        # limit would cancel it after 6 hours, which doesn't.
+        timeout-minutes: 5
         run: until docker inspect --format='{{.State.Health.Status}}'
           agregado-db | grep -q healthy; do sleep 1; done
 

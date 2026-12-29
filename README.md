@@ -816,6 +816,13 @@ screenshots are the `playwright-report` artifact). `evals/` is not covered.
 These three job names are the status checks to require in branch protection;
 the deploy runs only when all of them passed on main.
 
+When a deploy fails, `.github/workflows/deploy-alert.yml` sends the owner one
+Telegram message with a link to the run. It needs the repository secrets
+`TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, the same two values as in
+`homelab-observability`, whose README says how to get them. It runs on GitHub's
+side, so it also works when the home server is down. An offline
+runner leaves the deploy waiting, which is no failure and sends nothing.
+
 ---
 
 ## Observability

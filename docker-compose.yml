@@ -97,6 +97,11 @@ services:
       # The PWA's Source list (#252); miniflux:8080 is reached over `edge`.
       MINIFLUX_URL: ${MINIFLUX_URL:-http://miniflux:8080}
       AGREGADO_MINIFLUX_API_KEY: ${AGREGADO_MINIFLUX_API_KEY}
+
+      # The Evening Set's Bookmarks (#309). Optional: blank, there is none.
+      KARAKEEP_ADDRESS: ${KARAKEEP_ADDRESS:-}
+      KARAKEEP_API_KEY: ${KARAKEEP_API_KEY:-}
+      KARAKEEP_TIMEOUT: ${KARAKEEP_TIMEOUT:-}
     ports:
       - "127.0.0.1:8080:8080"
     networks:

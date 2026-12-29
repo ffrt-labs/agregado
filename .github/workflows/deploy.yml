@@ -90,6 +90,12 @@ env:
   # MINIFLUX_URL below is shared with the Newsletters app.
   AGREGADO_MINIFLUX_API_KEY: ${{ secrets.AGREGADO_MINIFLUX_API_KEY }}
 
+  # The Evening Set reads Bookmarks from Karakeep (agregado#309). Optional.
+  # The address is a secret because this log is public.
+  KARAKEEP_ADDRESS: ${{ secrets.KARAKEEP_ADDRESS }}
+  KARAKEEP_API_KEY: ${{ secrets.KARAKEEP_API_KEY }}
+  KARAKEEP_TIMEOUT: ${{ vars.KARAKEEP_TIMEOUT }}
+
   # The Newsletters app (cmd/bridge-admin, agregado#225). Dedicated
   # credentials, revocable without touching n8n's or Agregado's. It shares
   # CLOUDFLARE_ACCOUNT_ID above.

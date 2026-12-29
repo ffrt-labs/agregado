@@ -43,8 +43,8 @@ func run(apply bool, samples int) error {
 	}
 	logging.Setup(cfg.Level, cfg.Format)
 
-	// Checked here rather than in config.Load: the server has no business
-	// talking to Karakeep, so requiring these globally would break its boot.
+	// Checked here rather than in config.Load: Karakeep is optional for the
+	// server, so requiring these globally would break its boot.
 	if cfg.Karakeep.Address == "" || cfg.Karakeep.APIKey == "" {
 		return fmt.Errorf("KARAKEEP_ADDRESS and KARAKEEP_API_KEY are required")
 	}

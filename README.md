@@ -251,6 +251,22 @@ type surviving a rewrite, and the newest `preference_profiles` row being in
 force. Still live-only: a Digest link opens the Article page; a nightly
 regenerate run notifies with the change.
 
+### Karakeep for the Evening Set (#309)
+
+Optional. Agregado reads saved links from Karakeep (ADR-0019). Without these
+settings, or with Karakeep down, only the Evening Set is missing; the Digest
+and Editions do not use it.
+
+1. Create an API key in Karakeep (Settings > API Keys) for Agregado, apart
+   from n8n's, so either can be revoked alone. Save it as the
+   `KARAKEEP_API_KEY` repository secret.
+2. Save Karakeep's origin as the `KARAKEEP_ADDRESS` repository secret, without
+   `/api/v1`. The `agregado` container must reach it, so for a container name
+   such as `http://karakeep:3000` both must share a Docker network (`edge`).
+   Use an address that does not redirect: a redirected archive request
+   changes nothing.
+3. `KARAKEEP_TIMEOUT` (repository variable, default `10s`) bounds one call.
+
 ### Model providers (#253)
 
 Every model call is routed by operation. A route is `provider:model`,

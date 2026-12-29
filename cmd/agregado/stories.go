@@ -5,6 +5,7 @@ import (
 
 	"github.com/felipeafreitas/agregado/internal/ai"
 	"github.com/felipeafreitas/agregado/internal/articleindex"
+	"github.com/felipeafreitas/agregado/internal/eveningset"
 	"github.com/felipeafreitas/agregado/internal/stories"
 )
 
@@ -33,4 +34,13 @@ func (m storyMatcher) Completed(ctx context.Context, r articleindex.Record) erro
 	_, err := m.service.Assign(ctx, stories.Article{ID: r.ID, SourceID: r.SourceID, Title: r.Title, Summary: r.Summary, PublishedAt: r.PublishedAt,
 		LinksTo: r.LinksTo, CanonicalURL: r.CanonicalURL})
 	return err
+}
+
+// goalEmbedder adapts the same layer to the Evening Set, which imports nothing
+// of the Digest's.
+type goalEmbedder struct{ provider *ai.CloudflareProvider }
+
+func (m goalEmbedder) Embed(ctx context.Context, text string) (eveningset.Vector, error) {
+	e, err := m.provider.Embed(ctx, text)
+	return eveningset.Vector{Model: e.Model, Values: e.Vector}, err
 }

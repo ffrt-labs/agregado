@@ -290,3 +290,65 @@ func TestTheWorkerKeepsTheEveningAndSendsWhatWasDoneOffline(t *testing.T) {
 	}
 	inSource(t, f.serve(get("/evening")).Body.String(), `src="/static/outbox.js"`, `src="/static/app.js"`)
 }
+
+// foundDiscoveries are one of each kind, as eveningset.Finder gives them.
+type foundDiscoveries struct{}
+
+func (foundDiscoveries) Discover(context.Context, eveningset.Wanted) ([]eveningset.Item, error) {
+	return []eveningset.Item{
+		{Ref: "art-1", Title: "Winter <sowing>", URL: "https://www.soil.example/winter", Source: "Allotment & Co", GoalID: 1, Goal: "Plant a <garden>"},
+		{Ref: "art-2", Title: "Owls in the city", URL: "https://birds.example/owls", Source: "Morning Brief"},
+	}, nil
+}
+
+func TestADiscoverySaysWhichKindItIsAndWhereItCameFrom(t *testing.T) {
+	f, fake, store := eveningFixture(t)
+	f.evening.(*eveningset.Service).Discoveries = foundDiscoveries{}
+	body := f.serve(get("/evening")).Body.String()
+	items := strings.Split(body, "</article>")
+	if len(items) != 5 {
+		t.Fatalf("%d items:\n%s", len(items)-1, body)
+	}
+	inSource(t, items[2], "3 of 4", "soil.example", "Winter &lt;sowing&gt;", "Discovery from", "Allotment &amp; Co", "It fits your Goal:", "Plant a &lt;garden&gt;",
+		"You did not save this one", `href="https://www.soil.example/winter"`, "data-original")
+	inSource(t, items[3], "4 of 4", "birds.example", "Owls in the city", "Discovery from", "Morning Brief", "A surprise, outside your usual topics",
+		`href="https://birds.example/owls"`)
+	for name, no := range map[string]string{items[0]: "Discovery", items[1]: "Discovery", items[2]: "surprise", items[3]: "Goal"} {
+		if strings.Contains(name, no) {
+			t.Errorf("%q in:\n%s", no, name)
+		}
+	}
+	for _, item := range items[2:4] {
+		for _, no := range []string{"no readable copy", "Why you saved it", "For your Goal", "/articles/"} {
+			if strings.Contains(item, no) {
+				t.Errorf("a Discovery has %q:\n%s", no, item)
+			}
+		}
+	}
+
+	// Which one was opened is kept, and Done asks nothing of Karakeep.
+	for _, action := range []string{"4/open", "4/done"} {
+		if w := f.serve(post("/evening/2026-12-29/"+action, nil)); w.Code != http.StatusSeeOther {
+			t.Errorf("%s = %d", action, w.Code)
+		}
+	}
+	want := eveningset.DiscoveryTrial{Fitting: eveningset.Tally{Shown: 1}, Surprise: eveningset.Tally{Shown: 1, Opened: 1}}
+	if trial, err := store.DiscoveryTrial(context.Background()); err != nil || trial != want {
+		t.Errorf("trial = %+v, %v", trial, err)
+	}
+	if fake.Archived("art-2") || len(f.opens.opened) != 0 {
+		t.Error("a Discovery was archived, or its opening counted as an Open")
+	}
+}
+
+// A Discovery has no copy to miss: with Karakeep down it reads as ever.
+func TestADiscoveryDoesNotNeedKarakeep(t *testing.T) {
+	f, fake, _ := eveningFixture(t)
+	f.evening.(*eveningset.Service).Discoveries = foundDiscoveries{}
+	f.serve(get("/evening"))
+	fake.SetDown(true)
+	items := strings.Split(f.serve(get("/evening")).Body.String(), "</article>")
+	if len(items) != 5 || strings.Contains(items[2], "Karakeep") {
+		t.Errorf("with Karakeep down:\n%s", strings.Join(items, "</article>"))
+	}
+}

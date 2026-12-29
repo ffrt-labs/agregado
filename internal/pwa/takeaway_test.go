@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/felipeafreitas/agregado/internal/eveningset"
 	"github.com/felipeafreitas/agregado/internal/evidence/evidencetest"
 )
 
@@ -130,6 +131,14 @@ func TestSettingsShowTheTrialsNumbers(t *testing.T) {
 	f.serve(post("/evening/2026-12-29/1/takeaway", url.Values{"text": {"Sow early"}}))
 	f.now = f.now.Add(7 * 24 * time.Hour)
 	inSource(t, panel(), "Dec 29 to Jan 4", "<td>1</td>", "<td>1</td>", "Jan 5 to Jan 11", "so far", "<td>0</td>", "<td>0</td>", "1 Takeaway in all")
+
+	inSource(t, panel(), "Discoveries", "Fits a Goal", "<td>0</td>", "<td>0</td>", "A surprise", "<td>0</td>", "<td>0</td>")
+
+	f, _, _ = eveningFixture(t)
+	f.evening.(*eveningset.Service).Discoveries = foundDiscoveries{}
+	f.serve(get("/evening"))
+	f.serve(post("/evening/2026-12-29/4/open", nil))
+	inSource(t, panel(), "Fits a Goal", "<td>1</td>", "<td>0</td>", "A surprise", "<td>1</td>", "<td>1</td>")
 
 	f.evening = nil
 	inSource(t, panel(), "starts with the first Evening Set")

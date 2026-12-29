@@ -41,14 +41,14 @@ func (r *EveningSetRepo) Set(ctx context.Context, evening time.Time) (eveningset
 		return eveningset.Set{}, false, err
 	}
 	rows, err := r.db.pool.Query(ctx, `
-		SELECT position, kind, ref, title, url, why, goal_id, goal, minutes, brought_back, skipped_at, done_at, original_opened_at, COALESCE(takeaway, '')
+		SELECT position, kind, ref, title, url, why, goal_id, goal, minutes, source, brought_back, skipped_at, done_at, original_opened_at, COALESCE(takeaway, '')
 		FROM evening_set_items WHERE evening = $1 ORDER BY position`, evening)
 	if err != nil {
 		return eveningset.Set{}, false, err
 	}
 	set.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (eveningset.Item, error) {
 		var i eveningset.Item
-		err := row.Scan(&i.Position, &i.Kind, &i.Ref, &i.Title, &i.URL, &i.Why, &i.GoalID, &i.Goal, &i.Minutes, &i.BroughtBack, &i.SkippedAt, &i.DoneAt, &i.OriginalOpenedAt, &i.Takeaway)
+		err := row.Scan(&i.Position, &i.Kind, &i.Ref, &i.Title, &i.URL, &i.Why, &i.GoalID, &i.Goal, &i.Minutes, &i.Source, &i.BroughtBack, &i.SkippedAt, &i.DoneAt, &i.OriginalOpenedAt, &i.Takeaway)
 		return i, err
 	})
 	return set, err == nil, err
@@ -63,9 +63,9 @@ func (r *EveningSetRepo) Save(ctx context.Context, set eveningset.Set) error {
 		}
 		for _, i := range set.Items {
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO evening_set_items (evening, position, kind, ref, title, url, why, goal_id, goal, minutes, brought_back)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-				set.Evening, i.Position, i.Kind, i.Ref, i.Title, i.URL, i.Why, i.GoalID, i.Goal, i.Minutes, i.BroughtBack); err != nil {
+				INSERT INTO evening_set_items (evening, position, kind, ref, title, url, why, goal_id, goal, minutes, source, brought_back)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+				set.Evening, i.Position, i.Kind, i.Ref, i.Title, i.URL, i.Why, i.GoalID, i.Goal, i.Minutes, i.Source, i.BroughtBack); err != nil {
 				return fmt.Errorf("item %d: %w", i.Position, err)
 			}
 		}
@@ -212,6 +212,17 @@ func (r *EveningSetRepo) Pasts(ctx context.Context) (map[string]eveningset.Past,
 			p.BroughtBackBy = append(p.BroughtBackBy, goal)
 		}),
 	)
+}
+
+func (r *EveningSetRepo) DiscoveryTrial(ctx context.Context) (eveningset.DiscoveryTrial, error) {
+	var t eveningset.DiscoveryTrial
+	err := r.db.pool.QueryRow(ctx, `
+		SELECT COUNT(*) FILTER (WHERE i.goal_id <> 0), COUNT(i.original_opened_at) FILTER (WHERE i.goal_id <> 0),
+		       COUNT(*) FILTER (WHERE i.goal_id = 0), COUNT(i.original_opened_at) FILTER (WHERE i.goal_id = 0)
+		FROM evening_set_items i JOIN evening_sets s ON s.evening = i.evening
+		WHERE i.kind = 'discovery' AND s.opened_at IS NOT NULL`).
+		Scan(&t.Fitting.Shown, &t.Fitting.Opened, &t.Surprise.Shown, &t.Surprise.Opened)
+	return t, err
 }
 
 func (r *EveningSetRepo) Matches(ctx context.Context, goalsVersion string) (map[string]int64, error) {

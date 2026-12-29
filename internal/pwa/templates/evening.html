@@ -7,11 +7,12 @@
     <p class="kicker">Evening Set · {{$.Date}} · {{.Position}} of {{.Of}}</p>
     {{if or .Host .Minutes}}<p class="meta">{{with .Host}}<span>{{.}}</span>{{end}}{{with .Minutes}}<span>{{.}} min</span>{{end}}</p>{{end}}
     <h1 tabindex="-1">{{.Title}}</h1>
-    {{with .Goal}}<p class="flag">For your Goal: <span class="strong">{{.}}</span></p>{{end}}
+    {{if eq .Kind "discovery"}}<p class="flag">Discovery{{with .Source}} from <span class="strong">{{.}}</span>{{end}}. {{if .Goal}}It fits your Goal: <span class="strong">{{.Goal}}</span>{{else}}A surprise, outside your usual topics{{end}}</p>
+    {{else}}{{with .Goal}}<p class="flag">For your Goal: <span class="strong">{{.}}</span></p>{{end}}{{end}}
   </header>
   {{with .Why}}<aside class="why"><h2 class="label">Why you saved it</h2><p>{{.}}</p></aside>{{end}}
   {{if .Copy.HTML}}<div class="copy">{{.Copy.HTML}}</div>
-  {{else}}<p class="claim">{{if $.Down}}Karakeep is not answering, so its copy is missing here for now.{{else}}This one has no readable copy.{{end}}{{if .URL}} You can read it at the original.{{end}}</p>
+  {{else}}<p class="claim">{{if eq .Kind "discovery"}}You did not save this one. It is from your Sources, and no Digest showed it.{{else if $.Down}}Karakeep is not answering, so its copy is missing here for now.{{else}}This one has no readable copy.{{end}}{{if .URL}} You can read it at the original.{{end}}</p>
   {{if .URL}}<p class="cta"><a class="button" href="{{.URL}}" target="_blank" rel="noopener noreferrer" data-original>Read at {{.Host}} <span aria-hidden="true">↗</span></a></p>{{end}}{{end}}
   <div class="evening-actions">
     <form method="post" action="{{.Action}}done"><button class="primary">Done</button></form>

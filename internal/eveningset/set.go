@@ -52,6 +52,8 @@ type Item struct {
 	Minutes int
 	// BroughtBack: it had Expired, and its Goal, a new one, brought it back.
 	BroughtBack bool
+	// Source names the Source a Discovery came from, "" for a Bookmark.
+	Source string
 
 	SkippedAt, DoneAt *time.Time
 	// OriginalOpenedAt is when its original was first opened from the set.
@@ -154,6 +156,8 @@ type Store interface {
 	Expire(ctx context.Context, bookmarkIDs []string, at time.Time) error
 	// Pasts is what is stored of each Bookmark, by its ID.
 	Pasts(ctx context.Context) (map[string]Past, error)
+	// DiscoveryTrial tells how the two kinds of Discovery did.
+	DiscoveryTrial(ctx context.Context) (DiscoveryTrial, error)
 
 	// Matches are the stored answers for one version of the Goals: the Goal's
 	// ID per Bookmark, 0 for none. A Bookmark not asked about is absent.
@@ -163,3 +167,11 @@ type Store interface {
 	// there is none left.
 	TakeMatchCall(ctx context.Context, day time.Time, limit int) (bool, error)
 }
+
+// DiscoveryTrial is which kind of Discovery gets opened: those that fit a
+// Goal, or the surprises.
+type DiscoveryTrial struct{ Fitting, Surprise Tally }
+
+// Tally counts the Discoveries in the sets the page showed, and those of them
+// whose original was opened.
+type Tally struct{ Shown, Opened int }

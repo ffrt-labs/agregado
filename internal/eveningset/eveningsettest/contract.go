@@ -63,7 +63,7 @@ func StoreContract(t *testing.T, open func(*testing.T) eveningset.Store) {
 		}
 		set := eveningset.Set{Evening: day(1), BuiltAt: hour(1, 18), Items: []eveningset.Item{
 			{Position: 1, Kind: eveningset.Bookmark, Ref: "b", Title: "T", URL: "https://example.com/", Why: "a\nb", GoalID: 7, Goal: "Learn", Minutes: 4, BroughtBack: true},
-			{Position: 2, Kind: eveningset.Discovery, Ref: "b", Title: "U"},
+			{Position: 2, Kind: eveningset.Discovery, Ref: "b", Title: "U", Source: "Morning Brief"},
 		}}
 		must(t, s.Save(ctx, set))
 		save(t, s, 1, "other")
@@ -267,6 +267,38 @@ func StoreContract(t *testing.T, open func(*testing.T) eveningset.Store) {
 		must(t, s.Act(ctx, day(1), 1, eveningset.Done, hour(1, 20)))
 		if ids, err := s.ToArchive(ctx); err != nil || len(ids) != 0 {
 			t.Errorf("ToArchive = %v, %v", ids, err)
+		}
+	})
+
+	t.Run("the trial counts each kind of Discovery shown, and those opened", func(t *testing.T) {
+		s := open(t)
+		fits := func(position int, ref string) eveningset.Item {
+			return eveningset.Item{Position: position, Kind: eveningset.Discovery, Ref: ref, Title: ref, GoalID: 4, Goal: "Learn"}
+		}
+		surprise := func(position int, ref string) eveningset.Item {
+			return eveningset.Item{Position: position, Kind: eveningset.Discovery, Ref: ref, Title: ref}
+		}
+		for d, items := range [][]eveningset.Item{
+			1: {{Position: 1, Kind: eveningset.Bookmark, Ref: "b", Title: "b", GoalID: 4, Goal: "Learn"}, fits(2, "f1"), surprise(3, "s1")},
+			2: {fits(1, "f2"), surprise(2, "s2")},
+			3: {surprise(1, "s3")},
+			4: {fits(1, "f4"), surprise(2, "s4")}, // never shown
+		} {
+			if d == 0 {
+				continue
+			}
+			must(t, s.Save(ctx, eveningset.Set{Evening: day(d), BuiltAt: hour(d, 18), Items: items}))
+			if d < 4 {
+				must(t, s.Opened(ctx, day(d), hour(d, 20)))
+			}
+		}
+		for _, o := range []struct{ d, position int }{{1, 1}, {1, 3}, {2, 1}, {2, 2}, {2, 2}} {
+			must(t, s.Act(ctx, day(o.d), o.position, eveningset.OpenOriginal, hour(o.d, 21)))
+		}
+		must(t, s.Act(ctx, day(3), 1, eveningset.Done, hour(3, 21))) // finished with, but never opened
+		want := eveningset.DiscoveryTrial{Fitting: eveningset.Tally{Shown: 2, Opened: 1}, Surprise: eveningset.Tally{Shown: 3, Opened: 2}}
+		if got, err := s.DiscoveryTrial(ctx); err != nil || got != want {
+			t.Errorf("DiscoveryTrial = %+v, %v; want %+v", got, err, want)
 		}
 	})
 

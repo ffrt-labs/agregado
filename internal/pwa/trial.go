@@ -11,7 +11,8 @@ import (
 type trialView struct {
 	Weeks []trialWeek
 	// Total is "3 Takeaways".
-	Total string
+	Total       string
+	Discoveries eveningset.DiscoveryTrial
 }
 
 type trialWeek struct {
@@ -26,7 +27,7 @@ func (a *App) trialView(ctx context.Context) (trialView, error) {
 	}
 	now := a.Now()
 	trial, err := a.Evening.Trial(ctx, now)
-	view := trialView{Total: plural(trial.Takeaways(), "Takeaway", "Takeaways")}
+	view := trialView{Total: plural(trial.Takeaways(), "Takeaway", "Takeaways"), Discoveries: trial.Discoveries}
 	for _, week := range trial.Weeks {
 		view.Weeks = append(view.Weeks, trialWeek{Week: week, Current: !week.To.Before(eveningset.Evening(now))})
 	}

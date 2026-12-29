@@ -16,6 +16,9 @@ import (
 
 	"github.com/felipeafreitas/agregado/internal/ai"
 	"github.com/felipeafreitas/agregado/internal/articleindex"
+	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/eveningset"
+	"github.com/felipeafreitas/agregado/internal/goals"
 	"github.com/felipeafreitas/agregado/internal/happenings"
 	"github.com/felipeafreitas/agregado/internal/ingestion/fetch"
 	"github.com/felipeafreitas/agregado/internal/preferences"
@@ -38,11 +41,13 @@ type agregado struct {
 	editions map[string]int    // date -> builds
 	types    map[string]sources.Typed
 	listed   []happenings.Listed
+	aged     map[string]time.Duration // Article id -> how long ago
+	goals    goals.List
 	server   *httptest.Server
 }
 
 func newAgregado(t *testing.T) *agregado {
-	a := &agregado{t: t, records: map[string]articleindex.Record{}, votes: map[string]string{}, editions: map[string]int{}, types: map[string]sources.Typed{}}
+	a := &agregado{t: t, records: map[string]articleindex.Record{}, votes: map[string]string{}, editions: map[string]int{}, types: map[string]sources.Typed{}, aged: map[string]time.Duration{}}
 	router, err := ai.NewRouter(ai.RouterConfig{Chat: "fake:chat", Embedding: "fake:embed"})
 	if err != nil {
 		t.Fatal(err)
@@ -188,8 +193,25 @@ func (a *agregado) SetType(_ context.Context, t sources.Typed) error {
 	return nil
 }
 
+// Backdate and the Goals are what seed writes straight to the database.
+func (a *agregado) Backdate(_ context.Context, id string, by time.Duration) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.editions) > 0 {
+		a.t.Error("backdated after the Edition was built: it could be in it")
+	}
+	a.aged[id] += by
+	return nil
+}
+func (a *agregado) Goals(context.Context) (goals.List, error) { return a.goals, nil }
+func (a *agregado) Add(_ context.Context, text goals.Text, active bool) (goals.Goal, error) {
+	g := goals.Goal{ID: int64(len(a.goals) + 1), Text: text, Active: active}
+	a.goals = append(a.goals, g)
+	return g, nil
+}
+
 func (a *agregado) seeder() Seeder {
-	return Seeder{BaseURL: a.server.URL, Secret: secret, HTTP: a.server.Client(), Sources: a,
+	return Seeder{BaseURL: a.server.URL, Secret: secret, HTTP: a.server.Client(), Sources: a, Articles: a, Goals: a,
 		Today: time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)}
 }
 
@@ -228,11 +250,11 @@ func TestRunSeedsSourcesArticlesFeedbackAndAnEdition(t *testing.T) {
 	if a.puts != 1 || !strings.HasPrefix(a.profile, "# PREFERENCES") {
 		t.Errorf("profile put %d times: %q; want one PREFERENCES profile", a.puts, a.profile)
 	}
-	// Every Entry is an Article, plus the Roundup issue's three items.
+	// Every Entry is an Article, plus the two Roundup issues' five items.
 	if failed := a.count(articleindex.Failed); failed != 0 {
 		t.Errorf("%d Articles failed enrichment", failed)
 	}
-	if got, want := a.count(articleindex.Complete), len(set.Entries)+3; got != want {
+	if got, want := a.count(articleindex.Complete), len(set.Entries)+5; got != want {
 		t.Errorf("%d complete records; want %d", got, want)
 	}
 	if report.Created != len(set.Entries) || report.Existing != 0 {
@@ -304,6 +326,50 @@ func TestRunTwiceDuplicatesNothing(t *testing.T) {
 	}
 	if report.EditionCreated {
 		t.Error("second run built a new Edition; want the existing one")
+	}
+}
+
+// For the Evening Set: a Goal, and Articles older than the Edition's window,
+// which are what a Discovery is made of. A second run ages nothing further.
+func TestRunSeedsAGoalAndArticlesTheEditionPassesOver(t *testing.T) {
+	a := newAgregado(t)
+	set := loadSet(t)
+	for range 2 {
+		if _, err := a.seeder().Run(context.Background(), set); err != nil {
+			t.Fatal(err)
+		}
+		clear(a.editions)
+	}
+	if len(a.goals) != 1 || !a.goals[0].Active {
+		t.Errorf("Goals = %+v", a.goals)
+	}
+	aged := 0
+	for _, e := range set.Entries {
+		by := a.aged[a.records[e.URL].ID]
+		if by != time.Duration(e.AgeDays)*24*time.Hour {
+			t.Errorf("%q is %v old, want %d days", e.Title, by, e.AgeDays)
+		}
+		if e.AgeDays == 0 {
+			continue
+		}
+		aged++
+		if by <= digestartifact.FallbackLookback || by >= eveningset.DiscoveryWindow {
+			t.Errorf("%q is %v old: the Edition could show it, or no Evening Set would", e.Title, by)
+		}
+	}
+	if aged < 2 {
+		t.Errorf("%d old Articles, want one for each kind of Discovery", aged)
+	}
+}
+
+func TestRunKeepsTheGoalsAlreadyThere(t *testing.T) {
+	a := newAgregado(t)
+	a.goals = goals.List{{ID: 9, Text: goals.Text{Title: "Mine"}}}
+	if _, err := a.seeder().Run(context.Background(), loadSet(t)); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.goals) != 1 {
+		t.Errorf("Goals = %+v", a.goals)
 	}
 }
 

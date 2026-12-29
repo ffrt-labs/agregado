@@ -87,9 +87,9 @@ func newRig(t *testing.T, change ...func(*eveningset.Config)) *rig {
 	return r
 }
 
-// save puts a Bookmark in Karakeep, saved at that hour of December 1.
+// save puts a Bookmark in Karakeep, saved by n8n at that hour of December 1.
 func (r *rig) save(id string, hour int, change ...func(*karakeepfake.Bookmark)) {
-	b := karakeepfake.Bookmark{ID: id, URL: "https://example.com/" + id, Title: id, Description: "About " + id,
+	b := karakeepfake.Bookmark{ID: id, URL: "https://example.com/" + id, Title: id, Note: "todoist:" + strings.ReplaceAll(id, " ", "-"), Description: "About " + id,
 		HTML: "<p>The copy of " + id + "</p>", CreatedAt: time.Date(2026, 12, 1, hour, 0, 0, 0, time.UTC)}
 	for _, c := range change {
 		c(&b)
@@ -514,31 +514,6 @@ func TestShowingASetIsRecordedOnceAndAskingIsNot(t *testing.T) {
 	}
 	if got := r.tonight(berlin(2, 23)).Set.OpenedAt; got == nil || !got.Equal(berlin(2, 21)) {
 		t.Errorf("opened at %v", got)
-	}
-}
-
-// The seam of #312: it sees every Bookmark with its history, and decides.
-func TestEligibilityDecidesWhichBookmarksAreOffered(t *testing.T) {
-	var offered eveningset.Offer
-	r := newRig(t, func(c *eveningset.Config) {
-		c.Eligible = func(_ context.Context, o eveningset.Offer) ([]eveningset.Candidate, error) {
-			offered = o
-			return slices.DeleteFunc(slices.Clone(o.Candidates), func(c eveningset.Candidate) bool { return c.Skips > 0 }), nil
-		}
-	})
-	r.goals.set("b")
-	r.save("a", 1)
-	r.save("b", 2)
-	evening := r.tonight(berlin(2, 20)).Evening
-	if err := r.service.Act(ctx, evening, 2, eveningset.Skip, berlin(2, 21)); err != nil {
-		t.Fatal(err)
-	}
-	r.want(berlin(3, 20), "b")
-	if !offered.Launch.Equal(berlin(2, 20)) || !offered.Now.Equal(berlin(3, 20)) || len(offered.Goals) != 1 || len(offered.Candidates) != 2 {
-		t.Errorf("offer = %+v", offered)
-	}
-	if b, a := offered.Candidates[0], offered.Candidates[1]; b.Goal == nil || b.Goal.Title != "b" || b.Skips != 0 || a.Goal != nil || a.Skips != 1 || a.Bookmark.CreatedAt.IsZero() {
-		t.Errorf("candidates = %+v", offered.Candidates)
 	}
 }
 

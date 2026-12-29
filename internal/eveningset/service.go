@@ -36,28 +36,6 @@ type Goals interface {
 	Goals(ctx context.Context) (goals.List, error)
 }
 
-// Candidate is a Bookmark that could be offered tonight.
-type Candidate struct {
-	// Bookmark is as Karakeep lists it: untrusted, and without its copy.
-	Bookmark karakeep.Bookmark
-	// Goal is the active Goal it matches, nil for none, or not known yet.
-	Goal *goals.Goal
-	// Skips is on how many evenings it was Skipped, ever.
-	Skips int
-}
-
-// Offer is what an Eligibility decides on.
-type Offer struct {
-	Now, Evening, Launch time.Time
-	Goals                goals.List
-	// Candidates is the Pile, newest first.
-	Candidates []Candidate
-}
-
-// Eligibility says which candidates can be offered. What it leaves out stays
-// in Karakeep as it is. An error fails the build.
-type Eligibility func(ctx context.Context, offer Offer) ([]Candidate, error)
-
 // Wanted is what a set still has room for.
 type Wanted struct {
 	Evening, Now time.Time
@@ -89,8 +67,6 @@ type Config struct {
 	MatchBudget time.Duration
 	// Opens may be nil. An earlier time than OpensAt opens the set earlier.
 	Opens func(ctx context.Context) (TimeOfDay, error)
-	// Eligible may be nil: every Bookmark in the Pile is then eligible.
-	Eligible Eligibility
 	// Discoveries may be nil: free places then stay free.
 	Discoveries Discoveries
 }
@@ -190,6 +166,15 @@ func (s *Service) build(ctx context.Context, evening, now time.Time) (Set, error
 	}
 	// Done, though Karakeep does not know yet.
 	pile = slices.DeleteFunc(pile, func(b karakeep.Bookmark) bool { return slices.Contains(undone, b.ID) })
+	// Before the launch is stored, so that what is there then is never taken
+	// for saved again.
+	seen := map[string][]string{}
+	for _, b := range pile {
+		seen[b.ID] = markers(b.Note)
+	}
+	if err := s.Store.Saw(ctx, seen, now); err != nil {
+		return Set{}, err
+	}
 	launch, err := s.Store.Launch(ctx, now)
 	if err != nil {
 		return Set{}, err
@@ -198,7 +183,7 @@ func (s *Service) build(ctx context.Context, evening, now time.Time) (Set, error
 	if err != nil {
 		return Set{}, err
 	}
-	skips, err := s.Store.Skips(ctx)
+	pasts, err := s.Store.Pasts(ctx)
 	if err != nil {
 		return Set{}, err
 	}
@@ -206,23 +191,23 @@ func (s *Service) build(ctx context.Context, evening, now time.Time) (Set, error
 	if err != nil {
 		return Set{}, err
 	}
-	offer := Offer{Now: now, Evening: evening, Launch: launch, Goals: list}
+	matching := s.Matcher != nil && len(list.Active()) > 0
+	var candidates []candidate
 	for _, b := range pile {
-		c := Candidate{Bookmark: b, Skips: skips[b.ID]}
-		if i := slices.IndexFunc(list, func(g goals.Goal) bool { return g.Active && g.ID == matches[b.ID] }); i >= 0 {
+		goal, known := matches[b.ID]
+		c := candidate{Bookmark: b, GoalUnknown: matching && !known}
+		if i := slices.IndexFunc(list, func(g goals.Goal) bool { return g.Active && g.ID == goal }); i >= 0 {
 			c.Goal = &list[i]
 		}
-		offer.Candidates = append(offer.Candidates, c)
+		candidates = append(candidates, c)
 	}
-	eligible := offer.Candidates
-	if s.Eligible != nil {
-		if eligible, err = s.Eligible(ctx, offer); err != nil {
-			return Set{}, err
-		}
+	offer, expired := eligible(candidates, pasts, launch, now)
+	if err := s.Store.Expire(ctx, expired, now); err != nil {
+		return Set{}, err
 	}
 
 	set := Set{Evening: evening, BuiltAt: now}
-	if set.Items, err = s.pick(ctx, eligible); err != nil {
+	if set.Items, err = s.pick(ctx, offer); err != nil {
 		return Set{}, err
 	}
 	wanted := Wanted{Evening: evening, Now: now, Free: min(MaxDiscoveries, MaxItems-len(set.Items)), Goals: list, Bookmarks: set.Items}
@@ -266,9 +251,9 @@ func (s *Service) pile(ctx context.Context) ([]karakeep.Bookmark, error) {
 
 // pick takes the first MaxItems candidates there is something to read of,
 // those matching a Goal first. It reads each one's copy for its length.
-func (s *Service) pick(ctx context.Context, eligible []Candidate) ([]Item, error) {
-	ordered := slices.Clone(eligible)
-	slices.SortStableFunc(ordered, func(a, b Candidate) int {
+func (s *Service) pick(ctx context.Context, offer []candidate) ([]Item, error) {
+	ordered := slices.Clone(offer)
+	slices.SortStableFunc(ordered, func(a, b candidate) int {
 		return cmp.Compare(b2i(a.Goal == nil), b2i(b.Goal == nil))
 	})
 	var items []Item
@@ -283,7 +268,7 @@ func (s *Service) pick(ctx context.Context, eligible []Candidate) ([]Item, error
 		if err != nil {
 			return nil, unavailable(err)
 		}
-		item := Item{Kind: Bookmark, Ref: b.ID, URL: webURL(b.URL), Why: why(b.Note), Minutes: Readable(b.UntrustedHTML, b.URL).Minutes}
+		item := Item{Kind: Bookmark, Ref: b.ID, URL: webURL(b.URL), Why: why(b.Note), Minutes: Readable(b.UntrustedHTML, b.URL).Minutes, BroughtBack: c.BroughtBack}
 		if item.URL == "" && item.Minutes == 0 {
 			continue
 		}
@@ -380,8 +365,16 @@ func (s *Service) archiveDone(ctx context.Context, now time.Time) []string {
 		slog.WarnContext(ctx, "evening set: reading what to archive failed", "component", "eveningset", "err", err)
 		return nil
 	}
+	if len(ids) == 0 {
+		return nil
+	}
+	pasts, err := s.Store.Pasts(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "evening set: reading what to archive failed", "component", "eveningset", "err", err)
+		return ids
+	}
 	for i, id := range ids {
-		if err := s.Bookmarks.Archive(ctx, id); err != nil && !errors.Is(err, karakeep.ErrNotFound) {
+		if err := s.archive(ctx, id, pasts[id]); err != nil {
 			slog.WarnContext(ctx, "evening set: archiving failed, will try again", "component", "eveningset", "waiting", len(ids)-i)
 			return ids[i:] // the rest would wait for the same timeout
 		}
@@ -390,6 +383,24 @@ func (s *Service) archiveDone(ctx context.Context, now time.Time) []string {
 		}
 	}
 	return nil
+}
+
+// archive archives a Bookmark, unless it was saved again since it was offered:
+// then it stays in the Pile, to come back. One that is gone needs nothing.
+func (s *Service) archive(ctx context.Context, id string, past Past) error {
+	b, err := s.Bookmarks.Bookmark(ctx, id)
+	if err == nil {
+		for _, m := range markers(b.Note) {
+			if _, seen := past.Seen[m]; !seen {
+				return nil
+			}
+		}
+		err = s.Bookmarks.Archive(ctx, id)
+	}
+	if errors.Is(err, karakeep.ErrNotFound) {
+		return nil
+	}
+	return err
 }
 
 // unavailable is ErrUnavailable in place of a Karakeep error, whose text can

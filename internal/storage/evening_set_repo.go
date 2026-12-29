@@ -12,7 +12,8 @@ import (
 )
 
 // EveningSetRepo keeps the Evening Sets, what was done with them, and which
-// Goal each Bookmark matches (000037).
+// Goal each Bookmark matches (000037), and what decides which can be offered
+// (000038).
 type EveningSetRepo struct{ db *DB }
 
 func NewEveningSetRepo(db *DB) *EveningSetRepo { return &EveningSetRepo{db: db} }
@@ -40,14 +41,14 @@ func (r *EveningSetRepo) Set(ctx context.Context, evening time.Time) (eveningset
 		return eveningset.Set{}, false, err
 	}
 	rows, err := r.db.pool.Query(ctx, `
-		SELECT position, kind, ref, title, url, why, goal_id, goal, minutes, skipped_at, done_at, original_opened_at
+		SELECT position, kind, ref, title, url, why, goal_id, goal, minutes, brought_back, skipped_at, done_at, original_opened_at, COALESCE(takeaway, '')
 		FROM evening_set_items WHERE evening = $1 ORDER BY position`, evening)
 	if err != nil {
 		return eveningset.Set{}, false, err
 	}
 	set.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (eveningset.Item, error) {
 		var i eveningset.Item
-		err := row.Scan(&i.Position, &i.Kind, &i.Ref, &i.Title, &i.URL, &i.Why, &i.GoalID, &i.Goal, &i.Minutes, &i.SkippedAt, &i.DoneAt, &i.OriginalOpenedAt)
+		err := row.Scan(&i.Position, &i.Kind, &i.Ref, &i.Title, &i.URL, &i.Why, &i.GoalID, &i.Goal, &i.Minutes, &i.BroughtBack, &i.SkippedAt, &i.DoneAt, &i.OriginalOpenedAt, &i.Takeaway)
 		return i, err
 	})
 	return set, err == nil, err
@@ -62,9 +63,9 @@ func (r *EveningSetRepo) Save(ctx context.Context, set eveningset.Set) error {
 		}
 		for _, i := range set.Items {
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO evening_set_items (evening, position, kind, ref, title, url, why, goal_id, goal, minutes)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-				set.Evening, i.Position, i.Kind, i.Ref, i.Title, i.URL, i.Why, i.GoalID, i.Goal, i.Minutes); err != nil {
+				INSERT INTO evening_set_items (evening, position, kind, ref, title, url, why, goal_id, goal, minutes, brought_back)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+				set.Evening, i.Position, i.Kind, i.Ref, i.Title, i.URL, i.Why, i.GoalID, i.Goal, i.Minutes, i.BroughtBack); err != nil {
 				return fmt.Errorf("item %d: %w", i.Position, err)
 			}
 		}
@@ -119,9 +120,98 @@ func (r *EveningSetRepo) Archived(ctx context.Context, bookmarkID string, at tim
 	return err
 }
 
-func (r *EveningSetRepo) Skips(ctx context.Context) (map[string]int, error) {
-	return collectMap[int](ctx, r.db, `
-		SELECT ref, COUNT(*) FROM evening_set_items WHERE kind = 'bookmark' AND skipped_at IS NOT NULL GROUP BY ref`)
+func (r *EveningSetRepo) Takeaway(ctx context.Context, evening time.Time, position int, text string, at time.Time) error {
+	tag, err := r.db.pool.Exec(ctx, `
+		UPDATE evening_set_items SET takeaway = $3, takeaway_at = COALESCE(takeaway_at, $4)
+		WHERE evening = $1 AND position = $2 AND kind = 'bookmark' AND goal_id <> 0`, evening, position, text, at)
+	if err == nil && tag.RowsAffected() == 0 {
+		return eveningset.ErrNoItem
+	}
+	return err
+}
+
+func (r *EveningSetRepo) Record(ctx context.Context) (eveningset.Record, error) {
+	var record eveningset.Record
+	err := r.db.pool.QueryRow(ctx, `SELECT launched_at FROM evening_set_launch`).Scan(&record.Launch)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return record, err
+	}
+	for sql, evenings := range map[string]*[]time.Time{
+		`SELECT evening FROM evening_sets WHERE opened_at IS NOT NULL ORDER BY evening`:     &record.Opened,
+		`SELECT evening FROM evening_set_items WHERE takeaway IS NOT NULL ORDER BY evening`: &record.Takeaways,
+	} {
+		rows, err := r.db.pool.Query(ctx, sql)
+		if err != nil {
+			return record, err
+		}
+		if *evenings, err = pgx.CollectRows(rows, pgx.RowTo[time.Time]); err != nil {
+			return record, err
+		}
+	}
+	return record, nil
+}
+
+func (r *EveningSetRepo) Saw(ctx context.Context, markers map[string][]string, at time.Time) error {
+	var ids, all []string
+	for id, seen := range markers {
+		for _, marker := range append([]string{""}, seen...) {
+			ids, all = append(ids, id), append(all, marker)
+		}
+	}
+	_, err := r.db.pool.Exec(ctx, `
+		INSERT INTO bookmark_sightings (bookmark_id, marker, seen_at)
+		SELECT DISTINCT id, marker, $3::timestamptz FROM unnest($1::text[], $2::text[]) AS seen (id, marker)
+		ON CONFLICT DO NOTHING`, ids, all, at)
+	return err
+}
+
+func (r *EveningSetRepo) Expire(ctx context.Context, bookmarkIDs []string, at time.Time) error {
+	_, err := r.db.pool.Exec(ctx, `
+		INSERT INTO bookmark_expiries (bookmark_id, expired_at) SELECT id, $2 FROM unnest($1::text[]) id
+		ON CONFLICT (bookmark_id) DO UPDATE SET expired_at = EXCLUDED.expired_at`, bookmarkIDs, at)
+	return err
+}
+
+func (r *EveningSetRepo) Pasts(ctx context.Context) (map[string]eveningset.Past, error) {
+	pasts := map[string]eveningset.Past{}
+	// read calls add with the Past each row is about.
+	read := func(sql string, scans []any, add func(*eveningset.Past)) error {
+		rows, err := r.db.pool.Query(ctx, sql)
+		if err != nil {
+			return err
+		}
+		var id string
+		_, err = pgx.ForEachRow(rows, append([]any{&id}, scans...), func() error {
+			past := pasts[id]
+			add(&past)
+			pasts[id] = past
+			return nil
+		})
+		return err
+	}
+	var (
+		marker string
+		at     time.Time
+		goal   int64
+	)
+	return pasts, errors.Join(
+		read(`SELECT bookmark_id, marker, seen_at FROM bookmark_sightings`, []any{&marker, &at}, func(p *eveningset.Past) {
+			if p.Seen == nil {
+				p.Seen = map[string]time.Time{}
+			}
+			p.Seen[marker] = at
+		}),
+		read(`SELECT bookmark_id, expired_at FROM bookmark_expiries`, []any{&at}, func(p *eveningset.Past) {
+			expired := at
+			p.ExpiredAt = &expired
+		}),
+		read(`SELECT ref, evening FROM evening_set_items WHERE kind = 'bookmark' AND skipped_at IS NOT NULL ORDER BY evening`, []any{&at}, func(p *eveningset.Past) {
+			p.Skipped = append(p.Skipped, at)
+		}),
+		read(`SELECT ref, goal_id FROM evening_set_items JOIN evening_sets USING (evening) WHERE brought_back AND opened_at IS NOT NULL ORDER BY evening`, []any{&goal}, func(p *eveningset.Past) {
+			p.BroughtBackBy = append(p.BroughtBackBy, goal)
+		}),
+	)
 }
 
 func (r *EveningSetRepo) Matches(ctx context.Context, goalsVersion string) (map[string]int64, error) {

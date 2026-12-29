@@ -178,11 +178,13 @@ test("Settings keep three active Goals and ask which to Park for a fourth", asyn
     await form.getByRole("button", { name: "Add as active" }).click();
   };
   const goal = (title: string) => page.locator("ul.goals > li", { hasText: title });
-  // The seeded one, still there when evening.spec.ts did not run before.
-  if (await goal("Bake sourdough").count()) {
-    await goal("Bake sourdough").getByText("Edit").click();
-    await goal("Bake sourdough").getByRole("button", { name: "Remove Goal" }).click();
-    await expect(page.getByRole("status")).toHaveText("Goal removed.");
+  // Start with none: the seed has one, and evening.spec.ts adds another if it
+  // ran before.
+  const goals = page.locator("ul.goals > li");
+  for (let left = await goals.count(); left > 0; left--) {
+    await goals.first().getByText("Edit").click();
+    await goals.first().getByRole("button", { name: "Remove Goal" }).click();
+    await expect(goals).toHaveCount(left - 1);
   }
   for (const title of ["Learn sailing", "Build a shed", "Read music"]) {
     await add(title);

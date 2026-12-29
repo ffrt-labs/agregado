@@ -48,14 +48,16 @@ const outbox = (() => {
 	}
 
 	// Sends what is waiting, in order. Resolves to whether nothing is left;
-	// being offline is not an error.
-	let sending;
+	// being offline is not an error. Each call has its own turn: one that joined
+	// a turn about to end would miss what was added just before.
+	let last = Promise.resolve();
 	function flush() {
-		if (!sending) sending = alone(send).finally(() => (sending = undefined));
-		return sending;
+		last = last.catch(() => {}).then(() => alone(send));
+		return last;
 	}
-	// The page and the worker can both have reason to send, so they take turns:
-	// the second finds the entries already sent.
+	// The worker sends, and a page only when it has no worker (app.js). Then
+	// both can have reason to, so they take turns: the second finds the entries
+	// already sent.
 	const alone = (work) => (navigator.locks ? navigator.locks.request("outbox", work) : work());
 	async function send() {
 		for (const entry of await all()) {

@@ -128,6 +128,13 @@ test.describe("with the service worker", () => {
 
     // Back online on another page: the worker or that page sends them.
     sent.length = 0; // tries that never left
+    // The answer is late, so the reader leaves the page before it comes. That
+    // must not make the next page send it again.
+    await context.route("**/takeaway", async (route) => {
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.fulfill({ response });
+    });
     await context.setOffline(false);
     await page.goto("/");
     await expect.poll(() => archived(request, "bk_hostile")).toBe(true);
@@ -178,13 +185,4 @@ test("the server knows it too, and after the last item the evening is over", asy
   }).toPass();
   await expect(shown(page)).toHaveText("That’s the evening");
   await fits(page);
-
-  // The Goals tests that follow start with none.
-  await page.goto("/settings?tab=goals");
-  for (const title of ["Bake sourdough", "Keep every page safe"]) {
-    const goal = page.locator("ul.goals > li", { hasText: title });
-    await goal.getByText("Edit").click();
-    await goal.getByRole("button", { name: "Remove Goal" }).click();
-    await expect(goal).toHaveCount(0);
-  }
 });

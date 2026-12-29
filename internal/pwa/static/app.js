@@ -133,8 +133,16 @@ if ("serviceWorker" in navigator) {
 // next item shows at once, online or not; without script the forms post and
 // the server shows the next.
 (() => {
-	const send = () => outbox.flush().catch(() => {});
+	// The worker sends if there is one: a page the reader leaves while an answer
+	// is on its way never marks the entry sent, and the next page repeats it.
+	const send = () => {
+		const worker = navigator.serviceWorker?.controller;
+		if (worker) worker.postMessage({ type: "send" });
+		else outbox.flush().catch(() => {});
+	};
 	window.addEventListener("online", send);
+	// The worker before this one may not have known the message.
+	navigator.serviceWorker?.addEventListener("controllerchange", send);
 	document.addEventListener("visibilitychange", () => {
 		if (document.visibilityState === "visible") send();
 	});
@@ -213,6 +221,6 @@ if ("serviceWorker" in navigator) {
 			if (urls.has(path(item, "done")) || urls.has(path(item, "skip"))) finished.add(item);
 		}
 		show(next());
-		return send();
+		send();
 	}).catch(() => {});
 })();

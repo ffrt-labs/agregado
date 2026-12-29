@@ -13,8 +13,8 @@
 //
 // The Evening Set (#311): /evening holds the whole set, so one visit keeps it.
 // What the reader does with it goes through the outbox (outbox.js), which this
-// worker also sends: when the browser says the network is back, and before it
-// asks for /evening, so that tonight's set knows what last night's was.
+// worker sends: when a page asks, when the browser says the network is back, and
+// before it asks for /evening, so that tonight's set knows what last night's was.
 //
 // Static files are network-first too: app.css and app.js change with each
 // release, and serving them from the cache kept an installed app on the old
@@ -94,9 +94,11 @@ async function fetchAndCache(request) {
 	return response;
 }
 
+// {type: "send"} from any page: the outbox has something, or may now get out.
 // {type: "precache", urls: [...]} from the Edition page: its Article pages.
 self.addEventListener("message", (event) => {
 	const data = event.data || {};
+	if (data.type === "send") event.waitUntil(outbox.flush().catch(() => {}));
 	if (data.type !== "precache" || !Array.isArray(data.urls)) return;
 	event.waitUntil(
 		caches.open(CACHE).then((cache) =>

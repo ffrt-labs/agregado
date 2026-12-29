@@ -37,9 +37,10 @@ flowchart LR
     KEEP --> BACKUP[(Nightly off-box dump)]
 ```
 
-There is deliberately no Agregado-to-Karakeep edge. Bookmarks and Reader
-preference evidence coexist in the personal information system but do not share
-data in v1.
+Decided in [ADR-0019](../adr/0019-saved-links-come-back-in-an-evening-set.md), not
+built yet: Agregado reads Bookmarks from Karakeep for the Evening Set, and n8n saves
+links from the Todoist Inbox instead of Telegram. Bookmarks still never teach the
+preference profile.
 
 ## System boundaries and authorities
 

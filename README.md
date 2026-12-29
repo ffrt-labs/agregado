@@ -199,7 +199,10 @@ posts a new Article to `/api/private/articles/enrich` with the shared secret,
 checks it is stored, enriched by the fake provider (Summary, category, score)
 and in a Story, builds the next day's Digest through
 `/api/private/digests/{date}`, and finds the Story in that Edition in the PWA
-and in the Digest HTML. It is the default pipeline check;
+and in the Digest HTML. `e2e/tests/web-errors.spec.ts` doesn't use the stack:
+it serves the PWA and the Newsletters app itself (`e2e/webapps`) and follows
+errors from the browser to their Evidence records. The pipeline test is the
+default pipeline check;
 `n8n/scripts/verify-ingest.sh` is the live one against production. Every
 test fails on any browser request whose host is not the app's (`e2e/fixtures.ts`), so
 the PWA keeps no CDN or third-party dependency; the service worker is
@@ -868,6 +871,14 @@ or use `evidence.Mark` where the error starts. A function that only logs or
 answers for others calls `evidence.Helper()` first, so the record names its
 caller. A failure that may still recover is a `slog.Warn`.
 
+Errors nobody caught in the PWA, its service worker and the Newsletters app are
+records too. `internal/weberrors` puts a small script in front of the app's own,
+which posts the error's type, the script and the function to the app's
+`/evidence`; never the message or the page's address. To get a place in a
+record, a script must be a file, not inline, and be listed in the app's call to
+`weberrors.New`. Page code catches its own failed requests, since a browser
+reports a lost connection as a `TypeError`.
+
 Each request to Agregado is one `INFO` line (`component` `http`) with its method,
 path, status and duration, without the query string.
 
@@ -901,6 +912,7 @@ agregado/
 │   ├── preferences/       # Stored PREFERENCES.md versions and regeneration
 │   ├── preferenceexport/  # Preference signal export and Open recording
 │   ├── evidence/          # Error records and heartbeats, the Evidence format
+│   ├── weberrors/         # Errors in the browser: the page's script and its endpoint
 │   ├── ingestion/fetch/   # Article fetcher + readable-text extraction
 │   ├── logging/           # slog setup — the single logging seam
 │   ├── provenance/        # The commit and install ID of this process

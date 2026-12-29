@@ -6,7 +6,7 @@
 
 **Effective:** With the production cutover in issue #84
 
-**Amended:** 2026-11-16 — Agregado moves to `agregado.felipefreitas.dev`; `agregado-app.*` becomes a permanent redirect (#235).
+**Amended:** 2026-11-16 — Agregado moves to `agregado.felipefreitas.dev`; `agregado-app.*` becomes a permanent redirect (#235). 2026-12-29 — pages report their errors to `POST /evidence`.
 
 **Changes:** The Agregado and read-path portions of ADR-0001 after cutover
 
@@ -286,6 +286,7 @@ already gives.
 | Vote link from the Digest email (`GET /stories/{id}/vote/{vote}`, `GET /e/{date}/s/{id}/vote/{vote}`) | Tailnet | Unguessable Story ID, as the `/f` link |
 | Settings: Source types, PREFERENCES.md edit and restore, Stories, Headlines, weekend block, Write-ups (`POST`) | Tailnet | Same-origin check |
 | Manifest, service worker, static files | Tailnet | None |
+| Errors in the browser (`POST /evidence`, added 2026-12-29) | Tailnet | Same-origin check, 1 KiB body, one rate limit for the whole app |
 
 **The email's Story vote links are `GET`s that change state**, exactly as
 an Article's `/f/{id}` link is: a mail client can only follow a link, so they
@@ -304,3 +305,20 @@ user typed, included), or, without that header, whose `Origin` is not
 Agregado's own host. The private `/api/private/*`
 routes keep the shared secret (decision 4); the Digest's `/r` and `/f` links
 keep working for every Digest already sent.
+
+## Amendment, 2026-12-29: pages report their errors
+
+**Agregado takes reports of errors nobody caught in its pages and service
+worker at `POST /evidence`** and writes each as an Evidence record on stdout
+([`evidence/v1`](../../evidence/v1/README.md), "Web pages"). Nothing leaves the
+install, so it needs no opt-in. The Newsletters app has the same endpoint
+behind its own, tighter route (ADR-0012).
+
+**A device on the home LAN can send anything to it**, as it can to every route
+here, and a client that isn't a browser can claim any origin. So the body is
+hostile text that only selects from what the app knows: a code from the
+format's table, one of its own scripts, a word in that script. Nothing it says
+is written to the log. Its worst use is false records, and the rate limit keeps
+those to ten at once and then two a minute. The limit is shared, not per
+client, so a flood also hides real browser errors while it lasts. That is
+accepted.

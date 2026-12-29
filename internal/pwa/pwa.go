@@ -18,6 +18,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/preferences"
 	"github.com/felipeafreitas/agregado/internal/sources"
 	"github.com/felipeafreitas/agregado/internal/telemetry"
+	"github.com/felipeafreitas/agregado/internal/weberrors"
 )
 
 // PrefetchHeader marks the service worker's pre-cache requests. An Article
@@ -136,11 +137,18 @@ func (a *App) Register(r chi.Router) {
 	static, _ := fs.Sub(staticFS, "static")
 	r.Get("/manifest.webmanifest", serveFile(static, "manifest.webmanifest", "application/manifest+json", "public, max-age=3600"))
 	// The worker's scope is its path's directory, so it must live at /.
-	r.Get("/sw.js", serveFile(static, "sw.js", "text/javascript; charset=utf-8", "no-cache"))
+	worker, page := readFile(static, "sw.js"), readFile(static, "app.js")
+	r.Get("/sw.js", serve(weberrors.Worker(worker), "text/javascript; charset=utf-8", "no-cache"))
 	r.Get("/static/app.css", serveFile(static, "app.css", "text/css; charset=utf-8", "no-cache"))
-	r.Get("/static/app.js", serveFile(static, "app.js", "text/javascript; charset=utf-8", "no-cache"))
+	r.Get("/static/app.js", serve(page, "text/javascript; charset=utf-8", "no-cache"))
 	r.Get("/static/icon-192.png", serveFile(static, "icon-192.png", "image/png", "public, max-age=86400"))
 	r.Get("/static/icon-512.png", serveFile(static, "icon-512.png", "image/png", "public, max-age=86400"))
+
+	// What app.js and sw.js throw. It checks the origin itself.
+	r.Method(http.MethodPost, weberrors.Path, weberrors.New("pwa",
+		weberrors.Script{Path: "/static/app.js", File: "internal/pwa/static/app.js", Source: page},
+		weberrors.Script{Path: "/sw.js", File: "internal/pwa/static/sw.js", Source: worker},
+	))
 
 	r.Group(func(r chi.Router) {
 		r.Use(sameOrigin)
@@ -171,11 +179,19 @@ func (a *App) Register(r chi.Router) {
 	})
 }
 
-func serveFile(fsys fs.FS, name, contentType, cacheControl string) http.HandlerFunc {
+func readFile(fsys fs.FS, name string) []byte {
 	body, err := fs.ReadFile(fsys, name)
 	if err != nil {
 		panic("pwa: missing embedded " + name)
 	}
+	return body
+}
+
+func serveFile(fsys fs.FS, name, contentType, cacheControl string) http.HandlerFunc {
+	return serve(readFile(fsys, name), contentType, cacheControl)
+}
+
+func serve(body []byte, contentType, cacheControl string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", contentType)
 		w.Header().Set("Cache-Control", cacheControl)

@@ -12,6 +12,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/evidence/evidencetest"
 	"github.com/felipeafreitas/agregado/internal/miniflux"
+	"github.com/felipeafreitas/agregado/internal/weberrors"
 )
 
 // refused stands for a service's answer to a bad key, text and all.
@@ -91,5 +92,34 @@ func TestAPanicIsOneRecordAndA500(t *testing.T) {
 	}
 	if r := log.OneError(); r.Code != "app.panic" || r.App != "agregado" {
 		t.Errorf("record = %+v", r)
+	}
+}
+
+func TestAScriptsErrorIsARecordOfItsSourceFile(t *testing.T) {
+	log := evidencetest.Capture(t)
+	app := newTestApp(&fakeStore{}, &fakeMiniflux{})
+	r := httptest.NewRequest(http.MethodPost, "/evidence", strings.NewReader(`{"type":"TypeError","file":"/static/add.js","func":"suggest"}`))
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	rec := httptest.NewRecorder()
+	app.ServeHTTP(rec, r)
+	if rec.Code != http.StatusNoContent {
+		t.Errorf("status = %d", rec.Code)
+	}
+	if got := log.OneError(); got.Code != "web.type_error" || got.File != "internal/bridgeadmin/static/add.js" || got.Func != "suggest" {
+		t.Errorf("record = %+v", got)
+	}
+}
+
+func TestPagesLoadTheReporterAndTheirScripts(t *testing.T) {
+	app := newTestApp(&fakeStore{}, &fakeMiniflux{})
+	for page, script := range map[string]string{"/": "/static/list.js", "/sources/new": "/static/add.js"} {
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, page, nil))
+		mustContain(t, rec.Body.String(), string(weberrors.Tag()), `<script src="`+script+`"></script>`)
+		rec = httptest.NewRecorder()
+		app.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, script, nil))
+		if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") {
+			t.Errorf("%s = %d %q", script, rec.Code, rec.Header().Get("Content-Type"))
+		}
 	}
 }

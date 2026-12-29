@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/felipeafreitas/agregado/internal/domain"
+	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -24,7 +25,7 @@ func (f *fakeArticleRepo) GetById(ctx context.Context, id string) (*domain.Artic
 	}
 	a, ok := f.articles[id]
 	if !ok {
-		return nil, errors.New("no rows")
+		return nil, preferenceexport.ErrNotFound
 	}
 	return a, nil
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -13,6 +14,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/articleindex"
 	"github.com/felipeafreitas/agregado/internal/config"
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/ingestion/fetch"
 	"github.com/felipeafreitas/agregado/internal/langfuse"
 	"github.com/felipeafreitas/agregado/internal/logging"
@@ -32,13 +34,16 @@ import (
 
 // fatal logs a startup failure at ERROR (structured, so it's visible in the
 // same JSON stream as everything else) and exits non-zero, preserving the
-// original log.Fatal fail-fast behavior.
+// original log.Fatal fail-fast behavior. What stops a start is a setting or a
+// service, so the cause is a dependency.
 func fatal(msg string, err error) {
-	slog.Error(msg, "component", "main", "err", err)
+	evidence.Helper()
+	evidence.Error(context.Background(), evidence.Failure{Code: evidence.StartFailed, Cause: evidence.Dependency, Msg: msg, Err: err}, "component", "main")
 	os.Exit(1)
 }
 
 func main() {
+	defer evidence.ExitOnPanic(context.Background())
 	godotenv.Load()
 	cfg, err := config.Load()
 	if err != nil {
@@ -213,21 +218,16 @@ func main() {
 	}
 	server.SetDevSafe(cfg.DevSafe && router.Offline())
 
-	go func() {
-		if err := server.Start(ctx, cfg.Http.Port); err != nil {
-			slog.Error("http server stopped with an error", "component", "main", "err", err)
-		}
-	}()
-
-	<-ctx.Done()
+	if err := server.Start(ctx, cfg.Http.Port); errors.Is(err, api.ErrNotServing) {
+		fatal("http server failed", err)
+	} else if err != nil {
+		slog.Warn("http server shutdown failed", "component", "main", "err", err)
+	}
 
 	// Shutdown
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer shutdownCancel()
 
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		slog.Warn("http server shutdown failed", "component", "main", "err", err)
-	}
 	// After the server, so spans of requests that just finished are flushed too.
 	if err := tracing.Shutdown(shutdownCtx); err != nil {
 		slog.Warn("langfuse: flushing spans at shutdown failed", "component", "langfuse", "err", err)

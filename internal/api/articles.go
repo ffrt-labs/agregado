@@ -2,15 +2,19 @@ package api
 
 import (
 	"context"
-	"log/slog"
+	"errors"
 	"net/http"
 
-	"github.com/felipeafreitas/agregado/internal/domain"
 	"github.com/go-chi/chi/v5"
+
+	"github.com/felipeafreitas/agregado/internal/domain"
+	"github.com/felipeafreitas/agregado/internal/evidence"
+	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 )
 
 // ArticleOpener is what Open, the fallback for pre-Article-Index links, needs:
-// find the Article, then mark it read.
+// find the Article, then mark it read. GetById returns
+// preferenceexport.ErrNotFound for an id that is no Article's.
 type ArticleOpener interface {
 	GetById(ctx context.Context, id string) (*domain.Article, error)
 	MarkRead(ctx context.Context, id string) error
@@ -49,6 +53,10 @@ func (a *ArticleHandler) Open(w http.ResponseWriter, r *http.Request) {
 
 	article, err := a.articles.GetById(r.Context(), id)
 	if err != nil {
+		if !errors.Is(err, preferenceexport.ErrNotFound) {
+			evidence.Error(r.Context(), evidence.Failure{Code: evidence.ArticleOpenFailed, Msg: "articles: load failed, answered as not found", Err: err},
+				"component", "api", "article_id", id)
+		}
 		http.Error(w, "Not Found", http.StatusNotFound)
 		return
 	}
@@ -60,7 +68,8 @@ func (a *ArticleHandler) Open(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := a.articles.MarkRead(r.Context(), id); err != nil {
-		slog.Error("articles: mark read failed", "component", "api", "article_id", id, "err", err)
+		evidence.Error(r.Context(), evidence.Failure{Code: evidence.ArticleOpenFailed, Msg: "articles: mark read failed", Err: err},
+			"component", "api", "article_id", id)
 	}
 
 	http.Redirect(w, r, target, http.StatusFound)

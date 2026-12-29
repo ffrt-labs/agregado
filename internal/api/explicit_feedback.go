@@ -1,8 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"embed"
+	"errors"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -10,12 +12,15 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/felipeafreitas/agregado/internal/evidence"
+	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 	"github.com/felipeafreitas/agregado/internal/telemetry"
 )
 
 // ExplicitVoteRecorder keeps the single current strong preference signal for
 // an Article. It is separate from an Open, which is weak evidence. SetCurrent
-// returns when the Article was first voted on, which a changed vote keeps.
+// returns when the Article was first voted on, which a changed vote keeps, or
+// preferenceexport.ErrNotFound for an id that is no Article's.
 type ExplicitVoteRecorder interface {
 	SetCurrent(ctx context.Context, articleID, vote string) (firstVotedAt time.Time, err error)
 }
@@ -54,8 +59,14 @@ func (h *ExplicitFeedbackHandler) Handle(w http.ResponseWriter, r *http.Request)
 
 	articleID := chi.URLParam(r, "id")
 	firstVotedAt, err := h.votes.SetCurrent(r.Context(), articleID, vote)
+	if errors.Is(err, preferenceexport.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		evidence.Error(r.Context(), evidence.Failure{Code: evidence.FeedbackVoteFailed, Msg: "feedback: storing the vote failed", Err: err},
+			"component", "api", "article_id", articleID)
+		writeError(w, http.StatusInternalServerError, "the vote could not be stored")
 		return
 	}
 
@@ -72,9 +83,15 @@ func (h *ExplicitFeedbackHandler) Handle(w http.ResponseWriter, r *http.Request)
 	}
 	direction := map[string]string{"up": "more", "down": "less"}[vote]
 
+	// Rendered before it is sent, so an error here is the template's and not a
+	// reader who has gone.
+	var page bytes.Buffer
+	if err := voteConfirmation.Execute(&page, struct{ Direction, Title string }{direction, title}); err != nil {
+		evidence.Error(r.Context(), evidence.Failure{Code: evidence.PageRenderFailed, Cause: evidence.Own, Msg: "feedback: confirmation page", Err: err}, "component", "api")
+		http.Error(w, "render failed", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	if err := voteConfirmation.Execute(w, struct{ Direction, Title string }{direction, title}); err != nil {
-		slog.Error("feedback: confirmation page", "component", "api", "err", err)
-	}
+	w.Write(page.Bytes())
 }

@@ -107,10 +107,7 @@ func (r *ArticleIndexRepo) Open(ctx context.Context, id string) (string, time.Ti
 		WHERE id = $1 AND kind IN `+articleKinds+`
 		RETURNING COALESCE(links_to, canonical_url), opened_at`, id).Scan(&canonicalURL, &openedAt)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return "", time.Time{}, preferenceexport.ErrNotFound
-		}
-		return "", time.Time{}, err
+		return "", time.Time{}, orNotFound(err)
 	}
 	return canonicalURL, openedAt, nil
 }

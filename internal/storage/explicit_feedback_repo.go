@@ -15,6 +15,7 @@ func NewExplicitFeedbackRepo(db *DB) *ExplicitFeedbackRepo { return &ExplicitFee
 
 // SetCurrent stores vote and returns the record's created_at. The update
 // always runs (a no-op for a repeated direction) so RETURNING yields a row.
+// An id that is no Article's is preferenceexport.ErrNotFound.
 func (r *ExplicitFeedbackRepo) SetCurrent(ctx context.Context, articleID, vote string) (time.Time, error) {
 	var createdAt time.Time
 	err := r.db.pool.QueryRow(ctx, `
@@ -27,7 +28,7 @@ func (r *ExplicitFeedbackRepo) SetCurrent(ctx context.Context, articleID, vote s
 		        ELSE article_index_feedback.updated_at
 		    END
 		RETURNING created_at`, articleID, vote).Scan(&createdAt)
-	return createdAt, err
+	return createdAt, orNotFound(err)
 }
 
 // Title is the voted Article's title, for the vote confirmation page.

@@ -3,13 +3,15 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/felipeafreitas/agregado/internal/articleindex"
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/evidence"
+	"github.com/felipeafreitas/agregado/internal/logging"
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 	"github.com/felipeafreitas/agregado/internal/preferences"
 	"github.com/felipeafreitas/agregado/internal/storage"
@@ -19,7 +21,7 @@ import (
 )
 
 type Server struct {
-	db         *storage.DB
+	db         interface{ Ping(context.Context) error }
 	httpServer *http.Server
 	devSafe    bool
 }
@@ -33,8 +35,8 @@ func NewServer(db *storage.DB, articleIndexHandler *articleindex.Handler, digest
 	r := chi.NewRouter()
 	r.Use(
 		middleware.RequestID,
-		middleware.Logger,
-		middleware.Recoverer,
+		logging.Access,
+		evidence.Recover,
 	)
 
 	httpServer := http.Server{
@@ -108,25 +110,29 @@ func (s *Server) dbHealthHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeError(w, http.StatusServiceUnavailable, err.Error())
+	evidence.Error(ctx, evidence.Failure{Code: evidence.DatabaseUnavailable, Cause: evidence.Dependency, Msg: "health: the database does not answer", Err: err}, "component", "api")
+	writeError(w, http.StatusServiceUnavailable, "the database does not answer")
 }
 
+// ErrNotServing wraps what stopped the server before ctx ended, such as a
+// port that is taken.
+var ErrNotServing = errors.New("http server stopped")
+
+// Start serves on port until ctx ends, then gives open requests five seconds
+// to finish. It returns early, with ErrNotServing, when it can't listen: a
+// process that waits on with nothing listening looks alive and isn't.
 func (s *Server) Start(ctx context.Context, port string) error {
 	s.httpServer.Addr = fmt.Sprintf(":%s", port)
 
-	go func() {
-		if err := s.httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			slog.Error("http server stopped", "component", "api", "err", err)
-		}
-	}()
+	stopped := make(chan error, 1)
+	go func() { stopped <- s.httpServer.ListenAndServe() }()
 
-	<-ctx.Done()
-
+	select {
+	case err := <-stopped:
+		return fmt.Errorf("%w: %w", ErrNotServing, err)
+	case <-ctx.Done():
+	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return s.Shutdown(shutdownCtx)
-}
-
-func (s *Server) Shutdown(ctx context.Context) error {
-	return s.httpServer.Shutdown(ctx)
+	return s.httpServer.Shutdown(shutdownCtx)
 }

@@ -221,7 +221,8 @@ which is this project's glossary, not a taste profile.
 _Avoid_: Preferences (too vague — always the file), Profile (ambiguous outside context), Weights (the old `topic_weights` shape this replaces)
 
 **Digest**:
-The curated daily email — AI-selected Articles, read every day. The only push surface.
+The curated daily email — AI-selected Articles, read every day. The only push surface
+besides the Evening Set's one notification (ADR-0019).
 Agregado builds each Digest as an immutable artifact; n8n schedules it and sends it.
 Agregado itself neither schedules nor sends email.
 A Digest has two sections, and an item appears in only one of them:
@@ -256,13 +257,38 @@ _Avoid_: Library, Vault, Read-later app
 
 **The Pile**:
 The Bookmarks you have not yet Archived — what you see by default in the Bookmarker.
-It drains as you read. Nothing counts it, nudges you about it, or resurfaces it.
+It drains as you read or as Bookmarks Expire. Nothing counts it. Agregado never shows it
+whole: Bookmarks come back only through the Evening Set (ADR-0019).
 _Avoid_: Queue, Inbox, Backlog, Unread
 
 **Archive** (verb):
-Marking a Bookmark as read, removing it from the Pile. The only lifecycle a Bookmark has.
+Marking a Bookmark as read, removing it from the Pile. Distinct from Expire, which removes
+an unread one.
 The Bookmark itself is retained forever; Archiving is not deletion.
 _Avoid_: Done, Complete, Dismiss, Delete
+
+**Goal**:
+Something you are learning or building now, written by you with one line on why. There are
+three active at most; the rest can be **Parked**, kept for later without affecting anything.
+An active Goal says which Bookmarks come back first. Distinct from PREFERENCES.md, which
+describes taste.
+_Avoid_: Interest, Topic, Priority, Focus
+
+**Evening Set**:
+Up to five Bookmarks from the Pile offered for one evening, one at a time, those matching a
+Goal first. It ends, and is shorter when little is waiting.
+_Avoid_: Queue, Feed, Reading list, Session
+
+**Expire**:
+A Bookmark leaving the Pile unread: undecided for 30 days without matching a Goal, or skipped
+three times. It is kept and can still be found, and a new Goal that matches it can bring it
+back once.
+_Avoid_: Delete, Archive (that means read), Prune
+
+**Takeaway**:
+The one line you write after finishing a Bookmark that matches a Goal, saying what you will
+use from it. Always your words, never Enrichment.
+_Avoid_: Note, Summary, Highlight
 
 **Save-signal**:
 The event a Save produces for the Reader: that a URL was saved, and when. Carries no

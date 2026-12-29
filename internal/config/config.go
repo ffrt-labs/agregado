@@ -56,8 +56,8 @@ type Digest struct {
 // Agregado boots and works as before and there is no Evening Set.
 // cmd/migrate-ownership needs both and checks them itself.
 type Karakeep struct {
-	Address string        `env:"KARAKEEP_ADDRESS" envDefault:""`
-	APIKey  string        `env:"KARAKEEP_API_KEY" envDefault:""`
+	Address string `env:"KARAKEEP_ADDRESS" envDefault:""`
+	APIKey  string `env:"KARAKEEP_API_KEY" envDefault:""`
 	// Timeout bounds one call; an Evening Set page waits for it.
 	Timeout time.Duration `env:"KARAKEEP_TIMEOUT" envDefault:"10s"`
 }

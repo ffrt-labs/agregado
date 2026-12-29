@@ -1,0 +1,163 @@
+{
+  "name": "Saved links (Todoist to Karakeep, hourly)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "47 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "saved-links-schedule",
+      "name": "Saved links schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const __mods = {};\nconst __req = (p) => (p.startsWith('./') ? __mods[p.slice(2)] : require(p));\n__mods.savedlinks = (function (require) { const module = { exports: {} }; const exports = module.exports;\n// The saved-links workflow (agregado#308, ADR-0019): links in the Todoist\n// Inbox become Bookmarks in Karakeep, then the task is completed. The caller\n// passes `http`, so everything here runs in a unit test without a network.\n//\n// The rules are the read-later route of felipeafreitas/backlog's TRIAGE.md.\n// Anything they do not clearly cover stays in the Inbox, untouched.\n\nconst TODOIST = \"https://api.todoist.com/api/v1\";\nconst SAVED = \"Saved to read later: Karakeep bookmark\";\nconst REMIND_AFTER_MS = 24 * 60 * 60 * 1000;\n\nconst MARKDOWN_LINK = /\\[([^\\]]*)\\]\\((https?:\\/\\/[^\\s)]+)\\)/;\nconst LINK = /\\[([^\\]]*)\\]\\((https?:\\/\\/[^\\s)]+)\\)|https?:\\/\\/[^\\s<>]+/g;\nconst MAPS = /^https?:\\/\\/(maps\\.app\\.goo\\.gl|goo\\.gl\\/maps|(www\\.)?google\\.[a-z.]+\\/maps|maps\\.google\\.|maps\\.apple\\.com|(www\\.)?openstreetmap\\.org)/i;\n\nfunction findLinks(text) {\n\treturn [...String(text || \"\").matchAll(LINK)].map((m) => {\n\t\tconst md = MARKDOWN_LINK.exec(m[0]);\n\t\tif (md) return { raw: m[0], url: md[2], title: md[1].trim() };\n\t\t// A bare URL at the end of a sentence does not own its punctuation.\n\t\tconst url = m[0].replace(/[.,;:!?'\")\\]]+$/, \"\");\n\t\treturn { raw: url, url, title: \"\" };\n\t});\n}\n\nconst hasWords = (text) => /[\\p{L}\\p{N}]/u.test(text);\nconst tidy = (text) => String(text || \"\").replace(/[ \\t]+/g, \" \").trim();\n\n// pickLink says which link a task saves, or null when the task is not one to\n// save. `words` is what the task says besides the link: why it was saved.\nfunction pickLink(task) {\n\tif (task.parent_id || (task.due && task.due.is_recurring)) return null;\n\tconst labels = (task.labels || []).map((l) => String(l).toLowerCase());\n\tconst content = String(task.content || \"\");\n\tconst inContent = findLinks(content);\n\tconst without = (text, link) => tidy(text.replace(link.raw, \" \"));\n\n\tif (labels.includes(\"read\")) {\n\t\tif (inContent.length > 1) return null; // which one is for a person to say\n\t\tif (inContent.length === 1) return { ...inContent[0], words: without(content, inContent[0]), from: \"content\" };\n\t\tconst [link] = findLinks(task.description);\n\t\treturn link ? { ...link, words: tidy(content), from: \"description\" } : null;\n\t}\n\tif (labels.length > 0 || inContent.length !== 1) return null;\n\tconst words = without(content, inContent[0]);\n\tif (hasWords(words) || MAPS.test(inContent[0].url)) return null;\n\treturn { ...inContent[0], words: \"\", from: \"content\" };\n}\n\nconst SECRET_WORD = \"pass(?:word|code|phrase)|passwort|senha|token|api[ _-]?key|client[ _-]?(?:id|secret)|secret|voucher|gutschein(?:code)?|gift ?(?:card|code)|pin|tan|iban|recovery code|código\";\nconst LABELLED = new RegExp(`(?<![\\\\p{L}\\\\p{N}])(?:${SECRET_WORD})\\\\s*[:=]\\\\s*\\\\S{3,}`, \"iu\");\n// A page title may well say \"Token: what it is\", so there the value needs a digit.\nconst LABELLED_IN_TITLE = new RegExp(`(?<![\\\\p{L}\\\\p{N}])(?:${SECRET_WORD})\\\\s*[:=]\\\\s*(?=\\\\S*\\\\d)\\\\S{4,}`, \"iu\");\nconst IBAN = /\\b[A-Z]{2}\\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,4})?\\b/;\nconst CARD = /\\b\\d(?:[ -]?\\d){12,18}\\b/;\nconst RANDOM = /(?=[\\w+/=-]*\\d)(?=[\\w+/=-]*[A-Za-z])[\\w+/=-]{20,}/;\n\n// looksSecret errs towards leaving a task alone: nothing it flags is copied.\nfunction looksSecret(texts) {\n\treturn texts.some((text) => {\n\t\tconst links = findLinks(text);\n\t\tif (links.some((l) => /^https?:\\/\\/[^/?#]*@/.test(l.url))) return true; // user:password@host\n\t\tif (links.some((l) => LABELLED_IN_TITLE.test(l.title))) return true;\n\t\tconst rest = links.reduce((t, l) => t.replace(l.raw, \" \"), String(text || \"\"));\n\t\treturn [LABELLED, IBAN, CARD, RANDOM].some((re) => re.test(rest));\n\t});\n}\n\nconst marker = (task) => `todoist:${task.id}`;\nconst hasMarker = (note, task) => String(note || \"\").split(/\\s+/).includes(marker(task));\n\n// buildNote keeps everything the task said besides the link, verbatim, then\n// the marker that makes a second run recognise its own work.\nfunction buildNote(task, link, subtasks, comments) {\n\tconst description = link.from === \"description\"\n\t\t? tidy(String(task.description).replace(link.raw, \" \"))\n\t\t: String(task.description || \"\").trim();\n\tconst list = [...subtasks.map((s) => `- ${s.content}`), ...comments.map((c) => `- Comment: ${c}`)].join(\"\\n\");\n\tconst markers = [marker(task)];\n\tif (subtasks.length) markers.push(`todoist-subtasks:${subtasks.map((s) => s.id).join(\",\")}`);\n\treturn [hasWords(link.words) ? link.words : \"\", description, list, markers.join(\"\\n\")].filter(Boolean).join(\"\\n\\n\");\n}\n\nfunction config(env) {\n\tconst get = (name) => {\n\t\tif (!env[name]) throw new Error(`${name} is not set`);\n\t\treturn String(env[name]);\n\t};\n\treturn {\n\t\ttodoistToken: get(\"TODOIST_API_TOKEN\"),\n\t\tinbox: get(\"TODOIST_INBOX_PROJECT_ID\"),\n\t\tkarakeep: `${get(\"KARAKEEP_ADDRESS\").replace(/\\/+$/, \"\")}/api/v1`,\n\t\tkarakeepKey: get(\"KARAKEEP_API_KEY\"),\n\t};\n}\n\n// describeError never repeats a response body: it can echo the task's text.\nfunction describeError(err) {\n\tconst status = err && (err.httpCode || err.statusCode || err.status || (err.response && (err.response.status || err.response.statusCode)));\n\treturn status ? `HTTP ${status}` : (err && err.code) || (err && err.expected && err.message) || \"no usable answer\";\n}\n\nconst expected = (message) => Object.assign(new Error(message), { expected: true });\n\n// saveLinks does one run. It returns what it saved and what failed, by task\n// id, and never the text of a task. One failing task does not stop the rest.\nasync function saveLinks({ http, env }) {\n\tconst cfg = config(env);\n\tconst todoist = (method, path, extra) => http({ method, url: TODOIST + path, headers: { Authorization: `Bearer ${cfg.todoistToken}` }, ...extra });\n\tconst karakeep = (method, path, extra) => http({ method, url: cfg.karakeep + path, headers: { Authorization: `Bearer ${cfg.karakeepKey}` }, ...extra });\n\tconst all = async (path, qs) => {\n\t\tconst out = [];\n\t\tlet cursor;\n\t\tdo {\n\t\t\tconst page = await todoist(\"GET\", path, { qs: { ...qs, limit: 200, ...(cursor ? { cursor } : {}) } });\n\t\t\tif (!page || !Array.isArray(page.results)) throw expected(\"Todoist answered without a result list\");\n\t\t\tout.push(...page.results);\n\t\t\tcursor = page.next_cursor;\n\t\t} while (cursor);\n\t\treturn out;\n\t};\n\n\tconst report = { saved: [], secrets: 0, failures: [] };\n\tlet tasks;\n\ttry {\n\t\ttasks = await all(\"/tasks\", { project_id: cfg.inbox });\n\t} catch (err) {\n\t\treport.failures.push({ key: \"inbox\", step: \"read the Todoist Inbox\", error: describeError(err) });\n\t\treturn report;\n\t}\n\tconst below = (id) => tasks.filter((t) => t.parent_id === id).flatMap((t) => [t, ...below(t.id)]);\n\n\tfor (const task of tasks) {\n\t\tconst link = pickLink(task);\n\t\tif (!link) continue;\n\t\tlet step = \"read the comments\";\n\t\ttry {\n\t\t\tconst subtasks = below(task.id);\n\t\t\tconst comments = (await all(\"/comments\", { task_id: task.id })).map((c) => String(c.content || \"\"));\n\t\t\tconst own = comments.filter((c) => !c.startsWith(SAVED));\n\t\t\tif (looksSecret([task.content, task.description, ...subtasks.flatMap((s) => [s.content, s.description]), ...own])) {\n\t\t\t\treport.secrets++;\n\t\t\t\tcontinue;\n\t\t\t}\n\n\t\t\tstep = \"save to Karakeep\";\n\t\t\tconst note = buildNote(task, link, subtasks, own.filter(Boolean));\n\t\t\tconst known = await karakeep(\"GET\", \"/bookmarks/check-url\", { qs: { url: link.url } });\n\t\t\tlet bookmark = known && known.bookmarkId\n\t\t\t\t? await karakeep(\"GET\", `/bookmarks/${known.bookmarkId}`)\n\t\t\t\t: await karakeep(\"POST\", \"/bookmarks\", { body: { type: \"link\", url: link.url, note, source: \"api\", ...(link.title ? { title: link.title } : {}) } });\n\t\t\tif (!bookmark || !bookmark.id) throw expected(\"Karakeep answered without a bookmark\");\n\t\t\t// Already bookmarked, now or in a race with the check: keep its note.\n\t\t\tif (!hasMarker(bookmark.note, task)) {\n\t\t\t\tawait karakeep(\"PATCH\", `/bookmarks/${bookmark.id}`, { body: { note: [bookmark.note, note].filter(Boolean).join(\"\\n\\n\") } });\n\t\t\t\tbookmark = await karakeep(\"GET\", `/bookmarks/${bookmark.id}`);\n\t\t\t\tif (!hasMarker(bookmark && bookmark.note, task)) throw expected(\"Karakeep did not keep the note\");\n\t\t\t}\n\n\t\t\t// Only now is the save confirmed, so only now does the task change.\n\t\t\tstep = \"complete the task (the link is saved)\";\n\t\t\tif (!comments.some((c) => c.startsWith(SAVED) && c.includes(bookmark.id))) {\n\t\t\t\tawait todoist(\"POST\", \"/comments\", { body: { task_id: task.id, content: `${SAVED} ${bookmark.id}` } });\n\t\t\t}\n\t\t\tawait todoist(\"POST\", `/tasks/${task.id}/close`);\n\t\t\treport.saved.push({ task: task.id, bookmark: bookmark.id });\n\t\t} catch (err) {\n\t\t\treport.failures.push({ key: String(task.id), step, error: describeError(err) });\n\t\t}\n\t}\n\treturn report;\n}\n\n// failuresToReport keeps an hourly job from alerting every hour: a failure is\n// reported when it is new, and again each day it lasts. `seen` maps a\n// failure's key to when it was last reported, and is updated in place.\nfunction failuresToReport(failures, seen, now) {\n\tconst current = new Set(failures.map((f) => f.key));\n\tfor (const key of Object.keys(seen)) if (!current.has(key)) delete seen[key];\n\tconst due = failures.filter((f) => !seen[f.key] || now - seen[f.key] >= REMIND_AFTER_MS);\n\tfor (const f of due) seen[f.key] = now;\n\treturn due;\n}\n\nfunction failureMessage(failures) {\n\tconst lines = failures.slice(0, 5).map((f) => {\n\t\tconst where = f.key === \"inbox\" ? \"\" : ` https://app.todoist.com/app/task/${f.key}`;\n\t\treturn `- could not ${f.step}: ${f.error}${where}`;\n\t});\n\tif (failures.length > 5) lines.push(`- and ${failures.length - 5} more`);\n\treturn `Saving links from Todoist failed. The tasks are still open and are retried every hour.\\n${lines.join(\"\\n\")}`;\n}\n\nmodule.exports = { findLinks, pickLink, looksSecret, buildNote, saveLinks, failuresToReport, failureMessage, SAVED };\n\nreturn module.exports; })(__req);\n\n\nconst http = (options) => this.helpers.httpRequest({ json: true, timeout: 30000, ...options });\nconst report = await __mods.savedlinks.saveLinks({ http, env: $env });\nconst state = $getWorkflowStaticData(\"global\");\nstate.reported = state.reported || {};\nconst due = __mods.savedlinks.failuresToReport(report.failures, state.reported, Date.now());\nreturn [{ json: { ...report, failed: report.failures.length > 0, message: due.length ? __mods.savedlinks.failureMessage(due) : \"\" } }];\n"
+      },
+      "id": "save-links",
+      "name": "Save links",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "onError": "stopWorkflow"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-message",
+              "leftValue": "={{ $json.message }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "anything-to-report",
+      "name": "Anything to report?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BRIDGE_ALERT_URL }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "text/plain",
+        "body": "={{ $json.message }}\nCheck n8n execution {{ $execution.id }}.",
+        "options": {}
+      },
+      "id": "notify-failure",
+      "name": "Notify failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "saving links from Todoist failed"
+      },
+      "id": "fail",
+      "name": "Fail execution",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        880,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Saved links schedule": {
+      "main": [
+        [
+          {
+            "node": "Save links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save links": {
+      "main": [
+        [
+          {
+            "node": "Anything to report?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything to report?": {
+      "main": [
+        [
+          {
+            "node": "Notify failure",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Notify failure": {
+      "main": [
+        [
+          {
+            "node": "Fail execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

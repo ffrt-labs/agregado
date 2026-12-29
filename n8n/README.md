@@ -1,13 +1,15 @@
 # Bridge and Agregado n8n workflows
 
-Four workflows live here, all in this repo per
+Five workflows live here, all in this repo per
 `docs/architecture/ecosystem.md`'s "n8n workflow source model": the Bridge
 (ADR-0007), which receives Resend's `email.received` webhook and writes the
 Worker's D1/R2 stores; Article enrichment (#144), which reacts to Miniflux's
 `new_entries` webhook and calls Agregado's enrichment API; and Daily digest
 (#145), which on a schedule fetches Agregado's persisted Digest artifact and
 sends it as email; and Preferences sync (#191, ADR-0015), which every night
-has Agregado regenerate PREFERENCES.md from the reader's votes and Opens. Bridge spec:
+has Agregado regenerate PREFERENCES.md from the reader's votes and Opens; and
+Saved links (#308, ADR-0019), which every hour saves the links in the Todoist
+Inbox to Karakeep. Bridge spec:
 [`docs/newsletter-ingestion-resend-n8n-plan.md`](../docs/newsletter-ingestion-resend-n8n-plan.md).
 
 - `src/` — all three workflows' logic as plain CommonJS modules (Svix/Miniflux
@@ -157,6 +159,30 @@ it neither reads nor writes Google, and Agregado still schedules nothing.
 - A hand edit in the PWA takes effect at once; it needs no run of this
   workflow.
 
+## Saved links: flow (#308, ADR-0019)
+
+```
+Schedule (47 * * * *) → Save links → Anything to report? → [ends here when not]
+  → Notify failure (BRIDGE_ALERT_URL) → Fail execution
+```
+
+`Save links` runs `src/savedlinks.js`: it reads the Inbox and, for each task
+that is a link to read, saves a Bookmark, then comments on the task and
+completes it. It calls neither Agregado nor a model.
+
+- **What is saved:** a task with no label that is only a link, or any task with
+  the `read` label and one link. The task's other words, description, subtasks
+  and comments go into the Bookmark's note: they are why it was saved.
+- **What is left alone:** a link with other words and no `read` label, a task
+  with another label, maps, recurring tasks, several links, and anything that
+  looks like it holds a password or code.
+- **A task changes only after the save is confirmed.** The note ends with
+  `todoist:<task id>`, so a run that stopped halfway is finished by the next one
+  with no duplicate. A URL that is already bookmarked keeps its note and gets
+  the new text added.
+- **Failures** leave the task open for the next hour. Each is alerted once, then
+  daily while it lasts, by task link and status only: never the task's text.
+
 ## Configuration (n8n)
 
 Environment on the n8n container, newsletter ingest:
@@ -239,7 +265,17 @@ the workflows above. Since #252 it has no Google credential and no
 No Cloudflare credential: this workflow does not use the D1 alert claim, because
 it runs once a day.
 
-The workflow sets its own timezone, `Europe/Berlin`, in its settings, so the
+Environment on the n8n container, saved links (#308) — shares
+`BRIDGE_ALERT_URL` with the workflows above and needs no credential:
+
+| Variable | Purpose |
+|---|---|
+| `TODOIST_API_TOKEN` | reads the Inbox, comments and completes |
+| `TODOIST_INBOX_PROJECT_ID` | the Inbox's project ID, the only project it reads |
+| `KARAKEEP_ADDRESS` | Karakeep's origin, e.g. `http://karakeep:3000` |
+| `KARAKEEP_API_KEY` | Karakeep API key |
+
+The Daily digest sets its own timezone, `Europe/Berlin`, in its settings, so the
 cron fires at 08:00 the reader's time. Without it, n8n reads the cron in
 `GENERIC_TIMEZONE` (`America/Chicago` on the homelab), which sent the Digest
 at 15:00 Berlin time. The Digest's date key stays the UTC day; 08:00 Berlin is
@@ -318,6 +354,11 @@ always the same UTC date.
   class, so `Classify send failure` only counts attempts.
 
 ## Verification status
+
+**`saved-links.json`** has run in a real n8n 2.39.6 on its schedule against fake
+Todoist and Karakeep servers: saving, completing, leaving tasks alone, and one
+alert for a failure that lasted three runs. It has not yet run against the real
+services.
 
 Unit tests cover everything with logic, including `src/sigv4.js` against an
 independently-computed (via `openssl`, not this module) signature,

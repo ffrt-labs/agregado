@@ -181,7 +181,8 @@ completes it. It calls neither Agregado nor a model.
 - **A task changes only after the save is confirmed.** The note ends with
   `todoist:<task id>`, so a run that stopped halfway is finished by the next one
   with no duplicate. A URL that is already bookmarked keeps its note and gets
-  the new text added.
+  the new text added; if it was archived it is un-archived, so that it comes back
+  in the Evening Set.
 - **Failures** leave the task open for the next hour. Each is alerted once, then
   daily while it lasts, by task link and status only: never the task's text.
 

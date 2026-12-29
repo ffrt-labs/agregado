@@ -98,6 +98,31 @@ test("a link saved before keeps its note and gets no second Bookmark", async () 
 	assert.deepEqual(f.closed, ["1"]);
 });
 
+test("a link saved again after it was read comes back: un-archived with its new marker", async () => {
+	const f = fake({ tasks: [task()], bookmarks: [{ id: "old", url: "https://a.com/x", note: "todoist:7", archived: true }] });
+	await run(f);
+	assert.deepEqual(f.bookmarks[0], { id: "old", url: "https://a.com/x", note: "todoist:7\n\ntodoist:1", archived: false });
+	assert.deepEqual(f.closed, ["1"]);
+});
+
+test("a link read before its task could be completed stays archived", async () => {
+	const f = fake({ tasks: [task()], bookmarks: [{ id: "old", url: "https://a.com/x", note: "todoist:1", archived: true }] });
+	await run(f);
+	assert.equal(f.bookmarks[0].archived, true);
+	assert.deepEqual(f.closed, ["1"]);
+});
+
+test("the task stays open when Karakeep keeps the Bookmark archived", async () => {
+	const f = fake({ tasks: [task()], bookmarks: [{ id: "old", url: "https://a.com/x", archived: true }] });
+	const http = async (o) => {
+		if (o.method === "PATCH") delete o.body.archived;
+		return f.http(o);
+	};
+	const report = await saveLinks({ http, env });
+	assert.deepEqual(f.closed, []);
+	assert.deepEqual(report.failures, [{ key: "1", step: "save to Karakeep", error: "Karakeep did not un-archive the bookmark" }]);
+});
+
 test("a run that failed to complete the task is finished by the next, with no duplicate", async () => {
 	let down = true;
 	const f = fake({ tasks: [task()], fail: (m, p) => (down && p.endsWith("/close") ? { httpCode: "503" } : null) });

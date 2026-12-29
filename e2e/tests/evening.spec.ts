@@ -9,6 +9,7 @@ const karakeep = process.env.E2E_KARAKEEP_URL!;
 test.describe.configure({ mode: "serial" });
 test.use({ viewport: { width: 390, height: 844 } });
 
+const question = "What will you use from this?";
 const shown = (page: Page) => page.locator("main h1:visible");
 const archived = async (request: APIRequestContext, id: string) => {
   const response = await request.get(`${karakeep}/api/v1/bookmarks/${id}`, { headers: { Authorization: "Bearer fake" } });
@@ -38,10 +39,12 @@ test("with Karakeep down there is no set yet, and the page says why", async ({ p
 test("the first item is the one that matches a Goal, made safe to read", async ({ page }) => {
   await page.goto("/settings?tab=goals");
   const form = page.locator('form[action="/settings/goals"]');
-  await form.getByLabel("Goal", { exact: true }).fill("Bake sourdough");
-  await form.getByLabel("Why, in one line").fill("For the weekends");
-  await form.getByRole("button", { name: "Add as active" }).click();
-  await expect(page.getByRole("status")).toContainText("Goals saved");
+  for (const title of ["Bake sourdough", "Tune partial indexes"]) {
+    await form.getByLabel("Goal", { exact: true }).fill(title);
+    await form.getByLabel("Why, in one line").fill("For the weekends");
+    await form.getByRole("button", { name: "Add as active" }).click();
+    await expect(page.locator("ul.goals > li", { hasText: title })).toBeVisible();
+  }
 
   await page.goto("/evening");
   await expect(shown(page)).toHaveText("Sourdough at home, without the mystique");
@@ -55,28 +58,23 @@ test("the first item is the one that matches a Goal, made safe to read", async (
   // The set is one page, so the hostile one is on it, though not shown. The
   // off-host guard fails this test if its image, frame or style loads.
   await expect(page).toHaveTitle("Evening Set · Agregado");
-  const hostile = page.locator('[data-item="3"]');
+  const hostile = page.locator('[data-item="4"]');
   await expect(hostile).toContainText("Text after the page claims to have ended.");
   expect(await hostile.locator(".copy :is(script, style, img, iframe, svg, form, input, button)").count()).toBe(0);
   expect(await hostile.locator(".copy a").evaluateAll((links) => links.map((a) => a.getAttribute("href")))).toEqual(["https://ok.example/page"]);
-
-  await page.goto("/settings?tab=goals");
-  const goal = page.locator("ul.goals > li", { hasText: "Bake sourdough" });
-  await goal.getByText("Edit").click();
-  await goal.getByRole("button", { name: "Remove Goal" }).click();
-  await expect(page.getByRole("status")).toHaveText("Goal removed.");
 });
 
 test.describe("without script", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("Done goes to the next item, and archives the Bookmark", async ({ page, request }) => {
+  test("Done archives the Bookmark and asks what you will use, which can be left", async ({ page, request }) => {
     await page.goto("/evening");
     await expect(shown(page)).toHaveText("Sourdough at home, without the mystique");
     await page.getByRole("button", { name: "Done" }).click();
-    await expect(shown(page)).toHaveText("The lighthouse keepers, a film in four parts");
-    await expect(page.getByText("This one has no readable copy.")).toBeVisible();
-    await expect(page.getByRole("link", { name: /^Read at films\.example/ })).toHaveAttribute("href", "https://www.films.example/archive/lighthouse");
+    await expect(shown(page)).toHaveText(question);
+    await expect(page.getByText("Your Goal: Bake sourdough")).toBeVisible();
+    await page.getByRole("link", { name: "Nothing this time" }).click();
+    await expect(shown(page)).toHaveText("Partial indexes, and when they pay");
     expect(await archived(request, "bk_sourdough")).toBe(true);
   });
 });
@@ -91,28 +89,54 @@ test.describe("with the service worker", () => {
     await page.reload();
     await context.setOffline(true);
     await page.reload();
+    await expect(shown(page)).toHaveText("Partial indexes, and when they pay");
+
+    // It matches a Goal, so it asks. A double tap on Done must not answer.
+    const sent: string[] = [];
+    context.on("request", (r) => {
+      if (r.method() === "POST" && r.url().endsWith("/takeaway")) sent.push(r.postData() ?? "");
+    });
+    await page.getByRole("button", { name: "Done" }).dblclick();
+    await expect(shown(page)).toHaveText(question);
+    await page.waitForTimeout(500);
+    await expect(shown(page)).toHaveText(question);
+    await fits(page);
+    await page.getByRole("textbox", { name: question }).fill("Index only the rows still open");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(shown(page)).toHaveText("The lighthouse keepers, a film in four parts");
+    await expect(page.getByText("This one has no readable copy.")).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Read at films\.example/ })).toHaveAttribute("href", "https://www.films.example/archive/lighthouse");
+    // The kept page is older than the Done.
+    await page.reload();
     await expect(shown(page)).toHaveText("The lighthouse keepers, a film in four parts");
     await page.getByRole("button", { name: "Skip" }).click();
     await expect(shown(page)).toHaveText('Why <b>every</b> page is "somebody\'s" page');
-    // The kept page is older than the Skip.
-    await page.reload();
-    await expect(shown(page)).toHaveText('Why <b>every</b> page is "somebody\'s" page');
-    await page.getByRole("button", { name: "Done" }).click();
-    await expect(shown(page)).toHaveText("Partial indexes, and when they pay");
-    expect(await archived(request, "bk_hostile")).toBe(false);
+    expect(await archived(request, "bk_index")).toBe(false);
 
     // Back online on another page: the worker or that page sends them.
+    sent.length = 0; // tries that never left
     await context.setOffline(false);
     await page.goto("/");
-    await expect.poll(() => archived(request, "bk_hostile")).toBe(true);
+    await expect.poll(() => archived(request, "bk_index")).toBe(true);
     expect(await archived(request, "bk_film")).toBe(false);
+    await expect(async () => {
+      await page.goto("/settings?tab=trial");
+      await expect(page.getByText("1 Takeaway in all.")).toBeVisible({ timeout: 500 });
+    }).toPass();
+    await expect(page.locator("table.trial td")).toHaveText([/so far$/, "1", "1"]);
+    await fits(page);
+    // Later visits send nothing again.
+    await page.goto("/evening");
+    await page.goto("/");
+    await page.waitForTimeout(500);
+    expect(sent).toEqual(["text=Index+only+the+rows+still+open"]);
   });
 });
 
 test("the server knows it too, and after the last item the evening is over", async ({ page }) => {
   await page.goto("/evening");
   await expect(page.locator("[data-item]")).toHaveCount(2);
-  await expect(shown(page)).toHaveText("Partial indexes, and when they pay");
+  await expect(shown(page)).toHaveText('Why <b>every</b> page is "somebody\'s" page');
   // Where items are longer than the screen, as here, Done is in the same place
   // on the next one: a double tap must not take that one too, unread.
   await page.setViewportSize({ width: 390, height: 300 });
@@ -127,6 +151,7 @@ test("the server knows it too, and after the last item the evening is over", asy
   await page.getByRole("button", { name: "Skip" }).click();
   await expect(shown(page)).toHaveText("That’s the evening");
   await expect(page.locator("main button:visible")).toHaveCount(0);
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
 
   await expect(async () => {
     await page.reload();
@@ -134,4 +159,13 @@ test("the server knows it too, and after the last item the evening is over", asy
   }).toPass();
   await expect(shown(page)).toHaveText("That’s the evening");
   await fits(page);
+
+  // The Goals tests that follow start with none.
+  await page.goto("/settings?tab=goals");
+  for (const title of ["Bake sourdough", "Tune partial indexes"]) {
+    const goal = page.locator("ul.goals > li", { hasText: title });
+    await goal.getByText("Edit").click();
+    await goal.getByRole("button", { name: "Remove Goal" }).click();
+    await expect(goal).toHaveCount(0);
+  }
 });

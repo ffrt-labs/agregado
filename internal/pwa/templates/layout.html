@@ -43,6 +43,13 @@
 </html>
 {{end}}
 
+{{- /* The end of a page that ends there: the Evening Set has no search box. */ -}}
+{{define "end"}}
+</main>
+</body>
+</html>
+{{end}}
+
 {{- /* The Score as the email shows it: dots for the eye, words for a screen reader. */ -}}
 {{define "scoreWord"}}{{if ge . 5}}top{{else if eq . 4}}high{{else if eq . 3}}mid{{else}}low{{end}}{{end}}
 {{define "score"}}{{with dots .}}<span class="score"><span class="dots" aria-hidden="true">{{.}}</span> <span class="sr">Score {{$}}/5,</span>{{template "scoreWord" $}}</span>{{end}}{{end}}

@@ -5,9 +5,10 @@
 //
 // An entry is {url, body, at, sent}. The url is its key: the same action
 // twice is one entry, and every url says which evening it is for, so sending
-// it a day late still counts for that evening. The server takes repeats, so
-// sending twice is harmless. Sent entries stay a while: a page read from the
-// cache was made before them, and app.js uses them to skip what is done.
+// it a day late still counts for that evening. An entry is sent once; should the
+// answer get lost it is sent again, and the server takes repeats. Sent entries
+// stay a while: a page read from the cache was made before them, and app.js uses
+// them to skip what is done.
 const outbox = (() => {
 	const KEEP = 7 * 24 * 60 * 60 * 1000;
 
@@ -50,16 +51,23 @@ const outbox = (() => {
 	// being offline is not an error.
 	let sending;
 	function flush() {
-		if (!sending) sending = send().finally(() => (sending = undefined));
+		if (!sending) sending = alone(send).finally(() => (sending = undefined));
 		return sending;
 	}
+	// The page and the worker can both have reason to send, so they take turns:
+	// the second finds the entries already sent.
+	const alone = (work) => (navigator.locks ? navigator.locks.request("outbox", work) : work());
 	async function send() {
-		let left = 0;
 		for (const entry of await all()) {
-			if (entry.sent) {
-				if (Date.now() - entry.at > KEEP) await done((await store("readwrite")).delete(entry.url));
-				continue;
-			}
+			if (entry.sent && Date.now() - entry.at > KEEP) await done((await store("readwrite")).delete(entry.url));
+		}
+		let left = 0;
+		// Read again after each one: a Takeaway can be written while the Done
+		// before it is still on its way.
+		const tried = new Set();
+		const waiting = async () => (await all()).find((e) => !e.sent && !tried.has(e.url + " " + e.at));
+		for (let entry; (entry = await waiting()); ) {
+			tried.add(entry.url + " " + entry.at);
 			let status;
 			try {
 				const response = await fetch(entry.url, {

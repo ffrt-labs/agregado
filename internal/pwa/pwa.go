@@ -167,6 +167,9 @@ func (a *App) Register(r chi.Router) {
 		r.Get("/coming-up", a.comingUp)
 		r.Get("/evening", a.showEvening)
 		r.Post("/evening/{date}/{position}/{action}", a.actOnEvening)
+		// What the reader will use from a finished Bookmark (#312).
+		r.Get("/evening/{date}/{position}/takeaway", a.askTakeaway)
+		r.Post("/evening/{date}/{position}/takeaway", a.keepTakeaway)
 		r.Get("/articles/{id}", a.article)
 		r.Post("/articles/{id}/vote", a.vote)
 		r.Get("/stories/{id}", a.story)

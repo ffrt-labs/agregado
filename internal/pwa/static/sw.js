@@ -21,7 +21,7 @@
 // ones until CACHE was bumped. The cache is only for offline.
 importScripts("/static/outbox.js");
 
-const CACHE = "agregado-v8";
+const CACHE = "agregado-v9";
 const SHELL = ["/", "/static/app.css", "/static/app.js", "/static/outbox.js", "/manifest.webmanifest", "/static/icon-192.png"];
 const PREFETCH_HEADER = "X-Agregado-Prefetch";
 

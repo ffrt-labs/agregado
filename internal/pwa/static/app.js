@@ -69,6 +69,9 @@ if ("serviceWorker" in navigator) {
 		open(a.dataset.tab);
 	});
 
+	// The row scrolls, and a link can open a tab at its end.
+	nav.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+
 	// Sources: count unsaved changes, and check or uncheck every row at once.
 	const wire = (panel) => {
 		const form = panel.querySelector("form.sources");
@@ -142,30 +145,34 @@ if ("serviceWorker" in navigator) {
 		return;
 	}
 	const items = [...set.querySelectorAll("[data-item]")];
+	const questions = [...set.querySelectorAll("[data-takeaway]")];
 	const end = set.querySelector("[data-end]");
 	const path = (item, action) => "/evening/" + set.dataset.evening + "/" + item.dataset.item + "/" + action;
 	const finished = new Set();
 
-	// Shows the first item not finished with, or the end.
-	const showNext = () => {
-		const next = items.find((i) => !finished.has(i)) || end;
-		for (const part of [...items, end]) part.hidden = part !== next;
-		return next;
+	const show = (part) => {
+		for (const other of [...items, ...questions, end]) other.hidden = other !== part;
 	};
-	// A step after Done, such as a question about the item, goes before this.
-	const finish = (item) => {
-		finished.add(item);
-		const next = showNext();
+	// Shows part in place of what the reader just acted on.
+	const moveTo = (part) => {
+		show(part);
 		window.scrollTo(0, 0);
-		next.querySelector("h1").focus({ preventScroll: true });
+		part.querySelector("h1").focus({ preventScroll: true });
 		// The buttons are where the last item's were, so the second tap of a
-		// double tap would finish this one unread.
-		const buttons = next.querySelectorAll(".evening-actions button");
-		buttons.forEach((b) => (b.disabled = true));
-		setTimeout(() => buttons.forEach((b) => (b.disabled = false)), 400);
+		// double tap would answer this one unread.
+		const buttons = part.querySelectorAll(".evening-actions button, .takeaway button, .takeaway .button");
+		buttons.forEach((b) => (b.inert = true));
+		setTimeout(() => buttons.forEach((b) => (b.inert = false)), 400);
 	};
-	const keep = async (url) => {
-		await outbox.add(url);
+	// The first item not finished with, or the end.
+	const next = () => items.find((i) => !finished.has(i)) || end;
+	// After Done, an item that matched a Goal asks what the reader will use.
+	const finish = (item, done) => {
+		finished.add(item);
+		moveTo((done && questions.find((q) => q.dataset.takeaway === item.dataset.item)) || next());
+	};
+	const keep = async (url, body) => {
+		await outbox.add(url, body);
 		send();
 		const registration = await navigator.serviceWorker?.getRegistration();
 		await registration?.sync?.register("outbox").catch(() => {}); // not in every browser
@@ -173,16 +180,28 @@ if ("serviceWorker" in navigator) {
 
 	set.addEventListener("submit", (e) => {
 		const form = e.target;
+		const url = form.getAttribute("action");
 		const item = form.closest("[data-item]");
-		if (!item) return;
-		e.preventDefault();
-		// Where the browser keeps nothing, post the plain way.
-		keep(form.getAttribute("action")).then(
-			() => finish(item),
-			() => form.submit(),
-		);
+		if (item) {
+			e.preventDefault();
+			// Where the browser keeps nothing, post the plain way.
+			keep(url).then(
+				() => finish(item, url.endsWith("/done")),
+				() => form.submit(),
+			);
+		} else if (form.closest("[data-takeaway]")) {
+			e.preventDefault();
+			const text = form.elements.text.value.trim();
+			if (!text) moveTo(next());
+			else keep(url, { text }).then(() => moveTo(next()), () => form.submit());
+		}
 	});
 	set.addEventListener("click", (e) => {
+		if (e.target.closest("[data-no-takeaway]")) {
+			e.preventDefault();
+			moveTo(next());
+			return;
+		}
 		const link = e.target.closest("a[data-original]");
 		if (link) keep(path(link.closest("[data-item]"), "open")).catch(() => {});
 	});
@@ -193,7 +212,7 @@ if ("serviceWorker" in navigator) {
 		for (const item of items) {
 			if (urls.has(path(item, "done")) || urls.has(path(item, "skip"))) finished.add(item);
 		}
-		showNext();
+		show(next());
 		return send();
 	}).catch(() => {});
 })();

@@ -40,6 +40,7 @@ var settingsTabs = []struct{ Name, Title string }{
 	{"stories", "Stories"},
 	{"headlines", "Headlines"},
 	{"weekend", "Weekend"},
+	{"trial", "Trial"},
 }
 
 // settingsTab is the tab a request asks for, or the first.
@@ -86,6 +87,7 @@ type settingsView struct {
 	// WriteUpSections are the Story page sections, shown ones first in order.
 	WriteUpSections []sectionRow
 	Goals           goalsView
+	Trial           trialView
 }
 
 var notices = map[string]string{
@@ -144,6 +146,9 @@ func (a *App) settingsView(r *http.Request, edit string) (settingsView, error) {
 	view.WriteUpSections = sectionRows(a.sections(ctx))
 
 	if view.Goals, err = a.goalsView(r); err != nil {
+		return view, err
+	}
+	if view.Trial, err = a.trialView(ctx); err != nil {
 		return view, err
 	}
 

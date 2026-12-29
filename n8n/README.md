@@ -205,12 +205,18 @@ Schedule (*/5 * * * *) → Ask and send → Anything to report? → [ends here w
    or yes with the evening, title, text and link. It decides everything: the
    time (Settings, 21:00 Europe/Berlin unless changed, following summer time),
    whether something is waiting, and whether the notification is on. Before the
-   notification is due, asking builds no Evening Set.
+   notification is due, asking builds no Evening Set. A no can have a `reason`,
+   which this ignores.
 2. On a yes, it posts the text to `BRIDGE_ALERT_URL` as plain text. `Title` and
    `Click` headers are extras that ntfy understands; the link is in the text too.
 3. `POST /api/private/evening/notification/{evening}/sent` tells Agregado that it
    went out.
 
+- **Every poll also matches Bookmarks to the Goals.** Agregado makes up to three
+  short model calls with each, in the background after its answer, and 40 a UTC day
+  at most. That is most of what this workflow does all day, so leave it active with
+  the notification off in Settings: without it, links from before the first Evening
+  Set never come back.
 - **At most one message an evening.** Agregado says yes once and stores it first.
   A send that fails is not repeated, because the channel may have taken the
   message and lost the answer: that evening goes without, and the execution fails
@@ -219,9 +225,11 @@ Schedule (*/5 * * * *) → Ask and send → Anything to report? → [ends here w
 - **Only confirmed sends count** towards turning itself off after 7 ignored
   evenings, so a broken channel does not turn the notification off. The
   confirmation is safe to repeat and is tried three times.
-- **A failed poll** (Agregado or Karakeep down) is alerted when it is the third in
-  a row, then once a day while it lasts, by status only. Agregado still says yes
-  up to an hour after the set time, so a short outage only delays the message.
+- **A failed poll** (Agregado or its database down) is alerted when it is the third
+  in a row, then once a day while it lasts, by status only. Karakeep being down is
+  no failure: Agregado answers no with a reason, nobody is alerted, and the Evening
+  Set's page says it. Agregado still says yes up to an hour after the set time, so
+  a short outage of either only delays the message.
 - Successful executions are not saved (there are 288 a day); failed ones are.
 
 ## Configuration (n8n)

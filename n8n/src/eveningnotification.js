@@ -50,6 +50,8 @@ async function poll({ http, env, state, now }) {
 	}
 	delete state.failedPolls;
 	delete state.alertedAt;
+	// A no can have a reason, such as Karakeep being down. It is no failed poll,
+	// so nobody is alerted: the page says it too, and the next poll asks again.
 	if (!answer.due) return { sent: "", message: "" };
 
 	const headers = { "Content-Type": "text/plain; charset=utf-8", Title: answer.title };

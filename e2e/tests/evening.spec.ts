@@ -68,10 +68,12 @@ test("the places the Bookmarks leave go to two Discoveries, one of each kind", a
   await expect(page.locator("[data-item]")).toHaveCount(5);
   const fits = page.locator('[data-item="4"]');
   await expect(fits.locator("h1")).toHaveText("How to bake sourdough on weekends");
-  await expect(fits.locator(".flag")).toHaveText("Discovery from The Guardian. It fits your Goal: Bake sourdough");
+  await expect(fits.locator("header .flag")).toHaveText("Discovery from The Guardian. It fits your Goal: Bake sourdough");
+  // What its Article says, from the stored Summary.
+  await expect(fits.locator("p.claim").first()).toBeAttached();
   const surprise = page.locator('[data-item="5"]');
   await expect(surprise.locator("h1")).toHaveText("The last typewriter repair shop in the city");
-  await expect(surprise.locator(".flag")).toHaveText("Discovery from Morning Brief. A surprise, outside your usual topics");
+  await expect(surprise.locator("header .flag")).toHaveText("Discovery from Morning Brief. A surprise, outside your usual topics");
   await expect(surprise.locator("a[data-original]")).toHaveAttribute("href", "https://crafts.example.com/typewriter-repair");
 });
 
@@ -134,7 +136,13 @@ test.describe("with the service worker", () => {
       await page.goto("/settings?tab=trial");
       await expect(page.getByText("1 Takeaway in all.")).toBeVisible({ timeout: 500 });
     }).toPass();
-    await expect(page.locator("table.trial.weeks td")).toHaveText([/so far$/, "1", "1"]);
+    await expect(page.locator("table.trial.weeks td")).toHaveText([/so far$/, /^1\s/, "1"]);
+    await expect(page.locator(".nights .on")).toHaveCount(1);
+    const takeaway = page.locator("ul.takeaways > li");
+    await expect(takeaway).toHaveCount(1);
+    await expect(takeaway).toContainText("Allow a list of tags, never block one");
+    await expect(takeaway).toContainText("Keep every page safe");
+    await expect(takeaway.getByRole("link")).toHaveAttribute("target", "_blank");
     await fits(page);
     // Later visits send nothing again.
     await page.goto("/evening");

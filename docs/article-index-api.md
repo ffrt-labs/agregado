@@ -68,6 +68,25 @@ version, and restoring an earlier version saves its content as a new `manual` ve
   rejected answer and the reason; if that fails too, it answers `502` and keeps the accepted
   profile. A failed model call is not repeated. Before any profile is stored, it answers `409`.
 
+## Goals
+
+The reader's Goals (ADR-0019) are written in the PWA (Settings > Goals). `GET
+/api/private/goals`, with the same `X-Enrichment-Secret`, returns them all, active and
+Parked:
+
+```json
+{
+  "version": "5f0c3a9be1d27c44",
+  "goals": [
+    {"id": 1, "title": "Learn sailing", "why": "A trip in spring", "active": true, "activated_at": "2026-05-04T18:30:00Z"}
+  ]
+}
+```
+
+At most three are active. `version` changes whenever an active Goal is added, reworded,
+Parked or removed, so a match stored under another version is stale. `activated_at` is when
+the Goal last became active, kept while it is Parked, or `null` if it never was.
+
 ## Preference-regeneration evidence
 
 n8n retrieves `GET /api/private/preferences/signals` with the same

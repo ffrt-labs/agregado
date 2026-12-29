@@ -144,7 +144,7 @@ flowchart TB
 | Component | Owns | Must not own |
 |---|---|---|
 | HTTP boundary | Small private orchestration API and tailnet-only Digest actions | Source CRUD, public administration, accounts |
-| PWA (`internal/pwa`) | Edition and Article pages over stored Digests, Coming Up, Opens and Votes from the page, Source types, the PREFERENCES.md editor with versions and restore, manifest and service worker (ADR-0013, ADR-0015) | Subscribing or removing Sources (Miniflux, the Newsletters app), any model call at page view |
+| PWA (`internal/pwa`) | Edition and Article pages over stored Digests, Coming Up, Opens and Votes from the page, Source types, Goals, the PREFERENCES.md editor with versions and restore, manifest and service worker (ADR-0013, ADR-0015) | Subscribing or removing Sources (Miniflux, the Newsletters app), any model call at page view |
 | Source types (`internal/sources`) | Each Source's type (Outlet, Voice, Roundup, Listings) keyed by Miniflux feed id; untyped is a Voice | The Source list itself, which Miniflux owns |
 | Enrichment pipeline | Fetching, readable extraction, summary, tags, Score, failure classification | Persistent Article bodies, Source subscriptions |
 | Article Index | Canonical identity, optional Miniflux provenance, Enrichment, status, first Open, current vote | Article content, duplicate preference events |

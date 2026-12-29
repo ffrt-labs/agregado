@@ -79,6 +79,23 @@
 </table>
 </section>
 
+<section class="panel" id="tab-goals" data-tab="goals"{{if ne .Tab "goals"}} hidden{{end}}>
+<h2 class="label">Active Goals</h2>
+<p class="dek">What you are learning or building now. Saved links that match an active Goal come first in the Evening Set. Three at most; a change applies from the next set.</p>
+{{if .Goals.Active}}<ul class="goals">{{range .Goals.Active}}{{template "goal" .}}{{end}}</ul>{{else}}<p class="muted empty">No active Goals.</p>{{end}}
+
+<h2 class="label">New Goal</h2>
+<form class="goal" method="post" action="/settings/goals">
+  <label>Goal <input type="text" name="title" required maxlength="{{.Goals.MaxTitle}}" autocomplete="off"></label>
+  <label>Why, in one line <input type="text" name="why" required maxlength="{{.Goals.MaxWhy}}" autocomplete="off"></label>
+  <div class="actions"><button class="primary" name="active" value="1">Add as active</button><button name="active" value="0">Park for later</button></div>
+</form>
+
+<h2 class="label">Parked Goals</h2>
+<p class="dek">Kept for later. They affect nothing.</p>
+{{if .Goals.Parked}}<ul class="goals">{{range .Goals.Parked}}{{template "goal" .}}{{end}}</ul>{{else}}<p class="muted empty">No Parked Goals.</p>{{end}}
+</section>
+
 <section class="panel" id="tab-stories" data-tab="stories"{{if ne .Tab "stories"}} hidden{{end}}>
 <h2 class="label">Stories</h2>
 <p class="dek">A Story is one event reported by Articles from several Outlets or Roundups. Fewer Sources than this, and the Articles are judged alone.</p>
@@ -126,3 +143,29 @@
 </form>
 </section>
 {{template "foot"}}
+
+{{define "goal"}}
+<li id="goal-{{.ID}}">
+  <p class="strong">{{.Title}}</p>
+  <p class="why">{{.Why}}</p>
+  {{if .InTheWay}}
+  <form class="swap" method="post" action="/settings/goals/{{.ID}}/activate">
+    <p class="strong">Three Goals are active. Which one should be Parked to make room for this one?</p>
+    {{range .InTheWay}}<button name="park" value="{{.ID}}">Park “{{.Title}}”</button>{{end}}
+    <a class="button" href="/settings?tab=goals">Keep this one Parked</a>
+  </form>
+  {{else}}
+  <div class="actions">
+    {{if .Active}}<form method="post" action="/settings/goals/{{.ID}}/park"><button aria-label="Park {{.Title}}">Park</button></form>
+    {{else}}<form method="post" action="/settings/goals/{{.ID}}/activate"><button aria-label="Make {{.Title}} active">Make active</button></form>{{end}}
+  </div>
+  {{end}}
+  <details><summary aria-label="Edit {{.Title}}">Edit</summary>
+    <form class="goal" method="post" action="/settings/goals/{{.ID}}">
+      <label>Goal <input type="text" name="title" required maxlength="{{.MaxTitle}}" value="{{.Title}}" autocomplete="off"></label>
+      <label>Why, in one line <input type="text" name="why" required maxlength="{{.MaxWhy}}" value="{{.Why}}" autocomplete="off"></label>
+      <div class="actions"><button class="primary">Save</button><button formaction="/settings/goals/{{.ID}}/remove" formnovalidate>Remove Goal</button></div>
+    </form>
+  </details>
+</li>
+{{end}}

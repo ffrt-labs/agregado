@@ -205,7 +205,7 @@ footer.foot { max-width: var(--column); margin: 0 auto; padding: 0 var(--gutter)
 footer.foot form { padding-top: 1.5rem; border-top: 1px solid var(--hair); }
 footer.foot label { display: block; font: 600 .8125rem/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); margin-bottom: .5rem; }
 body:has(form.find) footer.foot { display: none; }
-input[type=search], input[type=number], select, textarea {
+input[type=search], input[type=number], input[type=text], select, textarea {
   font: inherit; font-size: 1.0625rem; color: var(--ink); background: var(--paper);
   border: 1px solid var(--field); border-radius: 3px; padding: 0 .75rem; min-height: 2.75rem;
 }
@@ -257,6 +257,19 @@ table.form th.pick, table.form td.pick { width: 2.25rem; padding-right: .25rem; 
 table.form td.type { text-align: right; }
 table.form td.type select { width: 9rem; }
 .savebar { position: sticky; bottom: 0; background: var(--paper); margin: 0; padding: .75rem 0 calc(.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--ink); }
+/* Goals: what each is and why, then what can be done with it. */
+ul.goals { list-style: none; padding: 0; margin: .75rem 0 0; }
+ul.goals > li { padding: 1rem 0; border-top: 1px solid var(--hair); overflow-wrap: anywhere; scroll-margin-top: 1rem; }
+ul.goals .why { font-size: .9375rem; line-height: 1.45; margin-top: .125rem; }
+ul.goals .actions { margin-top: .75rem; }
+ul.goals details summary { min-height: 2.75rem; }
+form.goal { display: flex; flex-direction: column; gap: .75rem; margin-top: .75rem; }
+form.goal label { display: flex; flex-direction: column; gap: .25rem; font-size: .9375rem; }
+form.goal input { width: 100%; }
+form.goal .actions { margin: 0; }
+form.swap { display: flex; flex-direction: column; gap: .5rem; margin-top: .75rem; padding: 1rem; border: 1px solid var(--ink); border-radius: 3px; }
+form.swap button, form.swap .button { line-height: 1.3; padding: .625rem 1rem; }
+form.swap .button { border-color: var(--hair); }
 button:disabled { opacity: .5; cursor: progress; }
 details { margin: .25rem 0 0; }
 details summary { cursor: pointer; color: var(--meta); font-size: .8125rem; min-height: 1.75rem; display: inline-flex; align-items: center; }

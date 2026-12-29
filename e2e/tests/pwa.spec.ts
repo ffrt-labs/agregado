@@ -140,6 +140,39 @@ test("Settings keep the weekend block's day", async ({ page }) => {
   await expect(day.locator("option:checked")).toHaveText("Thursday");
 });
 
+test("Settings keep three active Goals and ask which to Park for a fourth", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/settings?tab=goals");
+  const add = async (title: string) => {
+    const form = page.locator('form[action="/settings/goals"]');
+    await form.getByLabel("Goal", { exact: true }).fill(title);
+    await form.getByLabel("Why, in one line").fill(`Because of ${title}`);
+    await form.getByRole("button", { name: "Add as active" }).click();
+  };
+  const goal = (title: string) => page.locator("ul.goals > li", { hasText: title });
+  for (const title of ["Learn sailing", "Build a shed", "Read music"]) {
+    await add(title);
+    await expect(page.getByRole("status")).toHaveText("Goals saved. They apply from the next Evening Set.");
+    await expect(goal(title).getByRole("button", { name: `Park ${title}` })).toBeVisible();
+  }
+
+  await add("Play chess");
+  await expect(goal("Play chess")).toContainText("Which one should be Parked");
+  await expect(goal("Play chess").getByRole("button", { name: "Park “Build a shed”" })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await goal("Play chess").getByRole("button", { name: "Park “Build a shed”" }).click();
+  await expect(goal("Play chess").getByRole("button", { name: "Park Play chess" })).toBeVisible();
+  await expect(goal("Build a shed").getByRole("button", { name: "Make Build a shed active" })).toBeVisible();
+
+  await goal("Build a shed").getByText("Edit").click();
+  await goal("Build a shed").getByLabel("Goal", { exact: true }).fill("Build a bigger shed");
+  await goal("Build a shed").getByRole("button", { name: "Save" }).click();
+  await goal("Build a bigger shed").getByText("Edit").click();
+  await goal("Build a bigger shed").getByRole("button", { name: "Remove Goal" }).click();
+  await expect(page.getByRole("status")).toHaveText("Goal removed.");
+  await expect(page.locator("ul.goals > li")).toHaveCount(3);
+});
+
 test("/r/{id} records the read and redirects to the Article's canonical URL", async ({ page, request }) => {
   await page.goto("/");
   const title = "EU publishes guidance on general-purpose AI models";

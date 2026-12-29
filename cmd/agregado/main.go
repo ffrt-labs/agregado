@@ -15,6 +15,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/config"
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/evidence"
+	"github.com/felipeafreitas/agregado/internal/goals"
 	"github.com/felipeafreitas/agregado/internal/ingestion/fetch"
 	"github.com/felipeafreitas/agregado/internal/langfuse"
 	"github.com/felipeafreitas/agregado/internal/logging"
@@ -120,6 +121,7 @@ func main() {
 	preferenceService := preferences.NewService(storage.NewPreferenceProfileRepo(db), signals, provider)
 	preferencesHandler := preferences.NewHandler(cfg.Enrichment.Secret, preferenceService)
 	happeningRepo := storage.NewHappeningRepo(db)
+	goalRepo := storage.NewGoalRepo(db)
 	articleModel := articleindex.NewCloudflareModel(provider)
 	articleIndexHandler := articleindex.NewHandler(cfg.Enrichment.Secret, articleindex.NewService(
 		articleIndexRepo,
@@ -208,10 +210,11 @@ func main() {
 		ReadState:     searchRepo,
 		Search:        searchService,
 		Happenings:    happeningRepo,
+		Goals:         goalRepo,
 	})
 	slog.Info("pwa", "component", "main", "miniflux_sources", feeds != nil, "semantic_search", queryEmbedder != nil)
 
-	server := api.NewServer(db, articleIndexHandler, digestArtifactHandler, preferenceExportHandler, articleIndexOpenHandler, preferencesHandler, scores, web.Register)
+	server := api.NewServer(db, articleIndexHandler, digestArtifactHandler, preferenceExportHandler, articleIndexOpenHandler, preferencesHandler, goals.NewHandler(cfg.Enrichment.Secret, goalRepo), scores, web.Register)
 	// The seed posts only to a server whose /health says dev_safe (#262).
 	if cfg.DevSafe && !router.Offline() {
 		slog.Warn("DEV_SAFE is set but a model route is not fake:; /health will not report dev_safe", "component", "main")

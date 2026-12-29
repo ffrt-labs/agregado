@@ -18,6 +18,7 @@ func NewArticleRepo(db *DB) *ArticleRepo {
 	}
 }
 
+// GetById returns preferenceexport.ErrNotFound for an id that is no Article's.
 func (r *ArticleRepo) GetById(ctx context.Context, id string) (*domain.Article, error) {
 	row, err := r.db.pool.Query(ctx, "SELECT * FROM articles where id=$1", id)
 
@@ -28,7 +29,7 @@ func (r *ArticleRepo) GetById(ctx context.Context, id string) (*domain.Article, 
 	article, err := pgx.CollectOneRow(row, pgx.RowToStructByName[domain.Article])
 
 	if err != nil {
-		return nil, err
+		return nil, orNotFound(err)
 	}
 
 	tagMap, err := r.loadTags(ctx, []string{article.ID})

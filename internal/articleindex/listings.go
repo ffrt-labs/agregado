@@ -13,6 +13,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/happenings"
 	"github.com/felipeafreitas/agregado/internal/stories"
 	"github.com/felipeafreitas/agregado/internal/telemetry"
@@ -247,6 +248,7 @@ func (s *Service) resolveLinks(ctx context.Context, found []happenings.Happening
 		slots <- struct{}{}
 		go func(h *happenings.Happening) {
 			defer func() { <-slots; wg.Done() }()
+			defer evidence.ExitOnPanic(ctx)
 			final, err := s.listings.links.Resolve(ctx, h.URL)
 			if err != nil {
 				slog.Warn("articleindex: Happening link could not be followed, keeping the issue's", "component", "articleindex", "title", h.Title, "err", err)

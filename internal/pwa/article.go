@@ -86,6 +86,10 @@ func (a *App) vote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	firstVotedAt, err := a.Votes.SetCurrent(r.Context(), id, string(vote))
+	if errors.Is(err, preferenceexport.ErrNotFound) {
+		a.notFound(w)
+		return
+	}
 	if err != nil {
 		a.fail(w, "record the Vote", err)
 		return

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"time"
+
+	"github.com/felipeafreitas/agregado/internal/evidence"
 )
 
 // Signal is one Article's or one Story's complete usable Reader evidence. It
@@ -74,6 +76,7 @@ func (h *Handler) Handle(w http.ResponseWriter, r *http.Request) {
 	}
 	signals, err := h.store.Signals(r.Context())
 	if err != nil {
+		evidence.Error(r.Context(), evidence.Failure{Code: evidence.FeedbackExportFailed, Msg: "preference signal export failed", Err: err}, "component", "preferenceexport")
 		http.Error(w, "preference signal export failed", http.StatusInternalServerError)
 		return
 	}

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/stories"
 	"github.com/felipeafreitas/agregado/internal/textutil"
 )
@@ -131,6 +132,7 @@ func (b *Builder) Build(ctx context.Context, day time.Time, list []Story) (map[s
 		go func(s Story) {
 			defer wg.Done()
 			defer func() { <-slots }()
+			defer evidence.ExitOnPanic(ctx)
 			w, err := b.write(ctx, day, s)
 			if err != nil {
 				slog.Warn("writeups: Write-up failed", "component", "writeups", "date", day.Format("2006-01-02"), "story_id", s.ID, "err", err)

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/telemetry"
 )
 
@@ -124,6 +125,7 @@ func (s *Scores) Shutdown(ctx context.Context) error {
 func (s *Scores) run() {
 	defer close(s.done)
 	defer s.cancel()
+	defer evidence.ExitOnPanic(s.ctx)
 	for event := range s.queue {
 		if s.ctx.Err() != nil {
 			continue // Shutdown gave up: drain without sending

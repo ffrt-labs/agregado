@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/felipeafreitas/agregado/internal/ai"
+	"github.com/felipeafreitas/agregado/internal/evidence"
 )
 
 // DefaultPromptCacheTTL matches the Langfuse SDKs' prompt cache default.
@@ -140,6 +141,7 @@ func (p *Prompts) refreshLocked(name string, entry *cachedPrompt) {
 func (p *Prompts) refresh(name string) {
 	ctx, cancel := context.WithTimeout(context.Background(), promptFetchTimeout)
 	defer cancel()
+	defer evidence.ExitOnPanic(ctx)
 	prompt, err := p.fetch(ctx, name)
 	p.store(name, prompt, err)
 }

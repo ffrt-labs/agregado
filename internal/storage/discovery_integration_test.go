@@ -278,9 +278,9 @@ func TestTheBestAndNewestSurpriseAndTheNearestArticleComeFirst(t *testing.T) {
 	}
 }
 
-// What was offered in an Evening Set is in no later Digest: not alone, not as
-// another Source's link to the same page, and not as part of a Story, which
-// stays with its other Articles.
+// What was offered in an Evening Set is in no later Digest on its own, nor as
+// another Source's link to the same page. A Story keeps all its Articles, and so
+// its Coverage.
 func TestADiscoveryIsKeptOutOfLaterDigests(t *testing.T) {
 	ctx := context.Background()
 	x := newIndex(t)
@@ -310,18 +310,14 @@ func TestADiscoveryIsKeptOutOfLaterDigests(t *testing.T) {
 	if p := pool(); len(p.Articles) != 4 || len(p.Stories) != 1 || len(p.Stories[0].Members) != 3 {
 		t.Fatalf("before it is offered: %v, %+v", titles(p.Articles), p.Stories)
 	}
+	before := stories.Coverage(pool().Stories[0].Members)
 	x.offered(14, eveningset.Item{Kind: eveningset.Discovery, Ref: offered.ID, Title: "x", URL: "https://birds.example/winter"})
 	p := pool()
 	if got := titles(p.Articles); len(got) != 3 || contains(got, "https://other-brief.example/1") {
 		t.Errorf("candidates = %v", got)
 	}
-	if len(p.Stories) != 1 || len(p.Stories[0].Members) != 2 {
-		t.Fatalf("Stories = %+v", p.Stories)
-	}
-	for _, m := range p.Stories[0].Members {
-		if m.ArticleID == offered.ID {
-			t.Error("the Story still has it")
-		}
+	if len(p.Stories) != 1 || len(p.Stories[0].Members) != 3 || stories.Coverage(p.Stories[0].Members) != before {
+		t.Errorf("Stories = %+v, want the one as it was", p.Stories)
 	}
 
 	// A Bookmark is the reader's own: the Digest is picked as if it were not.

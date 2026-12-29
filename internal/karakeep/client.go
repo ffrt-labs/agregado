@@ -1,13 +1,39 @@
-// Package karakeep is a thin client for the Bookmarker's REST API, scoped to
-// what the ownership migration needs: check whether a URL is already saved,
-// and save it. Nothing here reads or writes Enrichment — a Save carries a URL
-// and a title and nothing else (ADR-0005).
+// Package karakeep is a thin client for Karakeep, the Bookmarker, which keeps
+// the saved links and their readable copies (ADR-0019). The Evening Set lists
+// Bookmarks, fetches one and archives one (reading.go); the ownership
+// migration saves links and looks them up. No Enrichment crosses this seam
+// (ADR-0005).
+//
+// Karakeep is optional. A Client made without an address or a key is usable:
+// every call answers ErrNotConfigured. When Karakeep is down, slow or refuses
+// the key, every call answers ErrUnavailable. The caller shows its own words
+// for both and never the error's text, which can name the private host.
+//
+// # Untrusted content
+//
+// Everything in a Bookmark but its ID and date comes from other people's web
+// pages. This package passes it on as it is, so the caller must:
+//
+//   - Never turn UntrustedHTML into template.HTML unsanitised. Keep an
+//     allowlist of reading tags (p, headings, lists, blockquote, pre, code,
+//     em, strong, a, br, hr) and no attributes but href. That drops scripts,
+//     event handlers, styles, forms, frames, SVG, and images, which would tell
+//     their host when the page is read and do not work offline.
+//   - Allow http and https only in the URL and in every href. Relative links
+//     resolve against URL. Give links rel="noopener noreferrer".
+//   - Leave Title, Description, Note and URL to html/template's escaping.
+//
+// The repo has no HTML sanitiser in Go: toReadableContent in
+// n8n/src/sanitize.js runs in n8n only, and go-readability extracts, it does
+// not sanitise. Converting to Markdown is no substitute if the Markdown is
+// rendered back to HTML.
 package karakeep
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,10 +41,22 @@ import (
 	"strings"
 	"time"
 
+	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/ownership"
 )
 
-const defaultTimeout = 30 * time.Second
+const defaultTimeout = 10 * time.Second
+
+var (
+	// ErrNotConfigured: no KARAKEEP_ADDRESS or no KARAKEEP_API_KEY. Nothing
+	// was sent.
+	ErrNotConfigured = errors.New("karakeep is not configured")
+	// ErrUnavailable: Karakeep gave no usable answer: down, too slow, broken,
+	// or refusing the key. Trying again later may work. The cause is wrapped.
+	ErrUnavailable = errors.New("karakeep is unavailable")
+	// ErrNotFound: Karakeep answered that it has no Bookmark with this ID.
+	ErrNotFound = errors.New("karakeep has no such bookmark")
+)
 
 type Client struct {
 	baseURL string
@@ -27,7 +65,9 @@ type Client struct {
 }
 
 // New takes the Karakeep origin (e.g. https://karakeep.example.com); the
-// /api/v1 prefix is this package's business, not the caller's.
+// /api/v1 prefix is this package's business, not the caller's. The timeout
+// bounds each call; zero is the default. A blank address or key makes a Client
+// that answers ErrNotConfigured.
 func New(address, apiKey string, timeout time.Duration) *Client {
 	if timeout <= 0 {
 		timeout = defaultTimeout
@@ -44,12 +84,19 @@ type checkURLResponse struct {
 	BookmarkID string `json:"bookmarkId"`
 }
 
+// bookmark is Karakeep's own shape. Content differs by type: a link has url,
+// a text or an asset may have sourceUrl.
 type bookmark struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Content struct {
-		URL   string `json:"url"`
-		Title string `json:"title"`
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	Note      string    `json:"note"`
+	CreatedAt time.Time `json:"createdAt"`
+	Content   struct {
+		URL         string `json:"url"`
+		SourceURL   string `json:"sourceUrl"`
+		Title       string `json:"title"`
+		Description string `json:"description"`
+		HTMLContent string `json:"htmlContent"`
 	} `json:"content"`
 }
 
@@ -113,35 +160,57 @@ func (c *Client) find(ctx context.Context, link string) (*bookmark, error) {
 	// is an error and must not be read as "not there", which would silently
 	// duplicate every Bookmark on a rerun.
 	var checked checkURLResponse
-	if err := c.get(ctx, "check-url", "/api/v1/bookmarks/check-url?url="+url.QueryEscape(link), &checked); err != nil {
+	if err := c.call(ctx, http.MethodGet, "check-url", "/api/v1/bookmarks/check-url?url="+url.QueryEscape(link), nil, &checked); err != nil {
 		return nil, err
 	}
 	if checked.BookmarkID == "" {
 		return nil, nil
 	}
 	var found bookmark
-	if err := c.get(ctx, "get bookmark", "/api/v1/bookmarks/"+url.PathEscape(checked.BookmarkID), &found); err != nil {
+	if err := c.callOne(ctx, http.MethodGet, "get bookmark", checked.BookmarkID, "", nil, &found); err != nil {
 		return nil, err
 	}
 	return &found, nil
 }
 
-func (c *Client) get(ctx context.Context, operation, path string, out any) error {
-	response, err := c.do(ctx, http.MethodGet, path, nil)
+// call decodes a 200 into out; anything else is an error.
+func (c *Client) call(ctx context.Context, method, operation, path string, body io.Reader, out any) error {
+	response, err := c.do(ctx, method, path, body)
 	if err != nil {
 		return err
 	}
 	defer response.Body.Close()
+	return decode(operation, response, out)
+}
+
+// callOne is call on one Bookmark, where a 404 is ErrNotFound. Elsewhere a 404
+// means the address is wrong.
+func (c *Client) callOne(ctx context.Context, method, operation, id, query string, body io.Reader, out any) error {
+	response, err := c.do(ctx, method, "/api/v1/bookmarks/"+url.PathEscape(id)+query, body)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("%w: %s %s", ErrNotFound, operation, id)
+	}
+	return decode(operation, response, out)
+}
+
+func decode(operation string, response *http.Response, out any) error {
 	if response.StatusCode != http.StatusOK {
 		return statusError(operation, response)
 	}
 	if err := json.NewDecoder(response.Body).Decode(out); err != nil {
-		return fmt.Errorf("karakeep: decode %s: %w", operation, err)
+		return fmt.Errorf("%w: decode %s: %w", ErrUnavailable, operation, err)
 	}
 	return nil
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
+	if c.baseURL == "" || c.apiKey == "" {
+		return nil, ErrNotConfigured
+	}
 	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
 	if err != nil {
 		return nil, err
@@ -153,12 +222,12 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader) (*
 	}
 	response, err := c.http.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("karakeep: %s %s: %w", method, path, err)
+		return nil, fmt.Errorf("%w: %s %s: %w", ErrUnavailable, method, path, err)
 	}
 	return response, nil
 }
 
 func statusError(operation string, response *http.Response) error {
 	detail, _ := io.ReadAll(io.LimitReader(response.Body, 512))
-	return fmt.Errorf("karakeep: %s returned %s: %s", operation, response.Status, strings.TrimSpace(string(detail)))
+	return evidence.FromStatus(fmt.Errorf("%w: %s returned %s: %s", ErrUnavailable, operation, response.Status, strings.TrimSpace(string(detail))), response.StatusCode)
 }

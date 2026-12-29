@@ -25,6 +25,7 @@ var safeFields = map[string]bool{
 	"Logging.Format":     true,
 	"Database.Host":      true,
 	"Database.Port":      true,
+	"Install.ID":         true,
 }
 
 // bootLines is every log line boot emits from config, keyed by message. Adding
@@ -58,6 +59,18 @@ func TestStartupFieldsLeakNoSecrets(t *testing.T) {
 		}
 		if !present && safeFields[path] {
 			t.Errorf("boot log is missing expected non-sensitive field %s\nlog output: %s", path, out)
+		}
+	}
+}
+
+// TestStartupShowsAnUnsetVersionAndInstallID: a test build is given no commit
+// and an empty Config has no install ID. Both keys stay in the line, blank.
+func TestStartupShowsAnUnsetVersionAndInstallID(t *testing.T) {
+	var buf bytes.Buffer
+	slog.New(slog.NewJSONHandler(&buf, nil)).Info("agregado starting", startupFields(&config.Config{})...)
+	for _, want := range []string{`"version":""`, `"install_id":""`} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("boot line lacks %s\nlog output: %s", want, buf.String())
 		}
 	}
 }

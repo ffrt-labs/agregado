@@ -11,6 +11,7 @@ import "github.com/caarlos0/env/v10"
 type BridgeAdmin struct {
 	Http
 	Logging
+	Install    Install
 	Cloudflare BridgeAdminCloudflare
 	Bridge     BridgeAdminBridge
 	Miniflux   BridgeAdminMiniflux

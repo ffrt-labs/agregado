@@ -43,6 +43,7 @@ env:
   # internal/config (agregado#269).
   LOG_LEVEL: ${{ vars.LOG_LEVEL }}
   LOG_FORMAT: ${{ vars.LOG_FORMAT }}
+  INSTALL_ID: ${{ vars.INSTALL_ID }}
 
   # n8n-to-Agregado article enrichment ingress (agregado#144).
   ENRICHMENT_SECRET: ${{ secrets.ENRICHMENT_SECRET }}
@@ -131,6 +132,9 @@ jobs:
           ls -la /bin/docker || echo "not at /bin/docker"
 
       - name: Build images
+        env:
+          # The commit checked out above; both apps log it at boot.
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
         run: /usr/bin/docker compose --profile prod build --no-cache
 
       - name: Start database

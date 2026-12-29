@@ -11,7 +11,11 @@ WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . ./
-RUN CGO_ENABLED=0 GOOS=linux go build -o /bin/app ./cmd/${CMD}
+# The commit the apps log at boot; blank when the builder does not pass one.
+ARG COMMIT=
+RUN CGO_ENABLED=0 GOOS=linux go build \
+    -ldflags "-X github.com/felipeafreitas/agregado/internal/provenance.commit=${COMMIT}" \
+    -o /bin/app ./cmd/${CMD}
 
 FROM debian:bookworm-slim
 

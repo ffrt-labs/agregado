@@ -96,6 +96,18 @@
 {{if .Goals.Parked}}<ul class="goals">{{range .Goals.Parked}}{{template "goal" .}}{{end}}</ul>{{else}}<p class="muted empty">No Parked Goals.</p>{{end}}
 </section>
 
+<section class="panel" id="tab-evening" data-tab="evening"{{if ne .Tab "evening"}} hidden{{end}}>
+<h2 class="label">Evening notification</h2>
+<p class="dek">One message an evening, when the Evening Set has something waiting: how many articles, and about how long they take. No titles.</p>
+{{if .Evening.Ignored}}<p class="notice">It turned itself off: the set was not opened on {{.EveningOff}} evenings in a row. Turn it on to start again.</p>{{end}}
+<form method="post" action="/settings/evening" data-async>
+  <div class="actions"><label><input type="checkbox" name="on" value="1"{{if .Evening.On}} checked{{end}}> Send it</label></div>
+  <div class="actions"><label>At, Berlin time <input type="time" name="at" value="{{.Evening.At}}" min="04:00" max="03:30" required></label></div>
+  <p class="dek note">Before 17:00, the set is made that early too, without what you save later in the day. After midnight, up to 03:30, still counts as the evening before.</p>
+  <div class="actions"><button class="primary">Save</button></div>
+</form>
+</section>
+
 <section class="panel" id="tab-stories" data-tab="stories"{{if ne .Tab "stories"}} hidden{{end}}>
 <h2 class="label">Stories</h2>
 <p class="dek">A Story is one event reported by Articles from several Outlets or Roundups. Fewer Sources than this, and the Articles are judged alone.</p>

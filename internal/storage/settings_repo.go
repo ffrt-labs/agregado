@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/eveningset"
 	"github.com/felipeafreitas/agregado/internal/stories"
 	"github.com/felipeafreitas/agregado/internal/writeups"
 )
@@ -152,4 +153,42 @@ func (r *SettingsRepo) WriteUpSections(ctx context.Context) ([]string, error) {
 
 func (r *SettingsRepo) SetWriteUpSections(ctx context.Context, sections []string) error {
 	return r.set(ctx, map[string]any{writeUpSectionsKey: sections})
+}
+
+// eveningNotificationKey holds the Evening Set's notification (#313), as a
+// storedNotification.
+const eveningNotificationKey = "evening_notification"
+
+type storedNotification struct {
+	At    string    `json:"at"` // "21:00", in Berlin
+	On    bool      `json:"on"`
+	Since time.Time `json:"since"`
+}
+
+var _ eveningset.NotificationSettingsStore = (*SettingsRepo)(nil)
+
+// EveningNotification is the stored choice, the default when unset or no
+// longer valid.
+func (r *SettingsRepo) EveningNotification(ctx context.Context) (eveningset.NotificationSettings, error) {
+	var raw []byte
+	err := r.db.pool.QueryRow(ctx, `SELECT value FROM settings WHERE key = $1`, eveningNotificationKey).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return eveningset.DefaultNotificationSettings, nil
+	}
+	if err != nil {
+		return eveningset.NotificationSettings{}, err
+	}
+	var stored storedNotification
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return eveningset.DefaultNotificationSettings, nil
+	}
+	at, err := eveningset.ParseNotifyAt(stored.At)
+	if err != nil {
+		return eveningset.DefaultNotificationSettings, nil
+	}
+	return eveningset.NotificationSettings{At: at, On: stored.On, Since: stored.Since}, nil
+}
+
+func (r *SettingsRepo) SetEveningNotification(ctx context.Context, s eveningset.NotificationSettings) error {
+	return r.set(ctx, map[string]any{eveningNotificationKey: storedNotification{At: s.At.String(), On: s.On, Since: s.Since}})
 }

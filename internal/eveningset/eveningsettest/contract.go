@@ -20,9 +20,15 @@ import (
 func day(d int) time.Time     { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
 func hour(d, h int) time.Time { return time.Date(2026, 12, d, h, 0, 0, 0, time.UTC) }
 
+// Store is all that is stored about the Evening Sets.
+type Store interface {
+	eveningset.Store
+	eveningset.NotificationStore
+}
+
 // StoreContract is what every eveningset.Store must do. open gives a new,
 // empty one.
-func StoreContract(t *testing.T, open func(*testing.T) eveningset.Store) {
+func StoreContract(t *testing.T, open func(*testing.T) Store) {
 	ctx := context.Background()
 	must := func(t *testing.T, err error) {
 		t.Helper()
@@ -30,7 +36,7 @@ func StoreContract(t *testing.T, open func(*testing.T) eveningset.Store) {
 			t.Fatal(err)
 		}
 	}
-	stored := func(t *testing.T, s eveningset.Store, evening time.Time) eveningset.Set {
+	stored := func(t *testing.T, s Store, evening time.Time) eveningset.Set {
 		t.Helper()
 		set, found, err := s.Set(ctx, evening)
 		if err != nil || !found {
@@ -51,7 +57,7 @@ func StoreContract(t *testing.T, open func(*testing.T) eveningset.Store) {
 		}
 		return items
 	}
-	save := func(t *testing.T, s eveningset.Store, d int, refs ...string) {
+	save := func(t *testing.T, s Store, d int, refs ...string) {
 		t.Helper()
 		must(t, s.Save(ctx, eveningset.Set{Evening: day(d), BuiltAt: hour(d, 18), Items: bookmarks(refs...)}))
 	}
@@ -339,6 +345,82 @@ func StoreContract(t *testing.T, open func(*testing.T) eveningset.Store) {
 		}
 		if ok, err := s.TakeMatchCall(ctx, day(3), 0); err != nil || ok {
 			t.Errorf("a limit of none = %v, %v", ok, err)
+		}
+	})
+
+	t.Run("an evening's notification is claimed once, however many ask at once", func(t *testing.T) {
+		s := open(t)
+		if ok, err := s.ClaimNotification(ctx, day(1), hour(1, 20)); err != nil || ok {
+			t.Errorf("without a set: %v, %v", ok, err)
+		}
+		save(t, s, 1, "a")
+		save(t, s, 2, "a")
+		var claimed atomic.Int32
+		var wg sync.WaitGroup
+		for range 12 {
+			wg.Go(func() {
+				ok, err := s.ClaimNotification(ctx, day(1), hour(1, 20))
+				if err != nil {
+					t.Error(err)
+				}
+				if ok {
+					claimed.Add(1)
+				}
+			})
+		}
+		wg.Wait()
+		if claimed.Load() != 1 {
+			t.Errorf("claimed %d times", claimed.Load())
+		}
+		if ok, err := s.ClaimNotification(ctx, day(2), hour(2, 20)); err != nil || !ok {
+			t.Errorf("the next evening = %v, %v", ok, err)
+		}
+	})
+
+	t.Run("ignored evenings are those sent and not used, in a row, since then", func(t *testing.T) {
+		s := open(t)
+		for d := 1; d <= 9; d++ {
+			save(t, s, d, "a")
+		}
+		sent := func(d int) {
+			t.Helper()
+			_, err := s.ClaimNotification(ctx, day(d), hour(d, 20))
+			must(t, err)
+			must(t, s.NotificationSent(ctx, day(d), hour(d, 20)))
+		}
+		want := func(since time.Time, before, n int) {
+			t.Helper()
+			if got, err := s.IgnoredInARow(ctx, since, day(before)); err != nil || got != n {
+				t.Errorf("ignored since %s, before %d: %d, %v; want %d", since, before, got, err, n)
+			}
+		}
+		want(time.Time{}, 9, 0)
+		if err := s.NotificationSent(ctx, day(1), hour(1, 20)); !errors.Is(err, eveningset.ErrNotClaimed) {
+			t.Errorf("sent without a claim: %v", err)
+		}
+		for _, d := range []int{1, 2, 3, 5, 6} {
+			sent(d)
+		}
+		_, err := s.ClaimNotification(ctx, day(4), hour(4, 20)) // and the send failed
+		must(t, err)
+		want(time.Time{}, 7, 5)
+		want(time.Time{}, 6, 4)
+		// Since a moment, that one included.
+		want(hour(3, 20), 7, 3)
+		want(hour(3, 21), 7, 2)
+		// The first confirmation stays.
+		must(t, s.NotificationSent(ctx, day(2), hour(8, 9)))
+		want(hour(3, 21), 7, 2)
+
+		must(t, s.Opened(ctx, day(2), hour(2, 21)))
+		want(time.Time{}, 7, 3)
+		// An opening on an evening that was not notified says nothing.
+		must(t, s.Opened(ctx, day(4), hour(4, 21)))
+		want(time.Time{}, 7, 3)
+		for i, action := range []eveningset.Action{eveningset.OpenOriginal, eveningset.Skip, eveningset.Done} {
+			d := []int{3, 5, 6}[i]
+			must(t, s.Act(ctx, day(d), 1, action, hour(d, 22)))
+			want(time.Time{}, 7, []int{2, 1, 0}[i])
 		}
 	})
 }

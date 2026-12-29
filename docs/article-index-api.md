@@ -87,6 +87,32 @@ At most three are active. `version` changes whenever an active Goal is added, re
 Parked or removed, so a match stored under another version is stale. `activated_at` is when
 the Goal last became active, kept while it is Parked, or `null` if it never was.
 
+## The evening notification
+
+n8n asks every few minutes whether to send the Evening Set's one notification
+(ADR-0019, `n8n/README.md`), with the same `X-Enrichment-Secret`.
+
+`POST /api/private/evening/notification` answers `{"due": false}`, or:
+
+```json
+{
+  "due": true,
+  "evening": "2026-12-29",
+  "title": "Evening Set",
+  "text": "3 articles are waiting, about 14 minutes to read.\nhttps://agregado.example/evening",
+  "link": "https://agregado.example/evening"
+}
+```
+
+It is a `POST` because it says yes **once an evening at most**: whoever is told yes
+must send it, and asking again answers no. `link`, and the line in `text`, are absent
+when `PUBLIC_BASE_URL` is unset. It answers `503` when Karakeep does not answer, which
+uses nothing up.
+
+`POST /api/private/evening/notification/{evening}/sent` records that it went out
+(`204`, safe to repeat; `404` when that evening was never due). Without it, the evening
+does not count towards the 7 ignored in a row that turn the notification off.
+
 ## Preference-regeneration evidence
 
 n8n retrieves `GET /api/private/preferences/signals` with the same

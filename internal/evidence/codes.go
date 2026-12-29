@@ -44,6 +44,7 @@ var (
 	DigestBuildFailed   = newCode("digest.build_failed")
 	// DigestWeekendFailed: the Digest goes out, without its weekend block.
 	DigestWeekendFailed         = newCode("digest.weekend_failed")
+	EveningNotificationFailed   = newCode("evening.notification_failed")
 	FeedbackVoteFailed          = newCode("feedback.vote_failed")
 	FeedbackExportFailed        = newCode("feedback.export_failed")
 	GoalsLoadFailed             = newCode("goals.load_failed")

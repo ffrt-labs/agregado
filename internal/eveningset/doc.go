@@ -52,6 +52,8 @@
 //   - evening_set_launch: the first try that reached Karakeep.
 //   - evening_sets.opened_at: the first time the page showed the set. An
 //     evening is opened or not; there is no count of visits.
+//   - evening_sets.notification_claimed_at, notified_at: when n8n was told to
+//     send the evening's notification, and when it said it had.
 //   - evening_set_items: what was offered, and when it was Skipped, Done,
 //     archived in Karakeep, or had its original opened; whether a Goal brought it
 //     back, and the reader's Takeaway.
@@ -66,14 +68,23 @@
 //
 // Done is kept even with Karakeep down; ToArchive is what it has not heard yet.
 //
+// # The notification
+//
+// n8n asks every five minutes (Handler, n8n/README.md) and sends when told to
+// (Notifier). The answer is yes once an evening, within an hour of the time in
+// Settings, and only when something waits. The yes is stored before it is given,
+// so a send that fails is a missed evening, never a second message. n8n then
+// confirms the send. MaxIgnored confirmed evenings in a row on which the set was
+// not used turn the notification off, which is worked out when asked
+// (Notifier.Status), not stored.
+//
 // # Seams
 //
-// Is a set waiting tonight (#313): Service.Tonight, then Set.Waiting and
-// Set.MinutesWaiting. It builds the set if it may be built, so do not call it
-// before the notification is due, and it does not count as opening the set;
-// only Shown does. Config.Opens moves the opening earlier when the
-// notification is before 17:00.
+// Is a set waiting tonight: Service.Tonight, then Set.Waiting and
+// Set.MinutesWaiting. It builds the set if it may be built, and does not count
+// as opening it; only Shown does.
 //
-// Store changes need both the SQL and eveningsettest.Memory;
-// eveningsettest.StoreContract is where to say how they behave.
+// Store and NotificationStore changes need both the SQL and
+// eveningsettest.Memory; eveningsettest.StoreContract is where to say how they
+// behave.
 package eveningset

@@ -1,0 +1,164 @@
+{
+  "name": "Evening notification (every 5 minutes)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/5 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "evening-notification-schedule",
+      "name": "Evening notification schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const __mods = {};\nconst __req = (p) => (p.startsWith('./') ? __mods[p.slice(2)] : require(p));\n__mods.eveningnotification = (function (require) { const module = { exports: {} }; const exports = module.exports;\n// The Evening Set's one notification (agregado#313, ADR-0019). Agregado says\n// whether it is due, and its text; this asks, sends, and says that it was sent.\n//\n// Agregado says yes once an evening. A send that fails is not repeated: the\n// channel may have taken it and lost the answer, and one missed notification is\n// better than two. An evening whose send is not confirmed does not count as\n// ignored.\n\n// Longer than Agregado takes at most to build a set (a minute): giving up\n// earlier could lose a yes.\nconst ASK_TIMEOUT_MS = 90_000;\nconst TIMEOUT_MS = 30_000;\nconst CONFIRM_TRIES = 3;\n// A poll or two fail whenever Agregado restarts.\nconst FAILED_POLLS_TO_ALERT = 3;\nconst REMIND_AFTER_MS = 24 * 60 * 60 * 1000;\n\nfunction config(env) {\n\tconst get = (name) => {\n\t\tif (!env[name]) throw new Error(`${name} is not set`);\n\t\treturn String(env[name]);\n\t};\n\treturn {\n\t\tendpoint: `${get(\"AGREGADO_BASE_URL\").replace(/\\/+$/, \"\")}/api/private/evening/notification`,\n\t\tsecret: get(\"ENRICHMENT_SECRET\"),\n\t\tchannel: get(\"BRIDGE_ALERT_URL\"),\n\t};\n}\n\n// describeError never repeats a message or a body: they can name a private\n// host.\nfunction describeError(err) {\n\tconst status = err && (err.httpCode || err.statusCode || err.status || (err.response && (err.response.status || err.response.statusCode)));\n\treturn status ? `HTTP ${status}` : (err && err.code) || \"no usable answer\";\n}\n\n// poll does one run. It returns the evening it sent for, or \"\", and a message\n// to alert with, or \"\". A send that failed throws: an alert would take the same\n// channel. `state` is kept between runs and updated in place.\nasync function poll({ http, env, state, now }) {\n\tconst cfg = config(env); // before asking, so that a yes can be sent\n\tconst agregado = (url, timeout) => http({ method: \"POST\", url, headers: { \"X-Enrichment-Secret\": cfg.secret }, json: true, timeout });\n\n\tlet answer;\n\ttry {\n\t\tanswer = await agregado(cfg.endpoint, ASK_TIMEOUT_MS);\n\t\tif (!answer || typeof answer.due !== \"boolean\") throw new Error(\"not Agregado's answer\");\n\t} catch (err) {\n\t\treturn { sent: \"\", message: failedPoll(state, describeError(err), now) };\n\t}\n\tdelete state.failedPolls;\n\tdelete state.alertedAt;\n\tif (!answer.due) return { sent: \"\", message: \"\" };\n\n\tconst headers = { \"Content-Type\": \"text/plain; charset=utf-8\", Title: answer.title };\n\tif (answer.link) headers.Click = answer.link;\n\ttry {\n\t\tawait http({ method: \"POST\", url: cfg.channel, headers, body: answer.text, timeout: TIMEOUT_MS });\n\t} catch (err) {\n\t\tthrow new Error(`the notification for ${answer.evening} may not have arrived (${describeError(err)}); it is not sent again`);\n\t}\n\n\tfor (let tries = 1; ; tries++) {\n\t\ttry {\n\t\t\tawait agregado(`${cfg.endpoint}/${answer.evening}/sent`, TIMEOUT_MS);\n\t\t\treturn { sent: answer.evening, message: \"\" };\n\t\t} catch (err) {\n\t\t\tif (tries === CONFIRM_TRIES) throw new Error(`the notification for ${answer.evening} was sent, but Agregado could not record it (${describeError(err)})`);\n\t\t}\n\t}\n}\n\n// failedPoll counts polls that failed in a row and words the alert at the\n// third, then once a day.\nfunction failedPoll(state, error, now) {\n\tstate.failedPolls = (state.failedPolls || 0) + 1;\n\tif (state.failedPolls < FAILED_POLLS_TO_ALERT || (state.alertedAt && now - state.alertedAt < REMIND_AFTER_MS)) return \"\";\n\tstate.alertedAt = now;\n\treturn `Agregado could not say whether the evening notification is due, ${state.failedPolls} times in a row: ${error}. It is asked again every 5 minutes.`;\n}\n\nmodule.exports = { poll };\n\nreturn module.exports; })(__req);\n\n\nconst http = (options) => this.helpers.httpRequest(options);\nreturn [{ json: await __mods.eveningnotification.poll({ http, env: $env, state: $getWorkflowStaticData(\"global\"), now: Date.now() }) }];\n"
+      },
+      "id": "ask-and-send",
+      "name": "Ask and send",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "onError": "stopWorkflow"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-message",
+              "leftValue": "={{ $json.message }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "anything-to-report",
+      "name": "Anything to report?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BRIDGE_ALERT_URL }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "text/plain",
+        "body": "={{ $json.message }}\nCheck n8n execution {{ $execution.id }}.",
+        "options": {}
+      },
+      "id": "notify-failure",
+      "name": "Notify failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "asking Agregado about the evening notification failed"
+      },
+      "id": "fail",
+      "name": "Fail execution",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        880,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Evening notification schedule": {
+      "main": [
+        [
+          {
+            "node": "Ask and send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask and send": {
+      "main": [
+        [
+          {
+            "node": "Anything to report?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything to report?": {
+      "main": [
+        [
+          {
+            "node": "Notify failure",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Notify failure": {
+      "main": [
+        [
+          {
+            "node": "Fail execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

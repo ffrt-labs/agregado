@@ -30,6 +30,8 @@ flowchart LR
     PWA[Agregado PWA Settings] -->|edit or restore PREFERENCES.md| AGG
     AGG --> PREF[(preference_profiles in Postgres)]
     N8N -->|nightly regenerate call| AGG
+    N8N -->|ask if the evening notification is due| AGG
+    N8N -->|send it| PHONE[Notification channel on the phone]
 
     TELEGRAM[Telegram URL] --> N8N
     N8N --> KEEP[Karakeep]

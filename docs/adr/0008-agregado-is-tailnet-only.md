@@ -286,7 +286,7 @@ already gives.
 | Article page, Story page (`/stories/{id}`, `/e/{date}/s/{id}`; each records the first Open) | Tailnet | Unguessable Article Index or Story ID |
 | Vote from an Article or Story page (`POST .../vote`) | Tailnet | Same-origin check |
 | Vote link from the Digest email (`GET /stories/{id}/vote/{vote}`, `GET /e/{date}/s/{id}/vote/{vote}`) | Tailnet | Unguessable Story ID, as the `/f` link |
-| Settings: Source types, PREFERENCES.md edit and restore, Stories, Headlines, weekend block, Write-ups (`POST`) | Tailnet | Same-origin check |
+| Settings: Source types, PREFERENCES.md edit and restore, Stories, Headlines, weekend block, evening notification, Write-ups (`POST`) | Tailnet | Same-origin check |
 | Manifest, service worker, static files | Tailnet | None |
 | Errors in the browser (`POST /evidence`, added 2026-12-29) | Tailnet | Same-origin check, 1 KiB body, one rate limit for the whole app |
 

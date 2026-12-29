@@ -13,6 +13,7 @@
     "database.unavailable": "The database could not be reached or refused to serve",
     "digest.build_failed": "The daily Digest could not be built",
     "digest.weekend_failed": "The Digest went out without its weekend block, which could not be read",
+    "evening.notification_failed": "Whether to send the Evening Set's notification could not be decided or recorded",
     "feedback.export_failed": "The reader's votes and Opens could not be read for export",
     "feedback.vote_failed": "A vote from an email link could not be stored",
     "goals.load_failed": "The Goals could not be read for the private API",

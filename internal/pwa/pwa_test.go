@@ -14,6 +14,8 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
+	"github.com/felipeafreitas/agregado/internal/eveningset"
+	"github.com/felipeafreitas/agregado/internal/eveningset/eveningsettest"
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
 	"github.com/felipeafreitas/agregado/internal/preferences"
 	"github.com/felipeafreitas/agregado/internal/sources"
@@ -157,6 +159,7 @@ type fixture struct {
 	happenings    fakeHappenings
 	goals         *fakeGoals
 	evening       Evening
+	notification  EveningNotification
 	now           time.Time
 }
 
@@ -180,6 +183,7 @@ func newFixture() *fixture {
 		sections:      &fakeSections{},
 		threads:       fakeThreads{},
 		goals:         &fakeGoals{},
+		notification:  eveningset.NewNotifier(nil, &eveningsettest.Memory{}, &eveningsettest.Settings{}, ""),
 	}
 }
 
@@ -216,6 +220,7 @@ func (f *fixture) serve(r *http.Request) *httptest.ResponseRecorder {
 		Happenings:    f.happenings,
 		Goals:         f.goals,
 		Evening:       f.evening,
+		Notification:  f.notification,
 		Now:           func() time.Time { return f.now },
 	})
 	router := chi.NewRouter()

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/felipeafreitas/agregado/internal/resend"
+	"github.com/felipeafreitas/agregado/internal/weberrors"
 )
 
 // Activate is fakeStore's half of SourceStore.Activate: only a Pending row
@@ -102,6 +103,7 @@ func TestConfirm_ShowsAPendingSourcesMailWithItsLinksButNeverTheEmail(t *testing
 		`href="https://tldr.tech/confirm?t=a&amp;u=1"`, "Yes, subscribe me",
 		`action="/sources/tldr/activate"`,
 	)
+	body = strings.Replace(body, string(weberrors.Tag()), "", 1) // the page's own script
 	for _, leaked := range []string{"Today's Brew", "<script>", "steal()", `style="color:red"`, "<b>subscribe</b>"} {
 		if strings.Contains(body, leaked) {
 			t.Errorf("page leaks %q\n%s", leaked, body)

@@ -16,6 +16,7 @@ import (
 
 	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/miniflux"
+	"github.com/felipeafreitas/agregado/internal/weberrors"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 )
@@ -29,8 +30,12 @@ const statsWindow = 30 * 24 * time.Hour
 //go:embed templates/*.html
 var templateFS embed.FS
 
+//go:embed static/*.js
+var staticFS embed.FS
+
 var templates = template.Must(template.New("").Funcs(template.FuncMap{
-	"date": func(t *time.Time) string { return t.UTC().Format("2006-01-02") },
+	"reporter": weberrors.Tag,
+	"date":     func(t *time.Time) string { return t.UTC().Format("2006-01-02") },
 	"title": func(status Status) string {
 		if status == "" {
 			return ""
@@ -77,6 +82,7 @@ func (a *App) Routes() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"status":"ok"}`))
 	})
+	a.scriptRoutes(r)
 	r.Get("/", a.list)
 	r.Get("/sources/new", a.newSource)
 	r.Post("/sources", a.addSource)
@@ -85,6 +91,25 @@ func (a *App) Routes() http.Handler {
 	r.Get("/sources/{alias}/confirm", a.confirm)
 	r.Post("/sources/{alias}/activate", a.activate)
 	return r
+}
+
+// scriptRoutes serves the pages' scripts and takes the reports of the errors
+// they throw.
+func (a *App) scriptRoutes(r chi.Router) {
+	var scripts []weberrors.Script
+	for _, name := range []string{"add.js", "list.js"} {
+		body, err := staticFS.ReadFile("static/" + name)
+		if err != nil {
+			panic("bridgeadmin: missing embedded " + name)
+		}
+		r.Get("/static/"+name, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Write(body)
+		})
+		scripts = append(scripts, weberrors.Script{Path: "/static/" + name, File: "internal/bridgeadmin/static/" + name, Source: body})
+	}
+	r.Method(http.MethodPost, weberrors.Path, weberrors.New("bridge-admin", scripts...))
 }
 
 func (a *App) feedURL(alias string) string {

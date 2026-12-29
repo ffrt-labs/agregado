@@ -14,12 +14,19 @@
 // Static files are network-first too: app.css and app.js change with each
 // release, and serving them from the cache kept an installed app on the old
 // ones until CACHE was bumped. The cache is only for offline.
-const CACHE = "agregado-v6";
+const CACHE = "agregado-v7";
 const SHELL = ["/", "/static/app.css", "/static/app.js", "/manifest.webmanifest", "/static/icon-192.png"];
 const PREFETCH_HEADER = "X-Agregado-Prefetch";
 
 self.addEventListener("install", (event) => {
-	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+	event.waitUntil(
+		caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()).catch((error) => {
+			// Agregado could not be reached. The install must fail, so that the
+			// browser tries again later, but it is not an error to report.
+			if (error instanceof TypeError) error.expected = true;
+			throw error;
+		}),
+	);
 });
 
 self.addEventListener("activate", (event) => {

@@ -98,12 +98,20 @@ if ("serviceWorker" in navigator) {
 		const buttons = form.querySelectorAll("button");
 		buttons.forEach((b) => (b.disabled = true));
 		try {
-			const res = await fetch(form.action, { method: "POST", body, credentials: "same-origin" });
-			if (!res.ok) {
-				say("Not saved: " + (await res.text()).trim(), true);
+			let ok, text;
+			try {
+				const res = await fetch(form.action, { method: "POST", body, credentials: "same-origin" });
+				ok = res.ok;
+				text = await res.text();
+			} catch {
+				say("Not saved: Agregado could not be reached.", true);
 				return;
 			}
-			const page = new DOMParser().parseFromString(await res.text(), "text/html");
+			if (!ok) {
+				say("Not saved: " + text.trim(), true);
+				return;
+			}
+			const page = new DOMParser().parseFromString(text, "text/html");
 			const fresh = page.querySelector('section.panel[data-tab="' + panel.dataset.tab + '"]');
 			if (fresh) {
 				fresh.hidden = false;
@@ -112,8 +120,6 @@ if ("serviceWorker" in navigator) {
 			}
 			const done = page.querySelector("main > p.notice[role=status]");
 			say(done ? done.textContent : "Saved.");
-		} catch {
-			say("Not saved: Agregado could not be reached.", true);
 		} finally {
 			buttons.forEach((b) => (b.disabled = false));
 		}

@@ -3,7 +3,6 @@ package pwa
 import (
 	"errors"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/evidence"
 	"github.com/felipeafreitas/agregado/internal/preferenceexport"
+	"github.com/felipeafreitas/agregado/internal/sameorigin"
 	"github.com/felipeafreitas/agregado/internal/telemetry"
 )
 
@@ -101,31 +101,14 @@ func (a *App) vote(w http.ResponseWriter, r *http.Request) {
 
 // sameOrigin guards every POST: the PWA has no accounts or sessions
 // (ADR-0008), so a form on another site must not be able to change anything.
-// Browsers send Sec-Fetch-Site; Origin is the fallback.
 func sameOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && !fromThisOrigin(r) {
+		if r.Method == http.MethodPost && !sameorigin.Is(r) {
 			http.Error(w, "cross-site request refused", http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
-}
-
-func fromThisOrigin(r *http.Request) bool {
-	switch r.Header.Get("Sec-Fetch-Site") {
-	case "same-origin":
-		return true
-	case "":
-	default:
-		return false
-	}
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		return false
-	}
-	u, err := url.Parse(origin)
-	return err == nil && u.Host == r.Host
 }
 
 func (a *App) notFound(w http.ResponseWriter) {

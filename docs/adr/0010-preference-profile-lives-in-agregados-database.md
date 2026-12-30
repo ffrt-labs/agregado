@@ -60,3 +60,12 @@ missing file did before.
 
 `GET /api/private/preferences/signals` stays available for inspection, but the
 regeneration no longer depends on it.
+
+## Update: one more try (2026-12-30)
+
+Two nightly runs in a row were lost to an answer that broke one rule. A
+regeneration whose output is rejected is now asked for once more, with the
+rejected answer and the reason, and the second answer is held to the same
+checks. If it fails too, the accepted profile stays in place, as above. So a
+night takes one model call, or two after a rejection; a failed call is not
+repeated.

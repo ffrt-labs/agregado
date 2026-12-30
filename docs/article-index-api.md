@@ -110,7 +110,7 @@ when `PUBLIC_BASE_URL` is unset. When Karakeep does not answer it is
 `{"due": false, "reason": "the saved links cannot be reached"}`, which uses nothing up.
 
 Every call, whatever the answer, also has up to three Bookmarks matched to the active
-Goals in the background, 40 a UTC day at most (`internal/eveningset`, `MatchMore`).
+Goals in the background, 120 a UTC day at most (`internal/eveningset`, `MatchMore`).
 
 `POST /api/private/evening/notification/{evening}/sent` records that it went out
 (`204`, safe to repeat; `404` when that evening was never due). Without it, the evening

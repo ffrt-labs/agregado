@@ -279,12 +279,12 @@ and Editions do not use it.
    `agregado/goal_match`; until then the in-code prompt is used.
 
 A Bookmark is matched to the active Goals with one short `goal_match` call,
-stored until the Goals change, at most 40 a UTC day (`MaxMatchCallsPerDay` in
-`internal/eveningset`): some 3% of Workers AI's free allowance. The calls are made
+stored until the Goals change, at most 120 a UTC day (`MaxMatchCallsPerDay` in
+`internal/eveningset`): some 4% of Workers AI's free allowance. The calls are made
 with n8n's polls for the evening notification, three at most each, whether or not
 the notification is on. Without that workflow only the few links that a set
 could offer are matched, when it is built, and links from before the first set do
-not come back. Those are matched last, 35 a day, so 700 take about three weeks. The
+not come back. Those are matched last, 115 a day, so 700 take about a week. The
 usage is in the `ai: usage` log lines with `operation=goal_match`. Discoveries (#315) add no
 call per Article: building a set embeds each active Goal, a few hundredths of a
 neuron.

@@ -19,9 +19,7 @@ func NewDigestArtifactRepo(db *DB) *DigestArtifactRepo { return &DigestArtifactR
 // Candidates returns the Articles whose Enrichment completed since the
 // previous persisted Digest ended, bounded by lookback. Both bounds are
 // computed by Postgres on the same clock that stamps enriched_at, so no Go
-// time ever has to agree with a TIMESTAMP column's time zone. What was offered
-// as a Discovery in an Evening Set is no candidate alone (#315); a Story keeps
-// all its Articles (WindowStories).
+// time ever has to agree with a TIMESTAMP column's time zone.
 func (r *DigestArtifactRepo) Candidates(ctx context.Context, day time.Time, lookback time.Duration) (digestartifact.Pool, error) {
 	var pool digestartifact.Pool
 	err := r.db.pool.QueryRow(ctx, `
@@ -32,7 +30,7 @@ func (r *DigestArtifactRepo) Candidates(ctx context.Context, day time.Time, look
 	if err != nil {
 		return pool, err
 	}
-	rows, err := r.db.pool.Query(ctx, `SELECT id, COALESCE(links_to, canonical_url), title, COALESCE(summary, ''), COALESCE(source_id, ''), COALESCE(author, ''), score, tags FROM article_index WHERE processing_status = 'complete' AND kind IN `+articleKinds+` AND enriched_at >= $1 AND enriched_at < $2 AND NOT `+offeredAsDiscovery(`article_index.id`, `COALESCE(links_to, canonical_url)`)+` ORDER BY score DESC, enriched_at DESC`, pool.Since, pool.Until)
+	rows, err := r.db.pool.Query(ctx, `SELECT id, COALESCE(links_to, canonical_url), title, COALESCE(summary, ''), COALESCE(source_id, ''), COALESCE(author, ''), score, tags FROM article_index WHERE processing_status = 'complete' AND kind IN `+articleKinds+` AND enriched_at >= $1 AND enriched_at < $2 ORDER BY score DESC, enriched_at DESC`, pool.Since, pool.Until)
 	if err != nil {
 		return pool, err
 	}

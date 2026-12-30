@@ -4,6 +4,7 @@ package storage
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -299,12 +300,18 @@ func TestADiscoveryIsKeptOutOfLaterDigests(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// pool is what the Digest picks from: digestartifact drops what is left out.
 	pool := func() digestartifact.Pool {
 		t.Helper()
 		p, err := NewDigestArtifactRepo(x.db).Candidates(ctx, day(15), 72*time.Hour)
 		if err != nil {
 			t.Fatal(err)
 		}
+		out, err := x.repo.LeftOut(ctx, p.Articles)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Articles = slices.DeleteFunc(p.Articles, func(a digestartifact.Article) bool { return slices.Contains(out, a.ID) })
 		return p
 	}
 	if p := pool(); len(p.Articles) != 4 || len(p.Stories) != 1 || len(p.Stories[0].Members) != 3 {
@@ -312,6 +319,13 @@ func TestADiscoveryIsKeptOutOfLaterDigests(t *testing.T) {
 	}
 	before := stories.Coverage(pool().Stories[0].Members)
 	x.offered(14, eveningset.Item{Kind: eveningset.Discovery, Ref: offered.ID, Title: "x", URL: "https://birds.example/winter"})
+	all, err := NewDigestArtifactRepo(x.db).Candidates(ctx, day(15), 72*time.Hour)
+	if err != nil || len(all.Articles) != 4 {
+		t.Errorf("candidates with nothing wired = %v, %v; want all four", titles(all.Articles), err)
+	}
+	if out, err := x.repo.LeftOut(ctx, []digestartifact.Article{{ID: offered.ID}, {ID: alone.ID}}); err != nil || !slices.Equal(out, []string{offered.ID}) {
+		t.Errorf("left out by ID = %v, %v; want the offered Article", out, err)
+	}
 	p := pool()
 	if got := titles(p.Articles); len(got) != 3 || contains(got, "https://other-brief.example/1") {
 		t.Errorf("candidates = %v", got)

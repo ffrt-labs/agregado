@@ -7,17 +7,22 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/felipeafreitas/agregado/internal/digestartifact"
 	"github.com/felipeafreitas/agregado/internal/eveningset"
 	"github.com/felipeafreitas/agregado/internal/stories"
 )
 
 // DiscoveryRepo finds the Evening Set's Discoveries among the Articles the
-// Digests passed over (#315). It writes nothing.
+// Digests passed over (#315), and keeps those offered out of later Digests. It
+// writes nothing.
 type DiscoveryRepo struct{ db *DB }
 
 func NewDiscoveryRepo(db *DB) *DiscoveryRepo { return &DiscoveryRepo{db: db} }
 
-var _ eveningset.PassedOverArticles = (*DiscoveryRepo)(nil)
+var (
+	_ eveningset.PassedOverArticles = (*DiscoveryRepo)(nil)
+	_ digestartifact.Exclusions     = (*DiscoveryRepo)(nil)
+)
 
 // pageKey is one page's name in SQL, whatever the link's scheme and trailing
 // slash; linkKey makes the same of a link in Go.
@@ -67,6 +72,19 @@ var passedOver = `
 func offeredAsDiscovery(id, url string) string {
 	return `EXISTS (SELECT 1 FROM evening_set_items i WHERE i.kind = 'discovery'
 	          AND (i.ref = ` + id + `::text OR i.url <> '' AND ` + pageKey(`i.url`) + ` = ` + pageKey(url) + `))`
+}
+
+// LeftOut are the Articles offered as a Discovery already, or whose page was.
+func (r *DiscoveryRepo) LeftOut(ctx context.Context, articles []digestartifact.Article) ([]string, error) {
+	ids, links := make([]string, len(articles)), make([]string, len(articles))
+	for i, a := range articles {
+		ids[i], links[i] = a.ID, a.CanonicalURL
+	}
+	rows, err := r.db.pool.Query(ctx, `SELECT a.id FROM unnest($1::text[], $2::text[]) a(id, url) WHERE `+offeredAsDiscovery(`a.id`, `a.url`), ids, links)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 func (r *DiscoveryRepo) Fitting(ctx context.Context, goal eveningset.Vector, exclude []string) (eveningset.PassedOver, bool, error) {

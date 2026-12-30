@@ -165,6 +165,7 @@ func main() {
 	writeUpBuilder := writeups.NewBuilder(provider, reader, writeUpRepo,
 		writeups.Config{Concurrency: cfg.WriteUps.Concurrency, Budget: cfg.WriteUps.Budget},
 		writeups.WithThreads(threadService))
+	discoveryRepo := storage.NewDiscoveryRepo(db)
 	digestArtifactHandler := digestartifact.NewHandler(cfg.Enrichment.Secret, digestartifact.NewService(
 		storage.NewDigestArtifactRepo(db), provider, cfg.Digest.BaseURL, cfg.Digest.MinRelevanceScore, 10,
 		digestartifact.WithTracerProvider(tracerProvider),
@@ -172,6 +173,8 @@ func main() {
 		digestartifact.WithWriter(editionWriter{writeUpBuilder}),
 		// The weekend block (#291): once a week, what Coming Up has on.
 		digestartifact.WithWeekend(happeningRepo, storage.NewSettingsRepo(db)),
+		// What the Evening Set offered is not news again (#315).
+		digestartifact.WithExclusions(discoveryRepo),
 	))
 	slog.Info("write-ups", "component", "main", "miniflux_content", minifluxClient != nil, "bridge_origin_set", cfg.WriteUps.BridgeOrigin != "",
 		"concurrency", cfg.WriteUps.Concurrency, "budget", cfg.WriteUps.Budget.String())
@@ -203,7 +206,7 @@ func main() {
 	}
 	// Its Discoveries (#315) come from what the Digests passed over. A Goal is
 	// embedded on the Articles' route; without one, none fits a Goal.
-	discoveries := eveningset.Finder{Articles: storage.NewDiscoveryRepo(db)}
+	discoveries := eveningset.Finder{Articles: discoveryRepo}
 	if router.Embeds() {
 		discoveries.Embedder = goalEmbedder{provider}
 	}

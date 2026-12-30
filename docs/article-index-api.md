@@ -60,11 +60,13 @@ version, and restoring an earlier version saves its content as a new `manual` ve
   *Topics I skip*, *Sources I trust* and *Kinds of articles I skip*, in at most 8 KiB.
 - `GET /api/private/preferences`: returns the accepted profile as Markdown, or `404`.
 - `POST /api/private/preferences/regenerate`: rewrites the profile from current votes
-  (strong evidence) and first Opens (weak evidence) in one model call. It answers
+  (strong evidence) and first Opens (weak evidence) in one model call, or two when the
+  first answer is rejected. It answers
   `{"profile", "previous", "changed", "signals"}`; `previous` is the profile it started
   from, which n8n diffs for its notification. With no evidence it changes nothing and makes no
-  model call. If the model's output fails validation, Agregado answers `502` and keeps the
-  accepted profile. Before any profile is stored, it answers `409`.
+  model call. If the model's output fails validation, Agregado asks once more, giving it the
+  rejected answer and the reason; if that fails too, it answers `502` and keeps the accepted
+  profile. A failed model call is not repeated. Before any profile is stored, it answers `409`.
 
 ## Preference-regeneration evidence
 

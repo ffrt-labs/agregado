@@ -150,8 +150,10 @@ Agregado's database (ADR-0015). This workflow is only the nightly schedule:
 it neither reads nor writes Google, and Agregado still schedules nothing.
 
 - `Regenerate` makes no model call when there is no evidence. Output that
-  fails Agregado's validation is rejected (`502`), and the accepted profile
-  stays in place.
+  fails Agregado's validation is asked for once more; if that fails too, it is
+  rejected (`502`), and the accepted profile stays in place. Two calls take at
+  most two `AI_REQUEST_TIMEOUT`s (3 minutes at the default), inside the 5
+  minutes n8n waits when a node sets no timeout.
 - A changed profile becomes current with no review step. Agregado returns the
   profile it replaced (`previous`), so `Notify change` lists the bullets added
   and removed; restoring an earlier version in the PWA's Settings is the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -49,10 +50,13 @@ type Signals interface {
 	Signals(ctx context.Context) ([]preferenceexport.Signal, error)
 }
 
-// Rewriter is the one model call that regenerates the whole profile from the
+// Rewriter makes the model calls that regenerate the whole profile from the
 // current one plus rendered Reader evidence.
 type Rewriter interface {
 	RegeneratePreferences(ctx context.Context, current, evidence string) (string, error)
+	// RevisePreferences asks again after an answer was rejected, giving the
+	// model that answer and the reason.
+	RevisePreferences(ctx context.Context, current, evidence, rejected, reason string) (string, error)
 }
 
 // maxSignals bounds the evidence in one regeneration prompt. Votes are kept
@@ -126,7 +130,8 @@ type Result struct {
 // Regenerate rewrites the accepted profile from the Reader's evidence. With no
 // evidence it changes nothing and makes no model call, so a hand-seeded
 // profile survives a cold start. Output that fails validation or
-// checkConcise is rejected and the accepted profile stays in place.
+// checkConcise is asked for once more; if that fails too, it is rejected and
+// the accepted profile stays in place. A failed call is not repeated.
 func (s *Service) Regenerate(ctx context.Context) (Result, error) {
 	current, err := s.store.Current(ctx)
 	if err != nil {
@@ -141,22 +146,39 @@ func (s *Service) Regenerate(ctx context.Context) (Result, error) {
 	}
 
 	signals = boundSignals(signals)
-	proposed, err := s.rewriter.RegeneratePreferences(ctx, current, Evidence(signals))
+	rendered := Evidence(signals)
+	proposed, err := s.rewriter.RegeneratePreferences(ctx, current, rendered)
 	if err != nil {
 		return Result{}, fmt.Errorf("regenerate: %w", err)
 	}
-	valid, err := Validate(proposed)
+	valid, err := accept(proposed, current)
 	if err != nil {
-		return Result{}, rejected(err)
-	}
-	if err := checkConcise(valid, current); err != nil {
-		return Result{}, rejected(err)
+		// The reason can quote the rejected answer, which is private, so it
+		// goes to the model and not in this line.
+		slog.WarnContext(ctx, "preferences: regenerated profile rejected, asking once more", "component", "preferences")
+		proposed, callErr := s.rewriter.RevisePreferences(ctx, current, rendered, proposed, err.Error())
+		if callErr != nil {
+			return Result{}, fmt.Errorf("regenerate again: %w", callErr)
+		}
+		if valid, err = accept(proposed, current); err != nil {
+			return Result{}, rejected(err)
+		}
 	}
 	changed, err := s.store.Save(ctx, valid, SourceRegenerated)
 	if err != nil {
 		return Result{}, err
 	}
 	return Result{Profile: valid, Previous: current, Changed: changed, Signals: len(signals)}, nil
+}
+
+// accept holds a model's answer to every rule for a regenerated profile and
+// returns it as it would be stored.
+func accept(proposed, current string) (string, error) {
+	valid, err := Validate(proposed)
+	if err != nil {
+		return "", err
+	}
+	return valid, checkConcise(valid, current)
 }
 
 func rejected(err error) error {

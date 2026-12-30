@@ -127,6 +127,11 @@ func (r *fakeRewriter) RegeneratePreferences(_ context.Context, _, evidence stri
 	return r.output, nil
 }
 
+// RevisePreferences repeats the answer: this fake never learns.
+func (r *fakeRewriter) RevisePreferences(ctx context.Context, current, evidence, _, _ string) (string, error) {
+	return r.RegeneratePreferences(ctx, current, evidence)
+}
+
 func TestReplaceStoresAnUneditedDocOnlyOnce(t *testing.T) {
 	store := &fakeStore{}
 	s := NewService(store, fakeSignals{}, &fakeRewriter{})

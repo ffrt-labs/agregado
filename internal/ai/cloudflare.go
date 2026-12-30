@@ -509,7 +509,24 @@ var markdownFenceRe = regexp.MustCompile("(?s)^```(?:markdown|md)?\\s*(.*?)\\s*`
 // RegeneratePreferences rewrites the whole PREFERENCES.md from the current
 // profile and rendered Reader evidence. The caller validates the result.
 func (p *CloudflareProvider) RegeneratePreferences(ctx context.Context, current, evidence string) (string, error) {
-	userPrompt := "Current PREFERENCES.md:\n" + current + "\n\nEvidence, strongest first:\n" + evidence
+	return p.regeneratePreferences(ctx, preferenceRegenInput(current, evidence))
+}
+
+// RevisePreferences asks for the profile again, with the same prompt and
+// evidence, after the caller rejected an answer: rejected is that answer and
+// reason the rule it broke.
+func (p *CloudflareProvider) RevisePreferences(ctx context.Context, current, evidence, rejected, reason string) (string, error) {
+	return p.regeneratePreferences(ctx, preferenceRegenInput(current, evidence)+
+		"\n\nYour previous answer was rejected: "+reason+
+		"\nCorrect that and keep to every other rule. To make room in a full section, merge bullets that overlap or leave out one you added. Return the whole profile again."+
+		"\n\nYour previous answer:\n"+rejected)
+}
+
+func preferenceRegenInput(current, evidence string) string {
+	return "Current PREFERENCES.md:\n" + current + "\n\nEvidence, strongest first:\n" + evidence
+}
+
+func (p *CloudflareProvider) regeneratePreferences(ctx context.Context, userPrompt string) (string, error) {
 	result, err := p.completeWith(ctx, OpPreferenceRegen, DefaultPrompts[OpPreferenceRegen], userPrompt, preferenceRegenOptions)
 	if err != nil {
 		return "", err

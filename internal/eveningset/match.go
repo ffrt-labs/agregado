@@ -15,9 +15,10 @@ import (
 
 const (
 	// MaxMatchCallsPerDay is matching's share of Workers AI's free 10,000
-	// neurons a day, which the Digest needs first. A call costs about 8 on the
-	// default model, so this is some 3% of them. A call that failed counts.
-	MaxMatchCallsPerDay = 40
+	// neurons a day, which the Digest needs first. A call cost about 3.6 on
+	// the default model when first measured in production, so this is some 4% of
+	// them. A call that failed counts.
+	MaxMatchCallsPerDay = 120
 	// KeptForNew is how many of them Expired Bookmarks cannot have. There can be
 	// hundreds of those, and the day's calls would be gone soon after midnight,
 	// before what is saved that day for the evening.

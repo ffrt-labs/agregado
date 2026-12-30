@@ -57,7 +57,7 @@ func TestPollsAskFirstAboutWhatCanBeOfferedThenAboutWhatExpiredTheNewestFirst(t 
 func TestAPollMakesAFewCallsAndADayNeverMoreThanItsShare(t *testing.T) {
 	r := newRig(t)
 	r.goals.set("sailing")
-	for i := range 100 {
+	for i := range 2 * eveningset.MaxMatchCallsPerDay {
 		r.old(fmt.Sprint("old ", i), -100-i)
 	}
 	midnight := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
@@ -238,7 +238,7 @@ func TestNobodyAsksTwiceOrPastTheDaysCalls(t *testing.T) {
 	r := newRig(t, func(c *eveningset.Config) { c.MatchBudget = time.Millisecond })
 	r.goals.set("sailing")
 	r.matcher.before = func(context.Context) { time.Sleep(2 * time.Millisecond) }
-	for i := range 80 {
+	for i := range 2 * eveningset.MaxMatchCallsPerDay {
 		r.save(fmt.Sprint("b", i), i%24)
 	}
 	// Two processes, as while a new version is deployed.

@@ -53,8 +53,8 @@ rest. Terms are in `CONTEXT.md`.
   *Clarified 2026-12-29 (review of #317):* links saved before the Evening Set
   began start Expired, and the Goals active at that moment can bring them back as
   a later Goal can: once each, one a set. There are hundreds, so matching goes on
-  all day, a few calls with each of n8n's polls and 40 a day at most; old links
-  get 35 of those, so all of them take about three weeks. Bookmarks that can be
+  all day, a few calls with each of n8n's polls and 120 a day at most; old links
+  get 115 of those, so all of them take about a week. Bookmarks that can be
   offered anyway are matched first.
 - **The code stays apart from the Digest's**, so the section can move to another
   app later.

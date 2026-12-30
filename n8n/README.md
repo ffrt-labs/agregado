@@ -213,7 +213,7 @@ Schedule (*/5 * * * *) → Ask and send → Anything to report? → [ends here w
    went out.
 
 - **Every poll also matches Bookmarks to the Goals.** Agregado makes up to three
-  short model calls with each, in the background after its answer, and 40 a UTC day
+  short model calls with each, in the background after its answer, and 120 a UTC day
   at most. That is most of what this workflow does all day, so leave it active with
   the notification off in Settings: without it, links from before the first Evening
   Set never come back.

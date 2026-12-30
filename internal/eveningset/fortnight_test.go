@@ -221,7 +221,7 @@ func TestTheFirstFortnight(t *testing.T) {
 	if notified != 14 {
 		t.Errorf("notified %d times in 14 evenings", notified)
 	}
-	// 35 a day less the failures: well over half of them in two weeks.
+	// 115 a day less the failures: all but the few that always fail, in two weeks.
 	matches, _ := r.store.Matches(ctx, r.goals.Version())
 	matched := 0
 	for id, m := range matches {
@@ -229,7 +229,7 @@ func TestTheFirstFortnight(t *testing.T) {
 			matched++
 		}
 	}
-	if t.Logf("after two weeks %d of the %d old ones are matched", matched, old); matched < 350 {
+	if t.Logf("after two weeks %d of the %d old ones are matched", matched, old); matched < old*9/10 {
 		t.Error("too few")
 	}
 	for _, title := range slices.Sorted(maps.Values(fresh)) {

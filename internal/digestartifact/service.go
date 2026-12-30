@@ -193,6 +193,7 @@ type Service struct {
 
 	happenings      Happenings
 	weekendSettings WeekendSettings
+	exclusions      Exclusions
 }
 
 // SelectedScore is the Langfuse score name, on each candidate's Article
@@ -280,6 +281,7 @@ func (s *Service) compute(ctx context.Context, span trace.Span, day time.Time) (
 	if err != nil {
 		return Artifact{}, false, err
 	}
+	pool.Articles = s.leaveOut(ctx, day, pool.Articles)
 	pooled := withStories(pool)
 	headlines := Headlines(pooled, pool.Headlines)
 	candidates := uniqueAndDiverse(without(pooled, headlines), s.floor, s.max)

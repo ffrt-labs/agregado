@@ -42,6 +42,8 @@ var (
 	ArticleEnrichFailed = newCode("article.enrich_failed")
 	ArticleOpenFailed   = newCode("article.open_failed")
 	DigestBuildFailed   = newCode("digest.build_failed")
+	// DigestExclusionsFailed: the Digest goes out, with no Article left out.
+	DigestExclusionsFailed = newCode("digest.exclusions_failed")
 	// DigestWeekendFailed: the Digest goes out, without its weekend block.
 	DigestWeekendFailed         = newCode("digest.weekend_failed")
 	EveningNotificationFailed   = newCode("evening.notification_failed")

@@ -1,7 +1,8 @@
 // Package eveningset is the Evening Set (CONTEXT.md, ADR-0019): up to five
 // things to read tonight, one at a time, and then an end. Service builds each
 // evening's set and records what is done with it; internal/pwa shows it at
-// /evening. It imports nothing of the Digest's, so the section can move out.
+// /evening. It imports nothing of the Digest's, and the core knows nothing of it
+// (boundary_test.go), so the section can move out.
 //
 // # An evening
 //
@@ -64,8 +65,11 @@
 // to its original and shows what the Article's stored Summary says (internal/pwa
 // reads it by Ref). It is not always there: check Item.Kind before using Ref.
 //
-// Once offered, an Article on its own stays out of later Digests
-// (storage.DigestArtifactRepo.Candidates). A Story it is in keeps it.
+// Once offered, an Article on its own stays out of later Digests, and so does
+// its page from another Source; a Story it is in keeps it. The Digest asks what
+// to leave out in its own words (digestartifact.Exclusions), storage.DiscoveryRepo
+// answers and cmd/agregado wires the two. Without an answer the Digest is built
+// with every Article.
 //
 // # What is recorded
 //

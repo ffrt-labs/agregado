@@ -58,6 +58,10 @@ rest. Terms are in `CONTEXT.md`.
   offered anyway are matched first.
 - **The code stays apart from the Digest's**, so the section can move to another
   app later.
+  *Clarified 2026-12-30 (#317, #319):* the core does not know the Evening Set. The
+  Digest asks an interface of its own which Articles to leave out, and the Evening
+  Set answers; without an answer the Digest is built with all of them. A Go test
+  fails when core code names the Evening Set.
 
 It ships as a three-week trial. It succeeds if the owner opens the set on at
 least 4 evenings a week and writes at least 3 Takeaways in total.

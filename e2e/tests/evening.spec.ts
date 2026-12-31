@@ -1,6 +1,6 @@
 // The Evening Set (#311) against the fake Karakeep (cmd/fake-karakeep) that
-// dev-safe runs. There is one set an evening and one database, so the tests
-// follow one evening: each starts where the one before left the set.
+// dev-safe runs. There is one set a day and one database, so the tests
+// follow one day: each starts where the one before left the set.
 import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
 
@@ -27,8 +27,8 @@ test("with Karakeep down there is no set yet, and the page says why", async ({ p
   await request.put(`${karakeep}/fake/down`);
   try {
     await page.goto("/");
-    await page.getByRole("banner").getByRole("link", { name: "Evening" }).click();
-    await expect(shown(page)).toHaveText("Tonight’s set can’t be made yet");
+    await page.getByRole("banner").getByRole("link", { name: "To Read" }).click();
+    await expect(shown(page)).toHaveText("Today’s set can’t be made yet");
     await expect(page.locator("main")).not.toContainText("127.0.0.1");
     await fits(page);
   } finally {
@@ -56,7 +56,7 @@ test("the first item is the one that matches a Goal, made safe to read", async (
 
   // The set is one page, so the hostile one is on it, though not shown. The
   // off-host guard fails this test if its image, frame or style loads.
-  await expect(page).toHaveTitle("Evening Set · Agregado");
+  await expect(page).toHaveTitle("To Read · Agregado");
   const hostile = page.locator('[data-item="2"]');
   await expect(hostile).toContainText("Text after the page claims to have ended.");
   expect(await hostile.locator(".copy :is(script, style, img, iframe, svg, form, input, button)").count()).toBe(0);
@@ -143,8 +143,8 @@ test.describe("with the service worker", () => {
       await page.goto("/settings?tab=trial");
       await expect(page.getByText("1 Takeaway in all.")).toBeVisible({ timeout: 500 });
     }).toPass();
-    await expect(page.locator("table.trial.weeks td")).toHaveText([/so far$/, /^1\s/, "1"]);
-    await expect(page.locator(".nights .on")).toHaveCount(1);
+    // Its weeks start with the first message, and nothing sends one here.
+    await expect(page.getByText("The trial starts with the first message that is sent.")).toBeVisible();
     const takeaway = page.locator("ul.takeaways > li");
     await expect(takeaway).toHaveCount(1);
     await expect(takeaway).toContainText("Allow a list of tags, never block one");
@@ -175,7 +175,7 @@ test("the server knows it too, and after the last item the evening is over", asy
   await page.waitForTimeout(100);
   await expect(shown(page)).toHaveText("The last typewriter repair shop in the city");
   await page.getByRole("button", { name: "Skip" }).click();
-  await expect(shown(page)).toHaveText("That’s the evening");
+  await expect(shown(page)).toHaveText("That’s all for today");
   await expect(page.locator("main button:visible")).toHaveCount(0);
   await expect(page.getByRole("searchbox")).toHaveCount(0);
 
@@ -183,6 +183,6 @@ test("the server knows it too, and after the last item the evening is over", asy
     await page.reload();
     await expect(page.locator("[data-item]")).toHaveCount(0, { timeout: 500 });
   }).toPass();
-  await expect(shown(page)).toHaveText("That’s the evening");
+  await expect(shown(page)).toHaveText("That’s all for today");
   await fits(page);
 });

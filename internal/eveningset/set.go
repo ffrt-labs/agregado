@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -89,6 +90,12 @@ type Set struct {
 	// OpenedAt is when the page first showed it, nil if it never did.
 	OpenedAt *time.Time
 	Items    []Item
+}
+
+// Used says whether the reader did anything with the set. An item acted on
+// offline can arrive before the page was ever shown online.
+func (s Set) Used() bool {
+	return s.OpenedAt != nil || slices.ContainsFunc(s.Items, func(i Item) bool { return i.Acted() || i.OriginalOpenedAt != nil })
 }
 
 // Waiting are the items neither Done nor Skipped, in order.

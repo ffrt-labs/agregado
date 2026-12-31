@@ -1,7 +1,8 @@
-// The Evening Set's one notification (agregado#313, ADR-0019). Agregado says
-// whether it is due, and its text; this asks, sends, and says that it was sent.
+// The Evening Set's notification and its reminder (agregado#313, ADR-0019), as
+// Telegram messages. Agregado says whether one is due, and its text; this asks,
+// sends, and says that it was sent.
 //
-// Agregado says yes once an evening. A send that fails is not repeated: the
+// Agregado says yes once to each. A send that fails is not repeated: the
 // channel may have taken it and lost the answer, and one missed notification is
 // better than two. An evening whose send is not confirmed does not count as
 // ignored.
@@ -23,7 +24,9 @@ function config(env) {
 	return {
 		endpoint: `${get("AGREGADO_BASE_URL").replace(/\/+$/, "")}/api/private/evening/notification`,
 		secret: get("ENRICHMENT_SECRET"),
-		channel: get("BRIDGE_ALERT_URL"),
+		// The token is part of the address, so no error may repeat it.
+		channel: `https://api.telegram.org/bot${get("TELEGRAM_BOT_TOKEN")}/sendMessage`,
+		chat: get("TELEGRAM_READING_CHAT_ID"),
 	};
 }
 
@@ -35,8 +38,8 @@ function describeError(err) {
 }
 
 // poll does one run. It returns the evening it sent for, or "", and a message
-// to alert with, or "". A send that failed throws: an alert would take the same
-// channel. `state` is kept between runs and updated in place.
+// to alert with, or "". A send that failed throws, so that it shows in n8n.
+// `state` is kept between runs and updated in place.
 async function poll({ http, env, state, now }) {
 	const cfg = config(env); // before asking, so that a yes can be sent
 	const agregado = (url, timeout) => http({ method: "POST", url, headers: { "X-Enrichment-Secret": cfg.secret }, json: true, timeout });
@@ -54,10 +57,11 @@ async function poll({ http, env, state, now }) {
 	// so nobody is alerted: the page says it too, and the next poll asks again.
 	if (!answer.due) return { sent: "", message: "" };
 
-	const headers = { "Content-Type": "text/plain; charset=utf-8", Title: answer.title };
-	if (answer.link) headers.Click = answer.link;
+	// Plain text, so nothing in it is read as markup. The link is in the text,
+	// and Telegram cannot reach it to make a preview.
+	const body = { chat_id: cfg.chat, text: `${answer.title}\n${answer.text}`, link_preview_options: { is_disabled: true } };
 	try {
-		await http({ method: "POST", url: cfg.channel, headers, body: answer.text, timeout: TIMEOUT_MS });
+		await http({ method: "POST", url: cfg.channel, body, json: true, timeout: TIMEOUT_MS });
 	} catch (err) {
 		throw new Error(`the notification for ${answer.evening} may not have arrived (${describeError(err)}); it is not sent again`);
 	}

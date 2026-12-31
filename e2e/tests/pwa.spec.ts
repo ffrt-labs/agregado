@@ -140,32 +140,32 @@ test("Settings keep the weekend block's day", async ({ page }) => {
   await expect(day.locator("option:checked")).toHaveText("Thursday");
 });
 
-test("Settings keep the evening notification's time, and whether it is sent", async ({ page }) => {
+test("Settings keep the time of the morning message, and whether it is sent", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/settings?tab=evening");
   const at = page.getByLabel("At, Berlin time");
-  const send = page.getByRole("checkbox", { name: "Send it" });
+  const send = page.getByRole("checkbox", { name: "Send them" });
   const save = page.locator("#tab-evening").getByRole("button", { name: "Save" });
-  await expect(at).toHaveValue("21:00");
+  await expect(at).toHaveValue("08:15");
   await expect(send).toBeChecked();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-  // After midnight is allowed, but not the last half hour before 04:00.
-  await at.fill("03:45");
+  // Not in the evening: that is when the reminder comes.
+  await at.fill("21:00");
   await save.click();
   expect(await at.evaluate((input: HTMLInputElement) => input.validity.valid)).toBe(false);
-  await at.fill("00:30");
+  await at.fill("12:30");
   await send.uncheck();
   await save.click();
-  await expect(page.getByRole("status")).toHaveText("Evening notification saved.");
+  await expect(page.getByRole("status")).toHaveText("To Read messages saved.");
   await page.reload();
-  await expect(at).toHaveValue("00:30");
+  await expect(at).toHaveValue("12:30");
   await expect(send).not.toBeChecked();
 
-  await at.fill("21:00");
+  await at.fill("08:15");
   await send.check();
   await save.click();
-  await expect(page.getByRole("status")).toHaveText("Evening notification saved.");
+  await expect(page.getByRole("status")).toHaveText("To Read messages saved.");
 });
 
 test("Settings keep three active Goals and ask which to Park for a fourth", async ({ page }) => {
@@ -188,7 +188,7 @@ test("Settings keep three active Goals and ask which to Park for a fourth", asyn
   }
   for (const title of ["Learn sailing", "Build a shed", "Read music"]) {
     await add(title);
-    await expect(page.getByRole("status")).toHaveText("Goals saved. They apply from the next Evening Set.");
+    await expect(page.getByRole("status")).toHaveText("Goals saved. They apply from the next set To Read.");
     await expect(goal(title).getByRole("button", { name: `Park ${title}` })).toBeVisible();
   }
 

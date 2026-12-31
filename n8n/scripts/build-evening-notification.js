@@ -3,8 +3,8 @@
 // src/eveningnotification.js (agregado#313, ADR-0019). Rerun `npm run build`
 // after editing src/ and commit the diff.
 //
-// Every five minutes: ask Agregado whether tonight's notification is due, and
-// send it. The time is chosen in Agregado's Settings, so the schedule here only
+// Every five minutes: ask Agregado whether a message about the set is due, and
+// send it on Telegram. The time is chosen in Agregado's Settings, so the schedule here only
 // has to be frequent. One Code node does the calls, through n8n's own HTTP
 // helper, because which of them can be repeated is the point.
 const path = require("node:path");
@@ -49,7 +49,7 @@ return [{ json: await __mods.eveningnotification.poll({ http, env: $env, state: 
 	{
 		parameters: {
 			method: "POST",
-			// The same plain-text notification channel as the other workflows.
+			// Where the other workflows report failures too.
 			url: "={{ $env.BRIDGE_ALERT_URL }}",
 			sendBody: true,
 			contentType: "raw",

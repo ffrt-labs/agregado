@@ -200,7 +200,7 @@ func main() {
 	// The Evening Set (#311, ADR-0019). Without Karakeep the page says it is
 	// not set up.
 	eveningRepo, settingsRepo := storage.NewEveningSetRepo(db), storage.NewSettingsRepo(db)
-	evening := eveningset.Config{Store: eveningRepo, Goals: goalRepo, Matcher: provider, Opens: eveningset.OpensWith(settingsRepo, eveningRepo)}
+	evening := eveningset.Config{Store: eveningRepo, Goals: goalRepo, Matcher: provider}
 	if cfg.Karakeep.Address != "" && cfg.Karakeep.APIKey != "" {
 		evening.Bookmarks = karakeep.New(cfg.Karakeep.Address, cfg.Karakeep.APIKey, cfg.Karakeep.Timeout)
 	}
@@ -212,12 +212,8 @@ func main() {
 	}
 	evening.Discoveries = discoveries
 	devSafe := cfg.DevSafe && router.Offline()
-	if devSafe {
-		// The offline stack is looked at and tested at any hour.
-		evening.Opens = func(context.Context, time.Time) (eveningset.TimeOfDay, error) { return eveningset.Rollover, nil }
-	}
 	eveningService := eveningset.New(evening)
-	// Its one notification (#313), which n8n asks about and sends.
+	// Its notification and reminder (#313), which n8n asks about and sends.
 	eveningNotifier := eveningset.NewNotifier(eveningService, eveningRepo, settingsRepo, cfg.Digest.BaseURL)
 	web := pwa.New(pwa.Deps{
 		Editions:    storage.NewDigestArtifactRepo(db),

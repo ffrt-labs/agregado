@@ -70,8 +70,6 @@ type Config struct {
 	// MatchBudget is how long a build waits for matching, in all. The calls it
 	// made go on without it.
 	MatchBudget time.Duration
-	// Opens may be nil. An earlier time than OpensAt opens the set earlier.
-	Opens func(ctx context.Context, now time.Time) (TimeOfDay, error)
 	// Discoveries may be nil: free places then stay free.
 	Discoveries Discoveries
 }
@@ -101,8 +99,6 @@ type Status string
 const (
 	// NotSetUp: Karakeep is not configured.
 	NotSetUp Status = "not set up"
-	// TooEarly: tonight's set is not built before Tonight.Opens.
-	TooEarly Status = "too early"
 	// Empty: nothing to offer, so far.
 	Empty Status = "empty"
 	// Ready: there is a set. Its items may all be Done or Skipped.
@@ -113,37 +109,23 @@ const (
 type Tonight struct {
 	Status  Status
 	Evening time.Time
-	// Opens is when its set can be built.
-	Opens time.Time
 	// Set is there when Ready.
 	Set Set
 }
 
-// Tonight gives the evening's set, building it if it can be and is not there
-// yet. It is ErrUnavailable when that needs Karakeep and Karakeep is down. It
-// does not count as opening the set (Shown).
+// Tonight gives the evening's set, building it if it is not there yet. It is
+// ErrUnavailable when that needs Karakeep and Karakeep is down. It does not
+// count as opening the set (Shown).
 func (s *Service) Tonight(ctx context.Context, now time.Time) (Tonight, error) {
 	tonight := Tonight{Status: NotSetUp, Evening: Evening(now)}
 	if s.Bookmarks == nil {
 		return tonight, nil
 	}
-	asked := OpensAt
-	if s.Opens != nil {
-		var err error
-		if asked, err = s.Opens(ctx, now); err != nil {
-			return tonight, err
-		}
-	}
-	tonight.Opens = opensAt(tonight.Evening, asked)
 	set, found, err := s.Store.Set(ctx, tonight.Evening)
 	if err != nil {
 		return tonight, err
 	}
 	if !found {
-		if now.Before(tonight.Opens) {
-			tonight.Status = TooEarly
-			return tonight, nil
-		}
 		// Whoever asked may leave: the next one finds it built.
 		buildCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), buildBudget)
 		defer cancel()

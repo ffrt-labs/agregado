@@ -137,7 +137,7 @@ func TestTheGoalsTabListsActiveAndParkedGoals(t *testing.T) {
 func TestAGoalIsAddedActiveOrParked(t *testing.T) {
 	f := newFixture()
 	if to, body := submit(t, f, "/settings/goals", url.Values{"title": {" Learn  sailing "}, "why": {"A trip"}, "active": {"1"}}); !strings.HasPrefix(to, "/settings?tab=goals&done=") ||
-		!strings.Contains(body, "next Evening Set") {
+		!strings.Contains(body, "next set To Read") {
 		t.Fatalf("redirected to %q", to)
 	}
 	submit(t, f, "/settings/goals", url.Values{"title": {"Shed"}, "why": {"Bikes"}, "active": {"0"}})

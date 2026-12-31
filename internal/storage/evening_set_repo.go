@@ -13,7 +13,7 @@ import (
 
 // EveningSetRepo keeps the Evening Sets, what was done with them, which
 // Goal each Bookmark matches (000037), what decides which can be offered
-// (000038), and the notification (000039).
+// (000038), and its messages (000039, 000041).
 type EveningSetRepo struct{ db *DB }
 
 func NewEveningSetRepo(db *DB) *EveningSetRepo { return &EveningSetRepo{db: db} }
@@ -144,6 +144,13 @@ func (r *EveningSetRepo) Record(ctx context.Context) (eveningset.Record, error) 
 	err := r.db.pool.QueryRow(ctx, `SELECT launched_at FROM evening_set_launch`).Scan(&record.Launch)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return record, err
+	}
+	var start *time.Time
+	if err := r.db.pool.QueryRow(ctx, `SELECT MIN(evening) FROM evening_sets WHERE notified_at IS NOT NULL`).Scan(&start); err != nil {
+		return record, err
+	}
+	if start != nil {
+		record.Start = *start
 	}
 	rows, err := r.db.pool.Query(ctx, `SELECT evening FROM evening_sets WHERE opened_at IS NOT NULL ORDER BY evening`)
 	if err != nil {
@@ -316,6 +323,13 @@ func (r *EveningSetRepo) RetryMatch(ctx context.Context, goalsVersion, bookmarkI
 func (r *EveningSetRepo) ClaimNotification(ctx context.Context, evening, at time.Time) (bool, error) {
 	tag, err := r.db.pool.Exec(ctx, `
 		UPDATE evening_sets SET notification_claimed_at = $2 WHERE evening = $1 AND notification_claimed_at IS NULL`, evening, at)
+	return err == nil && tag.RowsAffected() == 1, err
+}
+
+func (r *EveningSetRepo) ClaimReminder(ctx context.Context, evening, at time.Time) (bool, error) {
+	tag, err := r.db.pool.Exec(ctx, `
+		UPDATE evening_sets SET reminder_claimed_at = $2, notification_claimed_at = COALESCE(notification_claimed_at, $2)
+		WHERE evening = $1 AND reminder_claimed_at IS NULL`, evening, at)
 	return err == nil && tag.RowsAffected() == 1, err
 }
 

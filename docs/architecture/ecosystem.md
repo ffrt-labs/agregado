@@ -31,7 +31,7 @@ flowchart LR
     AGG --> PREF[(preference_profiles in Postgres)]
     N8N -->|nightly regenerate call| AGG
     N8N -->|ask if the evening notification is due, which also matches a few Bookmarks| AGG
-    N8N -->|send it| PHONE[Notification channel on the phone]
+    N8N -->|send it| PHONE[Telegram group for reading]
 
     TODOIST[Links in the Todoist Inbox] -->|hourly| N8N
     N8N -->|save| KEEP[Karakeep]

@@ -37,7 +37,7 @@ func withNotification(t *testing.T) (*fixture, *eveningsettest.Memory) {
 
 func TestSettingsChangeTheEveningNotification(t *testing.T) {
 	f, _ := withNotification(t)
-	inSource(t, notificationPanel(t, f), `name="on" value="1" checked`, `type="time" name="at"`, `value="21:00"`)
+	inSource(t, notificationPanel(t, f), `name="on" value="1" checked`, `type="time" name="at"`, `value="08:15"`)
 
 	save := func(form url.Values) {
 		t.Helper()
@@ -45,20 +45,20 @@ func TestSettingsChangeTheEveningNotification(t *testing.T) {
 			t.Fatalf("save = %d to %q", w.Code, w.Header().Get("Location"))
 		}
 	}
-	save(url.Values{"at": {"00:30"}, "on": {"1"}})
-	inSource(t, notificationPanel(t, f), `value="1" checked`, `value="00:30"`)
-	save(url.Values{"at": {"20:15"}})
+	save(url.Values{"at": {"12:30"}, "on": {"1"}})
+	inSource(t, notificationPanel(t, f), `value="1" checked`, `value="12:30"`)
+	save(url.Values{"at": {"10:15"}})
 	panel := notificationPanel(t, f)
-	inSource(t, panel, `value="20:15"`)
+	inSource(t, panel, `value="10:15"`)
 	if strings.Contains(panel, "checked") || strings.Contains(panel, "turned itself off") {
 		t.Errorf("turned off by hand:\n%s", panel)
 	}
 
-	w := f.serve(post("/settings/evening", url.Values{"at": {"03:45"}, "on": {"1"}}))
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "03:30") {
+	w := f.serve(post("/settings/evening", url.Values{"at": {"21:00"}, "on": {"1"}}))
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "17:00") {
 		t.Errorf("a time too late = %d %s", w.Code, w.Body)
 	}
-	inSource(t, notificationPanel(t, f), `value="20:15"`)
+	inSource(t, notificationPanel(t, f), `value="10:15"`)
 }
 
 func TestSettingsSayWhyTheNotificationTurnedItselfOff(t *testing.T) {
@@ -71,9 +71,9 @@ func TestSettingsSayWhyTheNotificationTurnedItselfOff(t *testing.T) {
 		_ = store.NotificationSent(ctx, evening, evening)
 	}
 	panel := notificationPanel(t, f)
-	inSource(t, panel, "turned itself off", "7 evenings in a row", `name="on" value="1">`)
+	inSource(t, panel, "turned itself off", "7 days in a row", `name="on" value="1">`)
 
-	f.serve(post("/settings/evening", url.Values{"at": {"21:00"}, "on": {"1"}}))
+	f.serve(post("/settings/evening", url.Values{"at": {"08:15"}, "on": {"1"}}))
 	if panel := notificationPanel(t, f); strings.Contains(panel, "turned itself off") || !strings.Contains(panel, "checked") {
 		t.Errorf("turned on again:\n%s", panel)
 	}
@@ -92,7 +92,7 @@ func TestANotificationSettingThatIsNotSavedIsAnError(t *testing.T) {
 	log := evidencetest.Capture(t)
 	f := newFixture()
 	f.notification = brokenNotification{}
-	if w := f.serve(post("/settings/evening", url.Values{"at": {"21:00"}})); w.Code != http.StatusInternalServerError {
+	if w := f.serve(post("/settings/evening", url.Values{"at": {"08:15"}})); w.Code != http.StatusInternalServerError {
 		t.Errorf("save = %d", w.Code)
 	}
 	if r := log.OneError(); r.Code != "pwa.save_failed" || r.Func != "App.saveEveningNotification" {

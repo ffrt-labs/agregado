@@ -38,8 +38,6 @@ type eveningView struct {
 	// Date names the evening, which a page kept offline may be behind on; Key
 	// is it in the actions' paths.
 	Date, Key string
-	// Opens is when tonight's set can be built, "17:00".
-	Opens string
 	// Items are those still waiting; the page shows the first.
 	Items []eveningItem
 }
@@ -115,7 +113,7 @@ func (a *App) discoveryClaims(ctx context.Context, set eveningset.Set) map[int][
 }
 
 func newEveningView(tonight eveningset.Tonight, copies map[int]eveningset.Copy, claims map[int][]string, down bool) eveningView {
-	view := eveningView{Status: tonight.Status, Down: down, Date: tonight.Evening.Format("Monday, January 2"), Key: tonight.Evening.Format(time.DateOnly), Opens: tonight.Opens.Format("15:04")}
+	view := eveningView{Status: tonight.Status, Down: down, Date: tonight.Evening.Format("Monday, January 2"), Key: tonight.Evening.Format(time.DateOnly)}
 	for i, item := range tonight.Set.Waiting() {
 		id := eveningset.ItemID{Evening: tonight.Evening, Position: item.Position}
 		shown := eveningItem{Item: item, Copy: copies[item.Position], Claims: claims[item.Position], Of: len(tonight.Set.Items), Shown: i == 0, Action: itemPath(id)}

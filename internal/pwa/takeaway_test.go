@@ -1,6 +1,7 @@
 package pwa
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -117,7 +118,7 @@ func TestTheEveningEndsWithoutTheSearchBox(t *testing.T) {
 }
 
 func TestSettingsShowTheTrialsNumbers(t *testing.T) {
-	f, _, _ := eveningFixture(t)
+	f, _, store := eveningFixture(t)
 	panel := func() string {
 		_, after, _ := strings.Cut(f.serve(get("/settings?tab=trial")).Body.String(), `id="tab-trial" data-tab="trial">`)
 		body, _, found := strings.Cut(after, "</section>")
@@ -126,9 +127,17 @@ func TestSettingsShowTheTrialsNumbers(t *testing.T) {
 		}
 		return body
 	}
-	inSource(t, panel(), "starts with the first Evening Set")
 	f.serve(get("/evening"))
 	f.serve(post("/evening/2026-12-29/1/takeaway", url.Values{"text": {"Sow early"}}))
+	// Before its first message there are no weeks, but nothing written is hidden.
+	inSource(t, panel(), "starts with the first message", "1 Takeaway in all", "Sow early")
+	evening := time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC)
+	if _, err := store.ClaimNotification(context.Background(), evening, f.now); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.NotificationSent(context.Background(), evening, f.now); err != nil {
+		t.Fatal(err)
+	}
 	f.now = f.now.Add(8 * 24 * time.Hour)
 	inSource(t, panel(), "Dec 29 to Jan 4", "<td>1 ", `aria-label="Opened Tue 29"`, `<span class="on">T</span><span>W</span>`, "<td>1</td>",
 		"Jan 5 to Jan 11", "so far", "<td>0 ", `aria-label="None opened"`, `<span>T</span><span>W</span><span class="ahead">T</span>`, "<td>0</td>", "1 Takeaway in all",
@@ -143,5 +152,5 @@ func TestSettingsShowTheTrialsNumbers(t *testing.T) {
 	inSource(t, panel(), "Fits a Goal", "<td>1</td>", "<td>0</td>", "A surprise", "<td>1</td>", "<td>1</td>")
 
 	f.evening = nil
-	inSource(t, panel(), "starts with the first Evening Set")
+	inSource(t, panel(), "starts with the first message")
 }

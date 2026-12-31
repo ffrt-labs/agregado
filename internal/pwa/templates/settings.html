@@ -13,7 +13,13 @@
 
 <section class="panel" id="tab-sources" data-tab="sources"{{if ne .Tab "sources"}} hidden{{end}}>
 <h2 class="label">Sources</h2>
-<p class="dek">A Source's type decides how its Articles are judged. An untyped Source is judged as a Voice. Listings announce things to go to: their issues become Happenings in Coming Up, never Articles.</p>
+<p class="dek">A Source's type decides what its issues become and how its Articles are judged. An untyped Source is judged as a Voice.</p>
+<dl class="types">
+  <dt>outlet</dt><dd>A newsroom that reports events. Its Articles are grouped with other coverage of the same event.</dd>
+  <dt>voice</dt><dd>One author's own take or expertise. Its Articles are judged one by one.</dd>
+  <dt>roundup</dt><dd>Short items linking to others' reporting. Each item becomes an Article, grouped by event.</dd>
+  <dt>listings</dt><dd>Things to go to. Its issues become Happenings in Coming Up, never Articles.</dd>
+</dl>
 <p class="counts">{{.Counts}}</p>
 {{if .SourcesNote}}<p class="notice bad">{{.SourcesNote}}</p>{{end}}
 {{if .Sources}}

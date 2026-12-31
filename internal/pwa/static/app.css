@@ -293,6 +293,9 @@ section.panel[hidden] { display: none; }
 section.panel > .label:first-of-type { margin-top: 1.75rem; }
 main > p.notice[role=status] { margin-top: 1rem; }
 .counts { margin-top: .75rem; font-size: .9375rem; }
+dl.types { display: grid; grid-template-columns: auto 1fr; gap: .375rem .875rem; margin: .75rem 0 0; font-size: .875rem; line-height: 1.45; }
+dl.types dt { font-weight: 600; color: var(--ink); }
+dl.types dd { margin: 0; color: var(--meta); }
 table.trial :is(th, td) + :is(th, td) { text-align: right; padding-right: 0; padding-left: .75rem; font-variant-numeric: tabular-nums; }
 /* Sources: check rows, set them all at once, save every change together. */
 .bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: 1rem; padding: .75rem 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: .9375rem; }

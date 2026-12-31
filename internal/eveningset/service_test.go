@@ -196,61 +196,8 @@ func TestASetIsFrozenForItsEvening(t *testing.T) {
 	r.save("b", 2)
 	r.goals.set("a")
 	r.want(berlin(2, 23), "a")
-	r.want(berlin(3, 3), "a") // still that evening
-	if got := r.tonight(berlin(3, 5)); got.Status != eveningset.TooEarly || len(got.Set.Items) != 0 {
-		t.Errorf("the next morning = %+v", got)
-	}
-	r.want(berlin(3, 17), "a", "b")
-}
-
-func TestASetIsBuiltFromFiveInTheAfternoon(t *testing.T) {
-	r := newRig(t)
-	r.save("a", 1)
-	got := r.tonight(berlin(2, 17).Add(-time.Minute))
-	if got.Status != eveningset.TooEarly || !got.Opens.Equal(berlin(2, 17)) || !got.Evening.Equal(time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)) {
-		t.Fatalf("at 16:59 = %+v", got)
-	}
-	r.save("b", 2) // saved during the day, so not missed
-	r.want(berlin(2, 17), "b", "a")
-}
-
-func TestASetOpensEarlierWhenTheNotificationIsEarlier(t *testing.T) {
-	r := newNotifyRig(t, "")
-	r.save("a", 1)
-	r.saveSetting(berlin(2, 9), "15:00", true)
-	if got := r.tonight(berlin(2, 14)); got.Status != eveningset.TooEarly || !got.Opens.Equal(berlin(2, 15)) {
-		t.Fatalf("at 14:00 = %+v", got)
-	}
-	r.want(berlin(2, 15), "a")
-	// Moving it later does not hide a set that exists.
-	r.saveSetting(berlin(2, 15), "21:00", true)
-	r.want(berlin(2, 16), "a")
-}
-
-// Nothing is sent, so there is nothing to be in time for.
-func TestANotificationThatIsOffOpensNothingEarlier(t *testing.T) {
-	five := func(r *notifyRig, day int) {
-		t.Helper()
-		if got := r.tonight(berlin(day, 16)); got.Status != eveningset.TooEarly || !got.Opens.Equal(berlin(day, 17)) {
-			t.Errorf("at 16:00 = %+v", got)
-		}
-	}
-	byHand := newNotifyRig(t, "")
-	byHand.saveSetting(berlin(2, 9), "15:00", false)
-	five(byHand, 2)
-
-	ignored := newNotifyRig(t, "")
-	ignored.save("a", 1)
-	ignored.saveSetting(berlin(1, 9), "15:00", true)
-	for d := 1; d <= eveningset.MaxIgnored; d++ {
-		if !ignored.claim(berlin(d, 15)).Due {
-			t.Fatalf("evening %d: not due", d)
-		}
-		if err := ignored.notifier.Sent(ctx, day0(d), berlin(d, 15)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	five(ignored, eveningset.MaxIgnored+1)
+	r.want(berlin(3, 8).Add(14*time.Minute), "a") // there until the next one
+	r.want(berlin(3, 8).Add(15*time.Minute), "a", "b")
 }
 
 func TestWithKarakeepDownNothingIsStoredAndALaterOpeningTriesAgain(t *testing.T) {
@@ -328,7 +275,6 @@ func (h halfDown) Bookmark(ctx context.Context, id string) (karakeep.Bookmark, e
 
 func TestLaunchIsTheFirstTryThatReachedKarakeepEvenWithNothingToOffer(t *testing.T) {
 	r := newRig(t)
-	r.tonight(berlin(2, 9))  // too early: no try
 	r.tonight(berlin(2, 20)) // nothing to offer
 	r.save("a", 1)
 	r.tonight(berlin(3, 20))

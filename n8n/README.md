@@ -203,12 +203,13 @@ Schedule (*/5 * * * *) → Ask and send → Anything to report? → [ends here w
 
 1. `POST /api/private/evening/notification`. Agregado answers `{"due":false}`,
    or yes with the evening, title, text and link. It decides everything: the
-   time (Settings, 21:00 Europe/Berlin unless changed, following summer time),
-   whether something is waiting, and whether the notification is on. Before the
-   notification is due, asking builds no Evening Set. A no can have a `reason`,
-   which this ignores.
-2. On a yes, it posts the text to `BRIDGE_ALERT_URL` as plain text. `Title` and
-   `Click` headers are extras that ntfy understands; the link is in the text too.
+   time (Settings, 08:15 Europe/Berlin unless changed, following summer time),
+   whether something is waiting, whether the set needs its reminder at 18:00, and
+   whether the messages are on. Before one is due, asking builds no Evening Set. A
+   no can have a `reason`, which this ignores.
+2. On a yes, it sends the title and text to the Telegram group
+   `TELEGRAM_READING_CHAT_ID`, through the bot of `TELEGRAM_BOT_TOKEN`. Failures
+   do not go there but to `BRIDGE_ALERT_URL`, with the other workflows'.
 3. `POST /api/private/evening/notification/{evening}/sent` tells Agregado that it
    went out.
 
@@ -217,9 +218,9 @@ Schedule (*/5 * * * *) → Ask and send → Anything to report? → [ends here w
   at most. That is most of what this workflow does all day, so leave it active with
   the notification off in Settings: without it, links from before the first Evening
   Set never come back.
-- **At most one message an evening.** Agregado says yes once and stores it first.
+- **At most one message and one reminder a day.** Agregado says yes once to each and stores it first.
   A send that fails is not repeated, because the channel may have taken the
-  message and lost the answer: that evening goes without, and the execution fails
+  message and lost the answer: that one is left out, and the execution fails
   so that it shows in n8n. Do not turn on retries for the node, and do not re-run
   a failed execution to resend: Agregado says no.
 - **Only confirmed sends count** towards turning itself off after 7 ignored
@@ -244,7 +245,7 @@ Environment on the n8n container, newsletter ingest:
 | `BRIDGE_PERMALINK_SECRET` | keys the permalink UUID (see below); generate once, never rotate |
 | `CF_ACCOUNT_ID`, `BRIDGE_D1_DATABASE_ID`, `BRIDGE_R2_BUCKET` | D1 REST + R2 S3 endpoints |
 | `BRIDGE_R2_ACCESS_KEY_ID`, `BRIDGE_R2_SECRET_ACCESS_KEY` | R2 SigV4, hand-signed in `Sign R2 request` (see below) |
-| `BRIDGE_ALERT_URL` | plain-text POST endpoint (e.g. an ntfy topic) |
+| `BRIDGE_ALERT_URL` | plain-text POST endpoint for failures. On the homelab it is a Healthchecks.io check's `/fail` address: it alerts only when that check goes from up to down, and is no channel for messages |
 
 Credentials to select after import: HTTP Header Auth `Resend API`,
 HTTP Header Auth `Cloudflare API` (D1 edit). `Write R2` needs no credential —
@@ -324,9 +325,15 @@ Environment on the n8n container, saved links (#308) — shares
 | `KARAKEEP_ADDRESS` | Karakeep's origin, e.g. `http://karakeep:3000` |
 | `KARAKEEP_API_KEY` | Karakeep API key |
 
-Environment on the n8n container, evening notification (#313): it uses only
-`AGREGADO_BASE_URL`, `ENRICHMENT_SECRET` and `BRIDGE_ALERT_URL`, shared with the
-workflows above, and needs no credential. The link in the message is Agregado's
+Environment on the n8n container, evening notification (#313) — shares
+`AGREGADO_BASE_URL`, `ENRICHMENT_SECRET` and `BRIDGE_ALERT_URL` with the workflows
+above and needs no credential:
+
+| Variable | Purpose |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | the bot that sends it; the deploy alerts use the same one |
+| `TELEGRAM_READING_CHAT_ID` | the group for reading, apart from the one for errors; the bot must be a member |
+The link in the message is Agregado's
 own `PUBLIC_BASE_URL`; when that is unset the message has no link. The phone
 opens it only while it is on the tailnet.
 

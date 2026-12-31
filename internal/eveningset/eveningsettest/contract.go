@@ -286,20 +286,27 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 		}
 	})
 
-	t.Run("the record has the launch and the evenings opened, and asking launches nothing", func(t *testing.T) {
+	t.Run("the record has the launch, the first message sent and the evenings opened, and asking launches nothing", func(t *testing.T) {
 		s := open(t)
-		if r, err := s.Record(ctx); err != nil || !r.Launch.IsZero() || len(r.Opened) != 0 || len(r.Takeaways) != 0 {
+		if r, err := s.Record(ctx); err != nil || !r.Launch.IsZero() || !r.Start.IsZero() || len(r.Opened) != 0 || len(r.Takeaways) != 0 {
 			t.Errorf("before any = %+v, %v", r, err)
 		}
 		_, err := s.Launch(ctx, hour(1, 18))
 		must(t, err)
 		for d := 1; d <= 3; d++ {
 			save(t, s, d, "a")
+			_, err := s.ClaimNotification(ctx, day(d), hour(d, 8))
+			must(t, err)
 		}
+		if r, err := s.Record(ctx); err != nil || !r.Start.IsZero() {
+			t.Errorf("claimed, and nothing sent = %+v, %v", r, err)
+		}
+		must(t, s.NotificationSent(ctx, day(3), hour(3, 8)))
+		must(t, s.NotificationSent(ctx, day(2), hour(3, 9)))
 		must(t, s.Opened(ctx, day(3), hour(3, 20)))
 		must(t, s.Opened(ctx, day(1), hour(1, 20)))
 		r, err := s.Record(ctx)
-		if must(t, err); !r.Launch.Equal(hour(1, 18)) || !slices.EqualFunc(r.Opened, []time.Time{day(1), day(3)}, time.Time.Equal) {
+		if must(t, err); !r.Launch.Equal(hour(1, 18)) || !r.Start.Equal(day(2)) || !slices.EqualFunc(r.Opened, []time.Time{day(1), day(3)}, time.Time.Equal) {
 			t.Errorf("record = %+v", r)
 		}
 	})
@@ -467,6 +474,28 @@ func StoreContract(t *testing.T, open func(*testing.T) Store) {
 		}
 		if ok, err := s.ClaimNotification(ctx, day(2), hour(2, 20)); err != nil || !ok {
 			t.Errorf("the next evening = %v, %v", ok, err)
+		}
+	})
+
+	t.Run("the reminder is claimed once too, and uses the notification up", func(t *testing.T) {
+		s := open(t)
+		claim := func(what string, claim func(context.Context, time.Time, time.Time) (bool, error), d int, want bool) {
+			t.Helper()
+			if ok, err := claim(ctx, day(d), hour(d, 18)); err != nil || ok != want {
+				t.Errorf("%s on day %d = %v, %v; want %v", what, d, ok, err, want)
+			}
+		}
+		claim("a reminder without a set", s.ClaimReminder, 1, false)
+		save(t, s, 1, "a")
+		save(t, s, 2, "a")
+		claim("the notification", s.ClaimNotification, 1, true)
+		claim("the reminder after it", s.ClaimReminder, 1, true)
+		claim("the reminder again", s.ClaimReminder, 1, false)
+		claim("a reminder alone", s.ClaimReminder, 2, true)
+		claim("the notification after that", s.ClaimNotification, 2, false)
+		must(t, s.NotificationSent(ctx, day(2), hour(2, 18)))
+		if n, err := s.IgnoredInARow(ctx, time.Time{}, day(3)); err != nil || n != 1 {
+			t.Errorf("ignored = %d, %v", n, err)
 		}
 	})
 

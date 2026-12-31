@@ -38,7 +38,7 @@ var settingsTabs = []struct{ Name, Title string }{
 	{"sources", "Sources"},
 	{"preferences", "Preferences"},
 	{"goals", "Goals"},
-	{"evening", "Evening"},
+	{"evening", "To Read"},
 	{"stories", "Stories"},
 	{"headlines", "Headlines"},
 	{"weekend", "Weekend"},
@@ -97,6 +97,9 @@ type settingsView struct {
 // EveningOff is how many ignored evenings turn it off.
 func (settingsView) EveningOff() int { return eveningset.MaxIgnored }
 
+// RemindAt is when its reminder comes.
+func (settingsView) RemindAt() string { return eveningset.RemindAt.String() }
+
 var notices = map[string]string{
 	"type":      "Source types saved.",
 	"notype":    "No Source type changed.",
@@ -106,11 +109,11 @@ var notices = map[string]string{
 	"stories":   "Story settings saved.",
 	"headlines": "Headlines settings saved.",
 	"weekend":   "Weekend block settings saved.",
-	"evening":   "Evening notification saved.",
+	"evening":   "To Read messages saved.",
 	"writeups":  "Story page settings saved.",
 
-	"goal":         "Goals saved. They apply from the next Evening Set.",
-	"goal-parked":  "Goal Parked. It affects nothing from the next Evening Set.",
+	"goal":         "Goals saved. They apply from the next set To Read.",
+	"goal-parked":  "Goal Parked. It affects nothing from the next set To Read.",
 	"goal-later":   "Goal kept Parked for later.",
 	"goal-removed": "Goal removed.",
 }
@@ -322,7 +325,7 @@ func (a *App) restoreProfile(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/settings?tab=preferences&done=restored", http.StatusSeeOther)
 }
 
-// EveningNotification is the Evening Set's one notification
+// EveningNotification is the Evening Set's notification and reminder
 // (eveningset.Notifier).
 type EveningNotification interface {
 	Status(ctx context.Context, now time.Time) (eveningset.NotificationStatus, error)

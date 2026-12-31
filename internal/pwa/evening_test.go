@@ -84,7 +84,7 @@ func TestTheEveningSetShowsOneItemAtATime(t *testing.T) {
 	if strings.Contains(second, " min<") || strings.Contains(second, "Why you saved it") || strings.Contains(second, "For your Goal") {
 		t.Errorf("second item:\n%s", second)
 	}
-	inSource(t, end, `data-end hidden`, "That’s the evening")
+	inSource(t, end, `data-end hidden`, "That’s all for today")
 }
 
 func TestActingOnTheLastItemEndsTheEvening(t *testing.T) {
@@ -176,17 +176,12 @@ func TestOnlyAReaderOpensTheEvening(t *testing.T) {
 }
 
 func TestTheEveningSetSaysWhyThereIsNone(t *testing.T) {
-	f, _, _ := eveningFixture(t)
-	f.now = time.Date(2026, 12, 29, 15, 59, 0, 0, time.UTC)
-	early := f.serve(get("/evening")).Body.String()
-
 	empty, fake, _ := eveningFixture(t)
 	fake.Remove("bk_1")
 	fake.Remove("bk_2")
 
 	unset := newFixture()
 	for name, c := range map[string]struct{ body, want string }{
-		"too early":  {early, "opens at 17:00"},
 		"empty":      {empty.serve(get("/evening")).Body.String(), "Nothing is waiting"},
 		"not set up": {unset.serve(get("/evening")).Body.String(), "not set up"},
 	} {
@@ -268,11 +263,11 @@ func TestOurOwnFailureIsAnErrorPage(t *testing.T) {
 func TestTheEveningSetIsOneTapAwayWithOrWithoutAnEdition(t *testing.T) {
 	f := newFixture()
 	bar, _, _ := strings.Cut(f.serve(get("/")).Body.String(), "</header>")
-	if !strings.Contains(bar, `<a href="/evening">Evening</a>`) {
+	if !strings.Contains(bar, `<a href="/evening">To Read</a>`) {
 		t.Errorf("no link in the bar without an Edition:\n%s", bar)
 	}
 	f.editions.artifact, f.editions.found = edition(), true
-	inSource(t, f.serve(get("/")).Body.String(), comingUpTab, `<a href="/evening">Evening Set</a>`)
+	inSource(t, f.serve(get("/")).Body.String(), comingUpTab, `<a href="/evening">To Read</a>`)
 }
 
 // It works without script too, but offline it is this that keeps an action.

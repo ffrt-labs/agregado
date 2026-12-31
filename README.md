@@ -55,12 +55,12 @@ included, is reachable only inside the tailnet (ADR-0008).
 | `GET /api/private/preferences/signals` | n8n | `X-Enrichment-Secret` |
 | `GET`/`PUT /api/private/preferences`, `POST /api/private/preferences/regenerate` | n8n | `X-Enrichment-Secret` |
 | `GET /api/private/goals` | none yet | `X-Enrichment-Secret` |
-| `POST /api/private/evening/notification`, `POST /api/private/evening/notification/{evening}/sent` | n8n, every 5 minutes | `X-Enrichment-Secret`; the first says yes once an evening at most, and each time has up to three Bookmarks matched to the Goals in the background; the second records that it went out |
+| `POST /api/private/evening/notification`, `POST /api/private/evening/notification/{evening}/sent` | n8n, every 5 minutes | `X-Enrichment-Secret`; the first says yes once a day at most to the morning message and once to its reminder, and each time has up to three Bookmarks matched to the Goals in the background; the second records that it went out |
 | `GET /` | PWA | the current Edition (the newest Digest) |
 | `GET /editions`, `GET /e/{date}` | PWA | past Editions by date, each rendered from its stored selection like today's |
 | `GET /search?q=` | PWA | search past Editions' Stories and Articles (never Bookmarks); records no Open |
 | `GET /coming-up` | PWA | the Happenings still ahead, live: by day, then runs still going, then date unclear; each links to its own page and records no Open |
-| `GET /evening` | PWA | tonight's Evening Set, one item at a time (ADR-0019), Bookmarks first and then at most two Discoveries: built on the first visit from 17:00 Berlin, or from the notification's time if that is on and earlier, then frozen until 04:00; reads offline after one visit; records no Open |
+| `GET /evening` | PWA | the day's Evening Set ("To Read"), one item at a time (ADR-0019), Bookmarks first and then at most two Discoveries: built when first asked for from 08:15 Berlin, just after the Digest, then frozen until 08:15 the next day; reads offline after one visit; records no Open |
 | `POST /evening/{date}/{position}/{done\|skip\|open}` | PWA | what was done with an item of that evening's set; safe to repeat, and kept in the browser to send later when offline. Done archives the Bookmark in Karakeep |
 | `GET`/`POST /evening/{date}/{position}/takeaway` | PWA | the Takeaway of a finished Bookmark that matched a Goal: the question on its own page, for a reader without script, and the answer; safe to repeat and kept offline like the actions |
 | `GET /articles/{id}`, `POST /articles/{id}/vote` | Digest link, PWA | Article page: records the first Open (not on a service-worker pre-cache); the Vote |
@@ -106,7 +106,7 @@ variable Agregado reads, so a real `.env` does not leak in: models on the
 fake provider, and Cloudflare, OpenRouter, Anthropic, Langfuse, Miniflux and
 Karakeep blank. The script then points Karakeep at a fake one
 (`cmd/fake-karakeep`, loopback port `DEV_SAFE_KARAKEEP_PORT`, default 18092), so
-`/evening` has a set at any hour. Agregado itself sends no mail (n8n does), so there is no
+`/evening` has a set. Agregado itself sends no mail (n8n does), so there is no
 SMTP or Resend to stub. The app also gets `HTTP(S)_PROXY` on a closed local
 port, so a stray non-loopback HTTP request fails instead of leaving the
 machine. `DEV_SAFE_HTTP_PORT` and `DEV_SAFE_DB_PORT` pick other ports when

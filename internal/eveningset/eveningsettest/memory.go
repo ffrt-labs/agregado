@@ -24,7 +24,10 @@ type Memory struct {
 }
 
 // notification is one evening's, claimed. sent is zero until confirmed.
-type notification struct{ sent time.Time }
+type notification struct {
+	sent     time.Time
+	reminded bool
+}
 
 var _ Store = (*Memory)(nil)
 
@@ -132,6 +135,11 @@ func (m *Memory) Record(context.Context) (eveningset.Record, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	record := eveningset.Record{Launch: m.launch}
+	for evening, n := range m.notified {
+		if !n.sent.IsZero() && (record.Start.IsZero() || evening.Before(record.Start)) {
+			record.Start = evening
+		}
+	}
 	for _, set := range m.sets {
 		if set.OpenedAt != nil {
 			record.Opened = append(record.Opened, set.Evening)
@@ -340,6 +348,21 @@ func (m *Memory) ClaimNotification(_ context.Context, evening, _ time.Time) (boo
 	return true, nil
 }
 
+func (m *Memory) ClaimReminder(_ context.Context, evening, _ time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := m.notified[evening]
+	if n.reminded || m.find(evening) == nil {
+		return false, nil
+	}
+	if m.notified == nil {
+		m.notified = map[time.Time]notification{}
+	}
+	n.reminded = true
+	m.notified[evening] = n
+	return true, nil
+}
+
 func (m *Memory) NotificationSent(_ context.Context, evening, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -365,7 +388,7 @@ func (m *Memory) IgnoredInARow(_ context.Context, since, before time.Time) (int,
 			continue
 		}
 		ignored++
-		if set.OpenedAt != nil || slices.ContainsFunc(set.Items, func(i eveningset.Item) bool { return i.Acted() || i.OriginalOpenedAt != nil }) {
+		if set.Used() {
 			ignored = 0
 		}
 	}

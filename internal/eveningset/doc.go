@@ -1,14 +1,16 @@
 // Package eveningset is the Evening Set (CONTEXT.md, ADR-0019): up to five
-// things to read tonight, one at a time, and then an end. Service builds each
+// things to read today, one at a time, and then an end. Service builds each
 // evening's set and records what is done with it; internal/pwa shows it at
 // /evening. It imports nothing of the Digest's, and the core knows nothing of it
 // (boundary_test.go), so the section can move out.
 //
 // # An evening
 //
-// An evening is Berlin's date until 04:00 the next morning (Evening). Its set
-// is built the first time someone asks from 17:00 on (OpensAt), is stored, and
-// never changes: only what was done with its items does. When Karakeep is
+// The set was first made for the evening, and the code keeps the word. An evening
+// is now a day: Berlin's date from 08:15, just after the Digest, until 08:15 the
+// next morning (Evening, Rollover). The reader sees "To Read". Its set is built
+// the first time someone asks, is stored, and never changes: only what was done
+// with its items does. It can be read until the next evening's takes its place. When Karakeep is
 // down, or there is nothing to offer, nothing is stored and the next one to
 // ask tries again. One Bookmark that can't be read is left out, and the next
 // takes its place; only several, or an address nobody answers at, are Karakeep
@@ -76,8 +78,10 @@
 //   - evening_set_launch: the first try that reached Karakeep.
 //   - evening_sets.opened_at: the first time the page showed the set. An
 //     evening is opened or not; there is no count of visits.
-//   - evening_sets.notification_claimed_at, notified_at: when n8n was told to
-//     send the evening's notification, and when it said it had.
+//   - evening_sets.notification_claimed_at, reminder_claimed_at, notified_at: when
+//     n8n was told to send the evening's notification and its reminder, and when
+//     it first said one had gone out. The trial starts with the first evening
+//     that has the last.
 //   - evening_set_items: what was offered, and when it was Skipped, Done,
 //     archived in Karakeep, or had its original opened; whether a Goal brought it
 //     back, and the reader's Takeaway.
@@ -98,14 +102,13 @@
 //
 // n8n asks every five minutes (Handler, n8n/README.md) and sends when told to
 // (Notifier). The answer is yes once an evening, within an hour of the time in
-// Settings, and only when something waits. The yes is stored before it is given,
-// so a send that fails is a missed evening, never a second message. Karakeep being
-// down is a no with a reason, so that nobody is alerted, and a later poll within
-// the hour can still get the yes. While it is on, a time before OpensAt opens the
-// set that early. n8n then
-// confirms the send. MaxIgnored confirmed evenings in a row on which the set was
-// not used turn the notification off, which is worked out when asked
-// (Notifier.Status), not stored.
+// Settings, and only when something waits; and once more within an hour of
+// RemindAt, as a reminder, when the set was not used by then. The yes is stored
+// before it is given, so a send that fails is a missed message, never a second
+// one. Karakeep being down is a no with a reason, so that nobody is alerted, and a
+// later poll within the hour can still get the yes. n8n then confirms the send.
+// MaxIgnored confirmed evenings in a row on which the set was not used turn both
+// off, which is worked out when asked (Notifier.Status), not stored.
 //
 // # Seams
 //

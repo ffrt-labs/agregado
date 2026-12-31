@@ -10,9 +10,8 @@ import (
 	"time"
 )
 
-// notifyWithin is how long after its time a notification is still sent.
-// When n8n or Karakeep was down for longer, the evening goes without: a phone
-// that buzzes hours late, at night, is worse.
+// notifyWithin is how long after its time a message is still sent. When n8n or
+// Karakeep was down for longer, that message is left out.
 const notifyWithin = time.Hour
 
 // MaxIgnored is how many evenings in a row can be ignored before the
@@ -24,23 +23,24 @@ var ErrNotClaimed = errors.New("no notification was due that evening")
 
 var (
 	// DefaultNotifyAt is when the notification is sent unless Settings says
-	// otherwise.
-	DefaultNotifyAt = TimeOfDay{21, 0}
-	// latestNotifyAt leaves n8n a few polls before the Rollover.
-	latestNotifyAt = TimeOfDay{3, 30}
+	// otherwise: as soon as there is a set.
+	DefaultNotifyAt = Rollover
+	// RemindAt is when a set nobody opened is brought up once more.
+	RemindAt = TimeOfDay{18, 0}
+	// latestNotifyAt keeps the notification's hour clear of the reminder's.
+	latestNotifyAt = TimeOfDay{17, 0}
 )
 
 func (t TimeOfDay) String() string { return fmt.Sprintf("%02d:%02d", t.Hour, t.Minute) }
 
 // ErrNotifyAt: the text is no time a notification can be sent at.
-var ErrNotifyAt = errors.New("choose a time from 04:00 to 03:30 the next morning")
+var ErrNotifyAt = errors.New("choose a time from 08:15 to 17:00")
 
-// ParseNotifyAt reads a time for the notification, "21:00". A time before the
-// Rollover is after midnight.
+// ParseNotifyAt reads a time for the notification, "08:15".
 func ParseNotifyAt(s string) (TimeOfDay, error) {
 	at, err := time.Parse("15:04", s)
 	t := TimeOfDay{at.Hour(), at.Minute()}
-	if err != nil || t.before(Rollover) && latestNotifyAt.before(t) {
+	if err != nil || t.before(Rollover) || latestNotifyAt.before(t) {
 		return TimeOfDay{}, ErrNotifyAt
 	}
 	return t, nil
@@ -64,26 +64,17 @@ type NotificationSettingsStore interface {
 	SetEveningNotification(ctx context.Context, s NotificationSettings) error
 }
 
-// OpensWith is a Config.Opens: the set opens in time for the notification, if
-// there is one.
-func OpensWith(settings NotificationSettingsStore, store NotificationStore) func(context.Context, time.Time) (TimeOfDay, error) {
-	return func(ctx context.Context, now time.Time) (TimeOfDay, error) {
-		s, err := notificationStatus(ctx, settings, store, now)
-		if err != nil || !s.On {
-			return OpensAt, err
-		}
-		return s.At, nil
-	}
-}
-
 // NotificationStore keeps which evenings were notified (storage.EveningSetRepo).
 // eveningsettest.StoreContract says how it behaves.
 type NotificationStore interface {
 	// ClaimNotification takes the evening's one notification, or says that it
 	// is taken or that the evening has no set.
 	ClaimNotification(ctx context.Context, evening, at time.Time) (bool, error)
-	// NotificationSent records that a claimed notification went out, or is
-	// ErrNotClaimed. The first time counts.
+	// ClaimReminder does the same for the evening's one reminder, and uses the
+	// notification up if nobody claimed it.
+	ClaimReminder(ctx context.Context, evening, at time.Time) (bool, error)
+	// NotificationSent records that a claimed notification or reminder went
+	// out, or is ErrNotClaimed. The first time counts.
 	NotificationSent(ctx context.Context, evening, at time.Time) error
 	// IgnoredInARow counts the latest evenings notified since a moment and
 	// before an evening, back to the last one of them on which the set was
@@ -123,23 +114,28 @@ type Notification struct {
 	Link string `json:"link,omitempty"`
 }
 
-// Claim says whether tonight's notification is to be sent now. It says yes
-// once an evening at most, so whoever is told yes must send it.
+// Claim says whether a message about the set is to be sent now: the notification
+// at its time, or at RemindAt the reminder, if the set was not used by then. It
+// says yes once an evening at most to each, so whoever is told yes must send it.
 func (n *Notifier) Claim(ctx context.Context, now time.Time) (Notification, error) {
 	status, err := n.Status(ctx, now)
 	if err != nil {
 		return Notification{}, err
 	}
 	evening := Evening(now)
-	at := notifyTime(evening, status.At)
-	if !status.On || now.Before(at) || !now.Before(at.Add(notifyWithin)) {
+	due := func(t TimeOfDay) bool {
+		at := time.Date(evening.Year(), evening.Month(), evening.Day(), t.Hour, t.Minute, 0, 0, berlin)
+		return !now.Before(at) && now.Before(at.Add(notifyWithin))
+	}
+	reminding := due(RemindAt)
+	if !status.On || !reminding && !due(status.At) {
 		return Notification{}, nil
 	}
 	tonight, err := n.service.Tonight(ctx, now)
 	if errors.Is(err, ErrUnavailable) {
 		return Notification{Reason: ErrUnavailable.Error()}, nil
 	}
-	if err != nil || len(tonight.Set.Waiting()) == 0 {
+	if err != nil || len(tonight.Set.Waiting()) == 0 || reminding && tonight.Set.Used() {
 		return Notification{}, err
 	}
 	// The build goes on without its asker. A yes nobody hears would use up
@@ -147,16 +143,19 @@ func (n *Notifier) Claim(ctx context.Context, now time.Time) (Notification, erro
 	if err := ctx.Err(); err != nil {
 		return Notification{}, err
 	}
-	claimed, err := n.store.ClaimNotification(ctx, evening, now)
+	claim, text := n.store.ClaimNotification, waitingText(tonight.Set)
+	if reminding {
+		claim, text = n.store.ClaimReminder, "Reminder: "+text
+	}
+	claimed, err := claim(ctx, evening, now)
 	if err != nil || !claimed {
 		return Notification{}, err
 	}
 	link := n.link()
-	text := waitingText(tonight.Set)
 	if link != "" {
 		text += "\n" + link
 	}
-	return Notification{Due: true, Evening: evening.Format(time.DateOnly), Title: "Evening Set", Text: text, Link: link}, nil
+	return Notification{Due: true, Evening: evening.Format(time.DateOnly), Title: "To Read", Text: text, Link: link}, nil
 }
 
 // waitingText says how many things wait and how long they take, and no titles: it is shown on a locked phone.
@@ -241,26 +240,4 @@ func (n *Notifier) Save(ctx context.Context, at TimeOfDay, on bool, now time.Tim
 		s.On = false
 	}
 	return n.settings.SetEveningNotification(ctx, s)
-}
-
-// notifyTime is the first moment of the evening at which Berlin's clocks show
-// at or later. On the nights they change, a time can be skipped, and is then
-// the moment of the change, or come twice, and is then the first.
-func notifyTime(evening time.Time, at TimeOfDay) time.Time {
-	day := evening.Day()
-	if at.before(Rollover) {
-		day++
-	}
-	t := time.Date(evening.Year(), evening.Month(), day, at.Hour, at.Minute, 0, 0, berlin)
-	start, end := t.ZoneBounds()
-	switch shown := (TimeOfDay{t.Hour(), t.Minute()}); {
-	case shown.before(at):
-		return end
-	case at.before(shown):
-		return start
-	}
-	if earlier := t.Add(-time.Hour); earlier.Hour() == t.Hour() {
-		return earlier
-	}
-	return t
 }

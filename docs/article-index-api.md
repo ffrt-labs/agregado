@@ -89,7 +89,7 @@ the Goal last became active, kept while it is Parked, or `null` if it never was.
 
 ## The evening notification
 
-n8n asks every few minutes whether to send the Evening Set's one notification
+n8n asks every few minutes whether to send the Evening Set's message or its reminder
 (ADR-0019, `n8n/README.md`), with the same `X-Enrichment-Secret`.
 
 `POST /api/private/evening/notification` answers `{"due": false}`, or:
@@ -98,13 +98,14 @@ n8n asks every few minutes whether to send the Evening Set's one notification
 {
   "due": true,
   "evening": "2026-12-29",
-  "title": "Evening Set",
+  "title": "To Read",
   "text": "3 things to read are waiting, about 14 minutes.\nhttps://agregado.example/evening",
   "link": "https://agregado.example/evening"
 }
 ```
 
-It is a `POST` because it says yes **once an evening at most**: whoever is told yes
+It says yes at the time in Settings, and at 18:00 Berlin once more when the set was not used
+by then (`text` then starts with "Reminder: "). It is a `POST` because it says yes **once an evening at most to each**: whoever is told yes
 must send it, and asking again answers no. `link`, and the line in `text`, are absent
 when `PUBLIC_BASE_URL` is unset. When Karakeep does not answer it is
 `{"due": false, "reason": "the saved links cannot be reached"}`, which uses nothing up.

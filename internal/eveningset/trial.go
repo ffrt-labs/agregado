@@ -10,6 +10,9 @@ import (
 type Record struct {
 	// Launch is zero before the first set.
 	Launch time.Time
+	// Start is the first evening a message about the set went out, zero before
+	// that: without its cue nobody knows of it.
+	Start  time.Time
 	Opened []time.Time
 	// Takeaways are all of them, those of the newest evening first.
 	Takeaways []Written
@@ -44,8 +47,8 @@ func (w Week) Opened() int {
 	return n
 }
 
-// Trial is each week since the launch, the first one first. The weeks count
-// from the evening of the launch, so all but the last are whole.
+// Trial is each week since Record.Start, the first one first. The weeks count
+// from that evening, so all but the last are whole; before it there are none.
 type Trial struct {
 	Weeks []Week
 	// Takeaways are all of them, the newest first.
@@ -58,13 +61,16 @@ type Trial struct {
 // offline counts for the evening it was done, whenever it was sent.
 func (s *Service) Trial(ctx context.Context, now time.Time) (Trial, error) {
 	record, err := s.Store.Record(ctx)
-	if err != nil || record.Launch.IsZero() {
+	if err != nil {
 		return Trial{}, err
 	}
-	first := Evening(record.Launch)
+	first := record.Start
 	trial := Trial{Takeaways: record.Takeaways}
 	if trial.Discoveries, err = s.Store.DiscoveryTrial(ctx); err != nil {
 		return Trial{}, err
+	}
+	if first.IsZero() {
+		return trial, nil
 	}
 	for from := first; !from.After(Evening(now)); from = from.AddDate(0, 0, 7) {
 		trial.Weeks = append(trial.Weeks, Week{From: from, To: from.AddDate(0, 0, 6)})

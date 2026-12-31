@@ -6,15 +6,16 @@ const { workflow } = require("../scripts/build-evening-notification");
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const node = (name) => workflow.nodes.find((n) => n.name === name);
-const env = { AGREGADO_BASE_URL: "http://agregado:8080/", ENRICHMENT_SECRET: "es", BRIDGE_ALERT_URL: "https://channel.example/topic" };
-const yes = { due: true, evening: "2026-12-29", title: "Evening Set", text: "2 things to read are waiting.\nhttps://agregado.example/evening", link: "https://agregado.example/evening" };
+const env = { AGREGADO_BASE_URL: "http://agregado:8080/", ENRICHMENT_SECRET: "es", TELEGRAM_BOT_TOKEN: "12:secret", TELEGRAM_READING_CHAT_ID: "-100" };
+const telegram = "https://api.telegram.org/bot12:secret/sendMessage";
+const yes = { due: true, evening: "2026-12-29", title: "To Read", text: "2 things to read are waiting.\nhttps://agregado.example/evening", link: "https://agregado.example/evening" };
 
 // fake answers by what is asked: "ask", "send" or "sent". An answer that is a
 // function runs, so it can throw as n8n's helper does.
 function fake(answers) {
 	const calls = [];
 	const http = async (options) => {
-		const what = options.url === env.BRIDGE_ALERT_URL ? "send" : options.url.endsWith("/sent") ? "sent" : "ask";
+		const what = options.url === telegram ? "send" : options.url.endsWith("/sent") ? "sent" : "ask";
 		calls.push({ what, ...options });
 		const answer = answers[what];
 		return typeof answer === "function" ? answer() : answer;
@@ -29,24 +30,17 @@ const run = async (http, state = {}, vars = env) => {
 	return item.json;
 };
 
-test("a yes is sent as plain text with its title and link, then confirmed", async () => {
+test("a yes is sent to the reading chat as plain text with its title and link, then confirmed", async () => {
 	const f = fake({ ask: yes, sent: "" });
 	assert.deepEqual(await run(f.http), { sent: "2026-12-29", message: "" });
 	assert.deepEqual(f.calls.map((c) => c.what), ["ask", "send", "sent"]);
 	const [ask, send, sent] = f.calls;
 	assert.deepEqual([ask.method, ask.url, ask.headers["X-Enrichment-Secret"]], ["POST", "http://agregado:8080/api/private/evening/notification", "es"]);
-	assert.deepEqual([send.method, send.body, send.headers], ["POST", yes.text, { "Content-Type": "text/plain; charset=utf-8", Title: "Evening Set", Click: yes.link }]);
+	assert.deepEqual([send.method, send.json, send.body], ["POST", true, { chat_id: "-100", text: `To Read\n${yes.text}`, link_preview_options: { is_disabled: true } }]);
 	assert.deepEqual([sent.method, sent.url, sent.headers["X-Enrichment-Secret"]], ["POST", "http://agregado:8080/api/private/evening/notification/2026-12-29/sent", "es"]);
 	// Agregado may take a minute to build the set. Giving up earlier could
 	// lose a yes.
 	assert.ok(ask.timeout > 60_000);
-});
-
-test("without a link there is no Click header", async () => {
-	const { link, ...without } = yes;
-	const f = fake({ ask: without });
-	await run(f.http);
-	assert.equal("Click" in f.calls[1].headers, false);
 });
 
 test("a no ends quietly", async () => {
@@ -56,9 +50,9 @@ test("a no ends quietly", async () => {
 });
 
 test("a send that fails is never repeated or confirmed, and fails the execution", async () => {
-	for (const err of [{ httpCode: "502" }, { code: "ETIMEDOUT" }]) {
+	for (const err of [{ httpCode: "403", message: telegram }, { code: "ETIMEDOUT", message: telegram }]) {
 		const f = fake({ ask: yes, send: fails(err) });
-		await assert.rejects(run(f.http), (e) => /2026-12-29/.test(e.message) && !e.message.includes("channel.example"));
+		await assert.rejects(run(f.http), (e) => /2026-12-29/.test(e.message) && !e.message.includes("secret"));
 		assert.deepEqual([f.count("send"), f.count("sent")], [1, 0]);
 	}
 });

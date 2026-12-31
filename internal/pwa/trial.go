@@ -9,7 +9,7 @@ import (
 )
 
 // trialView is the Trial tab: how the Evening Set is used, by week since its
-// launch, and what came of it. It is only to be read; nothing here is a nudge
+// first message, and what came of it. It is only to be read; nothing here is a nudge
 // (ADR-0019).
 type trialView struct {
 	Weeks []trialWeek

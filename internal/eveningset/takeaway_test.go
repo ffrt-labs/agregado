@@ -42,16 +42,25 @@ func TestATakeawayIsOneLineOfTheReadersWords(t *testing.T) {
 	}
 }
 
-func TestTheTrialCountsItsWeeksFromTheLaunch(t *testing.T) {
+func TestTheTrialCountsItsWeeksFromTheFirstMessageSent(t *testing.T) {
 	r := newRig(t)
 	if trial, err := r.service.Trial(ctx, on(1)); err != nil || len(trial.Weeks) != 0 {
-		t.Fatalf("before launch = %+v, %v", trial, err)
+		t.Fatalf("before any = %+v, %v", trial, err)
 	}
-	launch := time.Date(2026, 12, 2, 1, 0, 0, 0, time.UTC) // 02:00, still the evening of the 1st
+	launch := time.Date(2026, 12, 2, 1, 0, 0, 0, time.UTC) // 02:00, still the 1st
 	r.activate(1, "a", launch)
 	r.save("a", 1)
 	r.save("b", 2)
 	r.tonight(launch)
+	if trial, err := r.service.Trial(ctx, launch); err != nil || len(trial.Weeks) != 0 {
+		t.Fatalf("a set nobody was told of = %+v, %v", trial, err)
+	}
+	if _, err := r.store.ClaimNotification(ctx, eveningset.Evening(launch), launch); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.store.NotificationSent(ctx, eveningset.Evening(launch), launch); err != nil {
+		t.Fatal(err)
+	}
 	for _, day := range []int{1, 2, 7, 8, 21} {
 		at := on(day)
 		if day == 1 {

@@ -1,6 +1,6 @@
 # ADR 0019: Saved links come back in an Evening Set, with Karakeep as hidden storage
 
-**Status:** Accepted (Evening Set grilling); first part built in #311
+**Status:** Accepted (Evening Set grilling); first part built in #311; amended 2026-12-31, see the end
 
 **Date:** 2026-12-29
 
@@ -89,3 +89,29 @@ least 4 evenings a week and writes at least 3 Takeaways in total.
 - Goal matching uses the same free Workers AI allowance as the Digest, which must
   come first.
 - If the trial fails, the section is removed. The Bookmarks are untouched.
+
+## Amendment, 2026-12-31: made in the morning, there all day
+
+After the first day of use the owner asked why the set is not simply there in the
+morning, with the Digest. Two things had gone wrong as well: the page said only
+"opens at 17:00" for most of the day, and a set nobody opened in its evening was
+gone at 04:00.
+
+**The set is made at 08:15 Berlin, just after the Digest of 08:00, and stays until
+the next one takes its place.** It is read whenever there is time.
+
+- The evening had two reasons. One was time to read, for which the only data was
+  an old article about iPads. The other was that links saved the same day could
+  still get in; with about seven saves a week, waiting for the next morning costs
+  little. What has evidence is a fixed daily cue, and a morning can be one.
+- **One message in the morning, and one reminder at 18:00 if the set was not used
+  by then.** The morning message comes with the news and is easily swiped away.
+  Both are off together after seven days of being ignored.
+- **They go to Telegram**, to a group of their own. Until now they were posted to
+  `BRIDGE_ALERT_URL`, which is the ping address of a Healthchecks.io check and no
+  messaging channel, so none could arrive as a message.
+- **The trial starts with the first message that is sent**, and counts days: the
+  set opened on at least 4 a week, and at least 3 Takeaways in total.
+- The PWA calls it "To Read". The code, the addresses and `CONTEXT.md` keep the
+  name Evening Set: whether it becomes an app of its own is open (#319), and a
+  rename would come then.
